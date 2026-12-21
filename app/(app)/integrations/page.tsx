@@ -41,7 +41,8 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
 
           {reapit ? (
             <div className="mt-4 space-y-3 text-sm">
-              <p className="text-slate-600">Customer <span className="font-mono">{rc.customerId}</span>{reapit.lastSyncAt ? <> · last synced {when.format(reapit.lastSyncAt)} · {rc.properties ?? 0} properties, {rc.applicants ?? 0} applicants</> : null}</p>
+              <p className="text-slate-600">Customer <span className="font-mono">{rc.customerId}</span>{reapit.lastSyncAt ? <> · last synced {when.format(reapit.lastSyncAt)} · {rc.properties ?? 0} properties, {rc.applicants ?? 0} applicants</> : null}. It syncs by itself about once a day.</p>
+              {rc.capped ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">Reapit has more than 10,000 properties or applicants, and only the first 10,000 of each come across.</p> : null}
               {reapit.lastError ? <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700">{reapit.lastError}</p> : null}
               <p className="text-xs text-slate-500">Tenurage reads from Reapit; it doesn&apos;t write to it yet. Bookings Linkbot makes stay in Tenurage, and an applicant who texted STOP stays opted out after a sync.</p>
               {admin ? (

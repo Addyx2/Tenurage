@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Flame, Home, Plug, Sparkles, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Flame, Home, MessageSquare, Plug, Sparkles, Users } from "lucide-react";
 
 import { AskBot } from "@/components/AskBot";
 import { Avatar, ContactButtons, Source } from "@/components/people";
@@ -8,12 +8,15 @@ import { PropertyMedia } from "@/components/media";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { candidates, maybeTick } from "@/lib/linkbot/campaign";
+import { OFFICE_MESSAGE } from "@/lib/linkbot/inbound";
 import { money } from "@/lib/matching";
 import { directionsUrl } from "@/lib/media";
+import { londonDayRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { askBotAction } from "../bot/actions";
 import { fillViewingsAction } from "../linkbot/actions";
+import { doneMessageAction } from "../viewings/actions";
 
 export const metadata = { title: "Today" };
 export const dynamic = "force-dynamic";
@@ -67,6 +70,8 @@ interface Need {
   hot?: boolean;
   person?: { first: string; last: string; phone: string | null };
   icon?: React.ComponentType<{ className?: string }>;
+  /** A message from an applicant: it stays until someone presses Done. */
+  messageId?: string;
 }
 
 export default async function TodayPage() {
@@ -74,12 +79,11 @@ export default async function TodayPage() {
   await maybeTick();
   const agencyId = user.agencyId;
   const now = new Date();
-  const dayStart = new Date(new Date().setHours(0, 0, 0, 0));
-  const dayEnd = new Date(dayStart.getTime() + 86_400_000);
-  const tomorrowEnd = new Date(dayEnd.getTime() + 86_400_000);
+  const { from: dayStart, to: dayEnd } = londonDayRange(now);
+  const { to: tomorrowEnd } = londonDayRange(now, 1);
   const week = new Date(now.getTime() - 7 * 86_400_000);
 
-  const [bot, todays, upcoming, openTomorrow, noSlots, emptySoon, unmarked, hot, unreachable, broken, pendingProposals, booked, feedback, campaigns, reminders, decided, market] = await Promise.all([
+  const [bot, todays, upcoming, openTomorrow, noSlots, emptySoon, unmarked, hot, unreachable, broken, pendingProposals, booked, feedback, campaigns, reminders, decided, market, messages, failedTexts, totals] = await Promise.all([
     prisma.linkbot.findUnique({ where: { agencyId } }),
     prisma.viewing.findMany({ where: { agencyId, status: "BOOKED", startAt: { gte: dayStart, lt: dayEnd } }, include: { property: true, applicant: true }, orderBy: { startAt: "asc" } }),
     prisma.viewing.findMany({ where: { agencyId, status: "BOOKED", startAt: { gte: dayEnd } }, include: { property: true, applicant: true }, orderBy: { startAt: "asc" }, take: 3 }),
@@ -102,7 +106,18 @@ export default async function TodayPage() {
       orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
       take: 8,
     }),
+    prisma.auditEvent.findMany({ where: { agencyId, action: OFFICE_MESSAGE }, orderBy: { createdAt: "desc" }, take: 10 }),
+    prisma.smsMessage.count({ where: { agencyId, status: "FAILED", createdAt: { gte: new Date(now.getTime() - 86_400_000) } } }),
+    Promise.all([prisma.property.count({ where: { agencyId } }), prisma.applicant.count({ where: { agencyId } }), prisma.viewing.count({ where: { agencyId } })]),
   ]);
+  // A new agency's first steps, until each is done.
+  const steps = [
+    { title: "Add your properties", detail: "One at a time, from a spreadsheet, or from Reapit", href: "/import", done: totals[0] > 0 },
+    { title: "Add your applicants", detail: "Linkbot matches them to properties", href: "/import", done: totals[1] > 0 },
+    { title: "Create your Linkbot", detail: user.role === "ADMIN" ? "It gets a UK mobile number of its own" : "An admin at your agency does this", href: "/linkbot/settings", done: !!bot },
+    { title: "Open your first viewing slots", detail: "On a property's page, then press Fill with Linkbot", href: "/properties", done: totals[2] > 0 },
+  ];
+  const settingUp = steps.some((s) => !s.done);
 
   // Linkbot's suggestion: the first property with free slots that nobody is filling yet, and who it would text.
   const toFill = market.find((p) => p.status === "AVAILABLE" && p.campaigns.length === 0 && p.viewings.some((v) => v.status === "OPEN"));
@@ -112,18 +127,24 @@ export default async function TodayPage() {
   // Needs a person.
   const needs: Need[] = [];
   if (pendingProposals) needs.push({ key: "proposals", title: `Bot is waiting for your approval`, detail: `${count(pendingProposals, "change")} proposed in your conversation`, href: "/bot", action: "Review", icon: Sparkles });
+  for (const m of messages) {
+    const { kind, name = "An applicant" } = (m.metadata ?? {}) as { kind?: string; name?: string };
+    const what = kind === "offer" ? "made an offer" : kind === "question" ? "asked a question" : kind === "complaint" ? "has a complaint" : kind === "cancellation" ? "cancelled a viewing" : "texted";
+    needs.push({ key: `msg-${m.id}`, messageId: m.id, hot: kind === "offer" || kind === "complaint", title: `${name} ${what}`, detail: `“${m.summary.slice(0, 160)}”`, href: `/linkbot/texts/${m.targetId}`, action: "Done", icon: MessageSquare });
+  }
+  if (failedTexts) needs.push({ key: "failed-texts", title: `${cap(count(failedTexts, "text"))} didn't go through today`, detail: "They show in red in the conversation", href: "/linkbot/texts", action: "See texts", icon: MessageSquare });
   for (const v of hot) {
     if (!v.applicant) continue;
     needs.push({ key: `hot-${v.id}`, hot: true, title: `${v.applicant.firstName} ${v.applicant.lastName} rated ${street(v.property.address)} ${v.interest}/5`, detail: v.feedback ? `“${v.feedback.slice(0, 90)}”` : "Call them about an offer", href: `/applicants/${v.applicant.id}`, action: "Open", person: { first: v.applicant.firstName, last: v.applicant.lastName, phone: v.applicant.phone } });
   }
-  if (!bot) needs.push({ key: "bot", title: "Linkbot isn't set up", detail: "So nobody is texted about viewings", href: "/linkbot/settings", action: "Set up", icon: Sparkles });
-  else if (bot.numberStatus === "failed") needs.push({ key: "number", title: "Linkbot's number isn't working", detail: bot.numberError ?? "It can't text until it has one", href: "/linkbot/settings", action: "Settings", icon: Sparkles });
+  if (!bot && !settingUp) needs.push({ key: "bot", title: "Linkbot isn't set up", detail: "So nobody is texted about viewings", href: "/linkbot/settings", action: "Set up", icon: Sparkles });
+  else if (bot?.numberStatus === "failed") needs.push({ key: "number", title: "Linkbot's number isn't working", detail: bot.numberError ?? "It can't text until it has one", href: "/linkbot/settings", action: "Settings", icon: Sparkles });
   for (const p of noSlots) needs.push({ key: `slots-${p.id}`, title: `${street(p.address)} has no viewings to offer`, detail: "Open some slots and Linkbot can fill them", href: `/properties/${p.id}#viewings`, action: "Open slots", icon: Home });
   const soon = new Map<string, { address: string; n: number }>();
   for (const v of emptySoon) soon.set(v.propertyId, { address: v.property.address, n: (soon.get(v.propertyId)?.n ?? 0) + 1 });
   for (const [id, s] of soon) needs.push({ key: `soon-${id}`, title: `${cap(count(s.n, "free slot"))} at ${street(s.address)}`, detail: "In the next two days", href: `/properties/${id}`, action: "Fill", icon: CalendarDays });
   if (unmarked) needs.push({ key: "unmarked", title: `${cap(count(unmarked, "viewing"))} not marked yet`, detail: "Did they happen, or no-show?", href: "/viewings", action: "Mark", icon: CalendarDays });
-  for (const a of unreachable.slice(0, 3)) needs.push({ key: `reach-${a.id}`, title: `${a.firstName} ${a.lastName} can't be texted`, detail: a.smsOptOutAt ? "They texted STOP" : "No mobile, so Linkbot can't text them matches", href: `/applicants/${a.id}`, action: a.smsOptOutAt ? "Open" : "Add number", person: { first: a.firstName, last: a.lastName, phone: a.phone } });
+  for (const a of unreachable.slice(0, 3)) needs.push({ key: `reach-${a.id}`, title: `${a.firstName} ${a.lastName} can't be texted`, detail: a.smsOptOutAt ? "They texted STOP" : "No mobile, so Linkbot can't text them matches", href: a.smsOptOutAt ? `/applicants/${a.id}` : `/applicants/${a.id}/edit`, action: a.smsOptOutAt ? "Open" : "Add number", person: { first: a.firstName, last: a.lastName, phone: a.phone } });
   if (unreachable.length > 3) needs.push({ key: "reach-more", title: `${unreachable.length - 3} more applicants can't be texted`, detail: "No mobile, or they texted STOP", href: "/applicants", action: "Review", icon: Users });
   for (const i of broken) needs.push({ key: `int-${i.id}`, hot: true, title: `${i.provider === "reapit" ? "Reapit" : i.provider} sync failed`, detail: i.lastError ?? "Unknown error", href: "/integrations", action: "Fix", icon: Plug });
 
@@ -219,6 +240,22 @@ export default async function TodayPage() {
         </div>
       </section>
 
+      {settingUp ? (
+        <section className="mb-6 rounded-card border border-line bg-white p-5 md:p-7">
+          <h2 className="mb-4 flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">Getting set up <span className="text-[13px] font-normal text-slate-500">{steps.filter((s) => s.done).length} of {steps.length} done</span></h2>
+          <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {steps.map((s, i) => (
+              <li key={s.title}>
+                <Link href={s.href} className={cn("flex h-full gap-3 rounded-xl border border-slate-200 p-4 hover:bg-slate-50", s.done && "opacity-60")}>
+                  <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold", s.done ? "bg-emerald-50 text-emerald-700" : "bg-slate-900 text-white")}>{s.done ? <Check className="h-4 w-4" aria-label="Done" /> : i + 1}</span>
+                  <span><b className="block text-[15px] font-medium">{s.title}</b><span className="text-sm text-slate-500">{s.detail}</span></span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
       {rest.length ? (
         <section className="mb-6">
           <h2 className="mb-4 flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">Also today <span className="text-[13px] font-normal text-slate-500">{rest.length}</span></h2>
@@ -274,7 +311,9 @@ export default async function TodayPage() {
                     <Link href={n.href} className="flex items-center gap-1.5 text-[15px] font-medium hover:underline">{n.hot ? <Flame className="h-4 w-4 shrink-0 text-red-500" aria-label="Urgent" /> : null}{n.title}</Link>
                     <p className="text-sm text-slate-500">{n.detail}</p>
                   </div>
-                  {n.person?.phone && n.hot ? (
+                  {n.messageId ? (
+                    <form action={doneMessageAction}><input type="hidden" name="id" value={n.messageId} /><button className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 px-3 py-1.5 text-[13px] font-medium hover:bg-slate-50">Done</button></form>
+                  ) : n.person?.phone && n.hot ? (
                     <ContactButtons compact phone={n.person.phone} name={`${n.person.first} ${n.person.last}`} />
                   ) : (
                     <Link href={n.href} className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 px-3 py-1.5 text-[13px] font-medium hover:bg-slate-50">{n.action}</Link>

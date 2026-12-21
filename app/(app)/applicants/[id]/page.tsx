@@ -48,7 +48,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
             <p className="mt-1 text-[15px] text-slate-500">{a.market === "SALE" ? "Buying" : "Renting"} · {a.minBedrooms}+ beds · up to {money(a.maxPrice, a.market)} · {a.areas.join(", ") || "anywhere"}</p>
           </div>
         </div>
-        <ContactButtons className="w-full md:w-auto" phone={a.phone} name={name} />
+        <div className="flex w-full flex-wrap gap-2 md:w-auto"><ContactButtons phone={a.phone} name={name} /><Link href={`/applicants/${a.id}/edit`} className={subtleButtonClass}>Edit</Link></div>
       </header>
 
       {/* Where they are: new → viewing booked → viewed → offer → let/sold. */}
@@ -143,9 +143,9 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
               <ul className="mt-3 space-y-3">
                 {suits.map((p) => (
                   <li key={p.id}>
-                    <Link href={`/properties/${p.id}`} className="flex items-center gap-3">
+                    <Link href={`/properties/${p.id}?applicant=${a.id}#viewings`} className="flex items-center gap-3">
                       <PropertyMedia property={p} video={false} label={false} className="aspect-square w-12 shrink-0 rounded-lg" />
-                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{street(p.address)}</span><span className="tabular text-xs text-slate-500">{money(p.price, p.market)} · {p.bedrooms} bed</span></span>
+                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{street(p.address)}</span><span className="tabular text-xs text-slate-500">{money(p.price, p.market)} · {p.bedrooms} bed · book a viewing</span></span>
                     </Link>
                   </li>
                 ))}

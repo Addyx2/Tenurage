@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { LinkBox } from "./MemberLink";
 import { addMemberAction, type AddMemberState } from "./actions";
 
 const field = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500";
@@ -17,9 +18,10 @@ export function AddMemberForm() {
       <button disabled={pending} className="rounded-full bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60">{pending ? "Adding…" : "Add"}</button>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-5">{state.error}</p> : null}
       {state.added ? (
-        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 sm:col-span-5">
-          Added {state.added.email}. Their password is <span className="select-all font-mono font-semibold">{state.added.password}</span>. It won&apos;t be shown again: pass it on privately.
-        </p>
+        <div role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 sm:col-span-5">
+          <p className="mb-2">Added {state.added.email}. This link lets them choose a password and sign in.</p>
+          <LinkBox link={state.added.link} note={state.added.emailed ? "Emailed to them too." : undefined} />
+        </div>
       ) : null}
     </form>
   );

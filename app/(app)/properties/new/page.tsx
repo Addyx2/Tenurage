@@ -2,7 +2,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { Card } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 
-import { PropertyForm } from "./PropertyForm";
+import { PropertyForm } from "../PropertyForm";
 
 export const metadata = { title: "Add a property" };
 

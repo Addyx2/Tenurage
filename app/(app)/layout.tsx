@@ -28,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <TopNav />
           <div className="ml-auto flex items-center gap-3">
             <AskBot action={askBotAction} variant="top" />
-            <AccountMenu initials={`${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()} name={`${user.firstName} ${user.lastName}`} agency={user.agency.name} signOut={signOut} />
+            <AccountMenu initials={`${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()} name={`${user.firstName} ${user.lastName}`} agency={user.agency.name} admin={user.role === "ADMIN"} signOut={signOut} />
           </div>
         </div>
       </header>

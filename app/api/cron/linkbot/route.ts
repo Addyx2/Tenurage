@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 
+import { syncStaleReapit } from "@/lib/integrations/reapit";
 import { tick } from "@/lib/linkbot/campaign";
+import { retryWaitingNumbers } from "@/lib/linkbot/number";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,12 +14,17 @@ function authorised(request: Request): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-// Moves Linkbot on: next waves, reminders, feedback. Call it every few minutes
+// Moves Linkbot on (next waves, reminders, feedback, numbers still being set up)
+// and syncs Reapit for agencies due their daily sync. Call it every few minutes
 // with `Authorization: Bearer $CRON_SECRET` (Vercel cron or any scheduler).
 // Without it Linkbot still moves on whenever the office uses Tenurage or a text arrives.
 export async function GET(request: Request) {
   if (!process.env.CRON_SECRET) return Response.json({ error: "CRON_SECRET isn't set, so this scheduled run is off." }, { status: 503 });
   if (!authorised(request)) return Response.json({ error: "Unauthorised" }, { status: 401 });
+  const started = Date.now();
   await tick();
+  await retryWaitingNumbers();
+  // Stop starting new syncs with time to finish the last one; the rest go on the next run.
+  await syncStaleReapit(new Date(), 100, () => Date.now() - started < 30_000);
   return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }

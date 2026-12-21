@@ -4,10 +4,12 @@ import { z } from "zod";
 import { recordAudit, type AuditActor } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { draftDocument } from "@/lib/docs";
-import { startCampaign, stopCampaign, slotLabel } from "@/lib/linkbot/campaign";
+import { setPropertyStatus, startCampaign, stopCampaign, slotLabel } from "@/lib/linkbot/campaign";
 import { textApplicant } from "@/lib/linkbot/sms";
 import { matches, money } from "@/lib/matching";
 import { date, id, int, oneOf, optional, shape, str } from "@/lib/schema";
+
+import { addDays, londonDay, londonDayRange, londonTime } from "@/lib/time";
 
 import type { Tool } from "./ai";
 
@@ -62,8 +64,9 @@ export const READS: Record<string, Tool<OfficeCtx>> = {
     description: "Viewings on a day (default today), or the next 7 days if no day is given and none are today.",
     input: shape({ day: optional(date("The day")) }),
     run: async ({ day }, ctx) => {
-      const from = day ? new Date(`${day}T00:00:00`) : new Date(new Date().setHours(0, 0, 0, 0));
-      const to = new Date(from.getTime() + (day ? 1 : 7) * 86_400_000);
+      const first = day ? String(day) : londonDay();
+      const from = londonTime(first) ?? londonDayRange().from;
+      const to = londonTime(addDays(londonDay(from), day ? 1 : 7))!;
       const v = await prisma.viewing.findMany({ where: { agencyId: ctx.agencyId, startAt: { gte: from, lt: to }, status: { in: ["BOOKED", "OPEN"] } }, include: { property: true, applicant: true }, orderBy: { startAt: "asc" }, take: 40 });
       return v.map((x) => ({ when: slotLabel(x.startAt), address: x.property.address, status: x.status, who: x.applicant ? `${x.applicant.firstName} ${x.applicant.lastName}` : null }));
     },
@@ -125,6 +128,7 @@ export const CHANGES: Record<string, Change> = {
     describe: async ({ propertyId }, ctx) => ((await propertyLine(ctx.agencyId, propertyId)) ? `fill the viewings at ${await propertyLine(ctx.agencyId, propertyId)}` : null),
     run: async ({ propertyId }, ctx) => {
       const r = await startCampaign(ctx.agencyId, String(propertyId), ctx.user.id);
+      if (r.ok && r.startsAt) return `Linkbot starts texting at ${slotLabel(r.startsAt)}.`;
       return r.ok ? `Linkbot is on it: invited ${r.invited} applicant${r.invited === 1 ? "" : "s"} so far.` : r.error;
     },
   },
@@ -147,8 +151,8 @@ export const CHANGES: Record<string, Change> = {
       return address && /^\d{1,2}:\d{2}$/.test(String(i.time)) ? `open ${i.count} ${i.minutes}-minute viewing slot${Number(i.count) === 1 ? "" : "s"} at ${address} from ${i.time} on ${i.day}` : null;
     },
     run: async (i, ctx) => {
-      const start = new Date(`${i.day}T${String(i.time).padStart(5, "0")}:00`);
-      if (Number.isNaN(start.getTime()) || start < new Date()) return "That time has passed.";
+      const start = londonTime(String(i.day), String(i.time));
+      if (!start || start < new Date()) return "That time has passed.";
       const n = Number(i.count);
       const m = Number(i.minutes);
       await prisma.viewing.createMany({ data: Array.from({ length: n }, (_, k) => ({ agencyId: ctx.agencyId, propertyId: String(i.propertyId), startAt: addMinutes(start, k * m), endAt: addMinutes(start, (k + 1) * m) })) });
@@ -176,12 +180,7 @@ export const CHANGES: Record<string, Change> = {
       return address ? `mark ${address} as ${String(status).toLowerCase().replace("_", " ")}` : null;
     },
     run: async ({ propertyId, status }, ctx) => {
-      await prisma.property.updateMany({ where: { id: String(propertyId), agencyId: ctx.agencyId }, data: { status: String(status) } });
-      if (status !== "AVAILABLE") {
-        const c = await prisma.viewingCampaign.findFirst({ where: { propertyId: String(propertyId), status: "RUNNING" } });
-        if (c) await stopCampaign(ctx.agencyId, c.id);
-      }
-      return "Done.";
+      return (await setPropertyStatus(ctx.agencyId, String(propertyId), String(status))) ? "Done." : "That property wasn't found.";
     },
   },
 };

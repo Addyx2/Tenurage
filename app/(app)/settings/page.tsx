@@ -6,6 +6,7 @@ import { displayPhone } from "@/lib/integrations/phone";
 
 import { saveAgencyAction, updateMemberAction } from "./actions";
 import { AddMemberForm } from "./AddMemberForm";
+import { MemberLink } from "./MemberLink";
 
 export const metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -51,6 +52,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <td className="py-2.5 pr-4">{m.deactivatedAt ? <Badge tone="slate">Deactivated</Badge> : <Badge tone={m.role === "ADMIN" ? "brand" : "neutral"}>{m.role === "ADMIN" ? "Admin" : "Negotiator"}</Badge>}</td>
                     <td className="py-2.5 text-right">
                       {m.id === user.id ? null : (
+                        <div className="flex flex-wrap items-start justify-end gap-1.5">
+                        {m.deactivatedAt ? null : <MemberLink id={m.id} />}
                         <form action={updateMemberAction} className="flex justify-end gap-1.5">
                           <input type="hidden" name="id" value={m.id} />
                           {m.deactivatedAt ? <button name="op" value="reactivate" className={small}>Reactivate</button> : <>
@@ -58,6 +61,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                             <button name="op" value="deactivate" className={`${small} hover:border-red-300 hover:text-red-700`}>Deactivate</button>
                           </>}
                         </form>
+                        </div>
                       )}
                     </td>
                   </tr>

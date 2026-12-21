@@ -20,6 +20,14 @@ if (!process.env.DATABASE_URL) {
   }
 }
 
+// Vercel previews are given the production database, and an unmerged branch
+// must not change it: previews build without touching it. Give previews a
+// database of their own and set PREVIEW_MIGRATIONS=true to migrate that.
+if (process.env.VERCEL_ENV === "preview" && process.env.PREVIEW_MIGRATIONS !== "true") {
+  console.log("Preview deployment: leaving the database alone.");
+  process.exit(0);
+}
+
 // Run the Prisma CLI with this Node binary rather than through npx: npx isn't
 // an executable on Windows, where `npm run db:deploy` is used too.
 const prismaCli = fileURLToPath(new URL("../node_modules/prisma/build/index.js", import.meta.url));

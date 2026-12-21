@@ -12,6 +12,9 @@ import { aultrumTwilio } from "./sms";
 
 export const linkbotWebhookPath = (id: string) => `/api/webhooks/twilio/linkbot/${id}`;
 
+const CLAIM_MS = 5 * 60_000;
+const BOUGHT = "number-bought:";
+
 export async function provisionNumber(linkbotId: string): Promise<{ ok: true; number: string } | { ok: false; error: string }> {
   const bot = await prisma.linkbot.findUnique({ where: { id: linkbotId }, include: { agency: { select: { name: true } } } });
   if (!bot) return { ok: false, error: "No such Linkbot" };
@@ -27,10 +30,17 @@ export async function provisionNumber(linkbotId: string): Promise<{ ok: true; nu
     await prisma.linkbot.update({ where: { id: bot.id }, data: { numberStatus: "failed", numberError: error } });
     return { ok: false, error };
   }
+  // One buyer at a time: pressing Save twice mustn't buy two numbers. A claim left behind by a crash lapses.
+  const claimed = await prisma.linkbot.updateMany({ where: { id: bot.id, numberSid: null, OR: [{ numberStatus: { not: "buying" } }, { updatedAt: { lt: new Date(Date.now() - CLAIM_MS) } }] }, data: { numberStatus: "buying", numberError: null } });
+  if (!claimed.count) return { ok: false, error: "Its number is being set up. Check again in a moment." };
   try {
+    // Sign-up is open to anyone and each number costs money, so there's a ceiling on a day's purchases.
+    const today = await prisma.serviceKey.count({ where: { name: { startsWith: BOUGHT }, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
+    if (today >= (Number(process.env.LINKBOT_NUMBERS_PER_DAY) || 20)) throw new Error("Daily limit on new numbers reached (LINKBOT_NUMBERS_PER_DAY)");
     const bundle = await ukMobileBundle(secrets);
     if (!bundle) throw new Error("No approved UK mobile regulatory bundle on the account");
     const bought = await buyUkMobile(secrets, { friendlyName: `Linkbot · ${bot.agency.name}`, smsUrl, ...bundle });
+    await prisma.serviceKey.upsert({ where: { name: `${BOUGHT}${bought.sid}` }, create: { name: `${BOUGHT}${bought.sid}`, value: bot.agencyId }, update: {} }).catch(() => undefined);
     await prisma.linkbot.update({ where: { id: bot.id }, data: { number: bought.number, numberSid: bought.sid, numberStatus: "active", numberError: null } });
     return { ok: true, number: bought.number };
   } catch (e) {
@@ -48,7 +58,7 @@ export async function provisionNumber(linkbotId: string): Promise<{ ok: true; nu
 /** Linkbots still waiting for a number try again by themselves, each at most once an hour. */
 export async function retryWaitingNumbers(now = new Date()): Promise<number> {
   if (!aultrumTwilio()) return 0;
-  const waiting = await prisma.linkbot.findMany({ where: { enabled: true, numberStatus: "failed", updatedAt: { lt: new Date(now.getTime() - 3_600_000) } }, select: { id: true }, take: 20 });
+  const waiting = await prisma.linkbot.findMany({ where: { enabled: true, numberStatus: { in: ["failed", "buying"] }, updatedAt: { lt: new Date(now.getTime() - 3_600_000) } }, select: { id: true }, take: 20 });
   let got = 0;
   for (const b of waiting) if ((await provisionNumber(b.id)).ok) got++;
   return got;

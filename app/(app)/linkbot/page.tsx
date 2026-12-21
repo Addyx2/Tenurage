@@ -53,7 +53,7 @@ export default async function LinkbotPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <Link href={`/properties/${c.propertyId}`} className="font-semibold text-slate-900 hover:text-brand-700">{c.property.address}</Link>
-                    <p className="text-xs text-slate-500">Wave {c.wave} · {c.invited} invited · {c.invites.filter((i) => i.status === "BOOKED").length} booked · {c.invites.filter((i) => i.status === "DECLINED").length} said no</p>
+                    <p className="text-xs text-slate-500">{c.wave === 0 && c.nextWaveAt ? `Starts ${slotLabel(c.nextWaveAt)}` : `Wave ${c.wave}`} · {c.invited} invited · {c.invites.filter((i) => i.status === "BOOKED").length} booked · {c.invites.filter((i) => i.status === "DECLINED").length} said no</p>
                   </div>
                   <form action={stopFillingAction}><input type="hidden" name="campaignId" value={c.id} /><button className={subtleButtonClass}>Stop</button></form>
                 </div>

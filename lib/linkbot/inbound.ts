@@ -9,8 +9,9 @@ import { toE164 } from "@/lib/integrations/phone";
 import { mismatch, money } from "@/lib/matching";
 import { CHANGES, DRAFT_TOOL, READS, runChange, type OfficeCtx } from "@/lib/office";
 import { id, int, oneOf, optional, shape, str } from "@/lib/schema";
+import { cancelBooking } from "@/lib/viewings";
 
-import { answerInvite, slotLabel } from "./campaign";
+import { answerInvite, onlyOpenInvite, slotLabel } from "./campaign";
 import { applicantByPhone, officeUserByMobile, optOutWord, parseBookReply, parseInterest, sendAndKeep } from "./sms";
 
 // Texts to Linkbot. From an office mobile: the office side (look-ups at once;
@@ -22,6 +23,9 @@ type Later = (work: () => Promise<unknown>) => void;
 const defaultLater: Later = (work) => after(work);
 const CONFIRM_MINUTES = 15;
 const MAX_REPLY = 459;
+/** An audit event the office still has to deal with; marking it done renames it OFFICE_MESSAGE_DONE. */
+export const OFFICE_MESSAGE = "linkbot.message";
+export const OFFICE_MESSAGE_DONE = "linkbot.message_done";
 
 export async function inboundToLinkbot(linkbotId: string, from: string, body: string, providerId: string | null, later: Later = defaultLater): Promise<string | null> {
   const bot = await prisma.linkbot.findUnique({ where: { id: linkbotId } });
@@ -33,8 +37,7 @@ export async function inboundToShared(from: string, body: string, providerId: st
   const phone = toE164(from) ?? from;
   const opt = optOutWord(body);
   if (opt) {
-    const all = (await prisma.applicant.findMany({ where: { phone: { not: null } } })).filter((a) => toE164(a.phone) === phone);
-    for (const a of all) await prisma.applicant.update({ where: { id: a.id }, data: { smsOptOutAt: opt === "stop" ? new Date() : null } });
+    await prisma.applicant.updateMany({ where: { phone }, data: { smsOptOutAt: opt === "stop" ? new Date() : null } });
     return opt === "stop" ? "You won't get any more texts from this number. Text START to turn them back on." : "Texts from this number are back on. Text STOP at any time.";
   }
   const code = parseBookReply(body)?.code;
@@ -45,26 +48,30 @@ export async function inboundToShared(from: string, body: string, providerId: st
 
 async function route(agencyId: string, from: string, body: string, providerId: string | null, later: Later): Promise<string | null> {
   const phone = toE164(from) ?? from;
+  // Twilio sends a text again when it doesn't hear back in time: deal with each one once.
+  if (providerId && (await prisma.smsMessage.findFirst({ where: { agencyId, providerId, direction: "IN" }, select: { id: true } }))) return null;
   const office = await officeUserByMobile(agencyId, phone);
   if (office) {
     await prisma.smsMessage.create({ data: { agencyId, userId: office.id, direction: "IN", phone, body: body.slice(0, 1600), providerId, status: "RECEIVED" } });
     later(() => officeText(agencyId, office, phone, body));
     return null;
   }
+  const opt = optOutWord(body);
+  // STOP covers every record with this number, archived ones too.
+  if (opt) await prisma.applicant.updateMany({ where: { agencyId, phone }, data: { smsOptOutAt: opt === "stop" ? new Date() : null } });
   const applicant = await applicantByPhone(agencyId, phone);
   if (!applicant) return null;
   await prisma.smsMessage.create({ data: { agencyId, applicantId: applicant.id, direction: "IN", phone, body: body.slice(0, 1600), providerId, status: "RECEIVED" } });
   const agency = await prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: { name: true } });
 
-  const opt = optOutWord(body);
   if (opt) {
-    await prisma.applicant.update({ where: { id: applicant.id }, data: { smsOptOutAt: opt === "stop" ? new Date() : null } });
     return opt === "stop" ? `You won't get any more texts from ${agency.name}. Text START to turn them back on.` : `Texts from ${agency.name} are back on. Text STOP at any time.`;
   }
 
   const reply = parseBookReply(body);
-  if (reply) {
-    const r = await answerInvite(agencyId, applicant.id, reply.code, reply.yes, reply.time);
+  const code = reply ? (reply.code ?? (await onlyOpenInvite(agencyId, applicant.id))) : null;
+  if (reply && code) {
+    const r = await answerInvite(agencyId, applicant.id, code, reply.yes, reply.time);
     if (r.booked) return `Booked: ${r.label} at ${r.address}. We'll text a reminder. Reply if you can't make it.`;
     return {
       declined: "Thanks, we won't book that one.",
@@ -83,9 +90,27 @@ async function route(agencyId: string, from: string, body: string, providerId: s
     }
   }
 
-  if (!aiAvailable()) return null;
-  later(() => applicantTurn(agencyId, agency.name, applicant.id, phone));
+  if (!aiAvailable()) {
+    const told = await prisma.smsMessage.findFirst({ where: { agencyId, applicantId: applicant.id, direction: "OUT", body: PASSED_ON, createdAt: { gte: new Date(Date.now() - 3_600_000) } }, select: { id: true } });
+    later(async () => {
+      await passToOffice(agencyId, applicant, "message", body);
+      // Said once an hour at most, so two auto-replies can't text each other forever.
+      if (!told) await sendAndKeep(agencyId, { applicantId: applicant.id }, phone, PASSED_ON);
+    });
+    return null;
+  }
+  later(() => applicantTurn(agencyId, agency.name, applicant.id, phone, body));
   return null;
+}
+
+const PASSED_ON = "Thanks, we've passed your message to the office and someone will be in touch.";
+
+/** Puts an applicant's message in front of the office: on Today until someone deals with it, and by email when that's set up. */
+export async function passToOffice(agencyId: string, a: { id: string; firstName: string; lastName: string }, kind: "offer" | "question" | "complaint" | "message" | "cancellation", message: string) {
+  const name = `${a.firstName} ${a.lastName}`;
+  await prisma.auditEvent.create({ data: { agencyId, action: OFFICE_MESSAGE, summary: message.slice(0, 600), targetType: "applicant", targetId: a.id, metadata: { kind, name } } });
+  const office = await prisma.user.findMany({ where: { agencyId, deactivatedAt: null }, select: { email: true } });
+  await Promise.all(office.map((u) => sendEmail({ to: u.email, subject: `${kind.charAt(0).toUpperCase()}${kind.slice(1)} from ${name}`, text: `${name} texted Linkbot:\n\n"${message}"\n\nThe conversation is under Linkbot → Texts in Tenurage.` })));
 }
 
 // ---------------------------------------------------------------------------
@@ -138,8 +163,10 @@ const APPLICANT_TOOLS: Record<string, Tool<ApplicantCtx>> = {
     description: "Cancel one of the applicant's booked viewings when they say they can't make it. The slot opens again.",
     input: shape({ viewingId: id("Viewing id from my_viewings") }),
     run: async ({ viewingId }, c) => {
-      const v = await prisma.viewing.updateMany({ where: { id: String(viewingId), agencyId: c.agencyId, applicantId: c.applicantId, status: "BOOKED" }, data: { status: "OPEN", applicantId: null, bookedVia: null, bookedAt: null, reminderAt: null } });
-      return v.count ? { cancelled: true } : { error: "No such viewing of theirs." };
+      const v = await prisma.viewing.findFirst({ where: { id: String(viewingId), agencyId: c.agencyId, applicantId: c.applicantId, status: "BOOKED" }, include: { property: true, applicant: true } });
+      if (!v?.applicant || !(await cancelBooking(c.agencyId, v.id))) return { error: "No such viewing of theirs." };
+      await passToOffice(c.agencyId, v.applicant, "cancellation", `Can't make ${slotLabel(v.startAt)} at ${v.property.address}. The slot is open again.`);
+      return { cancelled: true };
     },
   },
   update_search: {
@@ -158,9 +185,7 @@ const APPLICANT_TOOLS: Record<string, Tool<ApplicantCtx>> = {
     input: shape({ kind: oneOf(["offer", "question", "complaint", "other"] as const, "What it is"), message: str("The message, in their words", 600) }),
     run: async ({ kind, message }, c) => {
       const a = await prisma.applicant.findUniqueOrThrow({ where: { id: c.applicantId } });
-      const office = await prisma.user.findMany({ where: { agencyId: c.agencyId, deactivatedAt: null }, select: { email: true } });
-      for (const u of office) await sendEmail({ to: u.email, subject: `${kind === "offer" ? "Offer" : "Message"} from ${a.firstName} ${a.lastName}`, text: `${a.firstName} ${a.lastName} texted Linkbot:\n\n"${message}"\n\nThe conversation is under Linkbot → Texts in Tenurage.` }).catch(() => undefined);
-      await prisma.auditEvent.create({ data: { agencyId: c.agencyId, action: "linkbot.message", summary: `${kind} from ${a.firstName} ${a.lastName}: ${String(message).slice(0, 200)}`, targetType: "applicant", targetId: a.id } });
+      await passToOffice(c.agencyId, a, kind === "other" ? "message" : (kind as "offer" | "question" | "complaint"), String(message));
       return { passedOn: true };
     },
   },
@@ -168,7 +193,7 @@ const APPLICANT_TOOLS: Record<string, Tool<ApplicantCtx>> = {
 
 const TONE: Record<string, string> = { friendly: "warm and friendly", brief: "brief and to the point", formal: "polite and formal" };
 
-async function applicantTurn(agencyId: string, agencyName: string, applicantId: string, phone: string) {
+async function applicantTurn(agencyId: string, agencyName: string, applicantId: string, phone: string, body: string) {
   const [a, bot, texts] = await Promise.all([
     prisma.applicant.findUniqueOrThrow({ where: { id: applicantId } }),
     prisma.linkbot.findUnique({ where: { agencyId } }),
@@ -184,7 +209,8 @@ async function applicantTurn(agencyId: string, agencyName: string, applicantId: 
     console.error(JSON.stringify({ event: "linkbot_applicant_turn_failed", applicantId, error: String(error) }));
     return null;
   });
-  await sendAndKeep(agencyId, { applicantId }, phone, (text ?? "Thanks, we've passed your message to the office and someone will be in touch.").slice(0, MAX_REPLY));
+  if (!text) await passToOffice(agencyId, a, "message", body);
+  await sendAndKeep(agencyId, { applicantId }, phone, (text ?? PASSED_ON).slice(0, MAX_REPLY));
 }
 
 // ---------------------------------------------------------------------------

@@ -8,6 +8,8 @@ import { redirect } from "next/navigation";
 import { recordAudit } from "@/lib/audit";
 import { hashPassword, requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { sendEmail } from "@/lib/email";
+import { INVITE_HOURS, resetLink } from "@/lib/reset";
 import { memberSchema } from "@/lib/validation";
 
 export async function saveAgencyAction(form: FormData): Promise<void> {
@@ -24,20 +26,38 @@ export async function saveAgencyAction(form: FormData): Promise<void> {
 
 export interface AddMemberState {
   error?: string;
-  added?: { email: string; password: string };
+  added?: { email: string; link: string; emailed: boolean };
 }
 
-/** Adds someone with a one-off password, shown once to the admin to pass on. */
+/** Adds someone, with a link for them to choose their own password: emailed if email is set up, and shown to the admin to pass on. */
 export async function addMemberAction(_prev: AddMemberState, form: FormData): Promise<AddMemberState> {
   const user = await requireAdmin();
   const parsed = memberSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the details" };
   if (await prisma.user.findUnique({ where: { email: parsed.data.email } })) return { error: "Someone already has an account with that email." };
-  const password = randomBytes(9).toString("base64url");
-  const member = await prisma.user.create({ data: { ...parsed.data, agencyId: user.agencyId, passwordHash: await hashPassword(password) } });
+  const member = await prisma.user.create({ data: { ...parsed.data, agencyId: user.agencyId, passwordHash: await hashPassword(randomBytes(32).toString("base64url")) } });
   await recordAudit(user, { action: "team.add", summary: `Added ${member.email} as ${member.role.toLowerCase()}`, targetType: "user", targetId: member.id });
   revalidatePath("/settings");
-  return { added: { email: member.email, password } };
+  const link = await resetLink(member, INVITE_HOURS);
+  const { delivered } = await sendEmail({ to: member.email, subject: `Join ${user.agency.name} on Tenurage`, text: `Hello ${member.firstName},\n\n${user.firstName} ${user.lastName} has added you to ${user.agency.name} on Tenurage. Choose your password here within 3 days:\n\n${link}` });
+  return { added: { email: member.email, link, emailed: delivered } };
+}
+
+export interface MemberLinkState {
+  error?: string;
+  link?: string;
+  emailed?: boolean;
+}
+
+/** A link for a team member who can't get in to choose a new password. Their old one works until they use it. */
+export async function memberLinkAction(_prev: MemberLinkState, form: FormData): Promise<MemberLinkState> {
+  const user = await requireAdmin();
+  const member = await prisma.user.findFirst({ where: { id: String(form.get("id") ?? ""), agencyId: user.agencyId, deactivatedAt: null } });
+  if (!member) return { error: "They can't sign in at the moment." };
+  const link = await resetLink(member, INVITE_HOURS);
+  const { delivered } = await sendEmail({ to: member.email, subject: "Choose a new Tenurage password", text: `Hello ${member.firstName},\n\n${user.firstName} ${user.lastName} has sent you a link to choose a new Tenurage password. It works once, for 3 days:\n\n${link}` });
+  await recordAudit(user, { action: "team.reset_link", summary: `Made a password link for ${member.email}`, targetType: "user", targetId: member.id });
+  return { link, emailed: delivered };
 }
 
 export async function updateMemberAction(form: FormData): Promise<void> {

@@ -18,7 +18,7 @@ export interface TwilioConfig {
   offers: boolean;
   /** Twilio account name, shown on the card. */
   accountName?: string;
-  /** Whether Pleasant set the number's incoming-message webhook itself. */
+  /** Whether Tenurage set the number's incoming-message webhook itself. */
   webhookSet?: boolean;
 }
 
@@ -130,13 +130,13 @@ export async function ukMobileBundle(s: TwilioSecrets): Promise<{ bundleSid: str
   return { bundleSid, addressSid };
 }
 
-/** Points a number Pleasant already owns (by its SID) at a new address. */
+/** Points a number Tenurage already owns (by its SID) at a new address. */
 export async function pointNumber(s: TwilioSecrets, numberSid: string, smsUrl: string): Promise<void> {
   await call(s, "POST", `/IncomingPhoneNumbers/${numberSid}.json`, { SmsUrl: smsUrl, SmsMethod: "POST" });
 }
 
 /**
- * Points the sending number's incoming messages at Pleasant, so replies reach
+ * Points the sending number's incoming messages at Tenurage, so replies reach
  * the app. Returns false when the sender isn't a number on this account.
  */
 export async function setIncomingWebhook(s: TwilioSecrets, number: string, url: string): Promise<boolean> {

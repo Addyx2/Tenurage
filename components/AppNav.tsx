@@ -69,12 +69,14 @@ const MORE = [
   { href: "/viewings", label: "Viewings", phoneOnly: true },
   { href: "/linkbot", label: "Linkbot", phoneOnly: true },
   { href: "/docs", label: "Docs", phoneOnly: true },
+  { href: "/import", label: "Import" },
   { href: "/integrations", label: "Integrations" },
-  { href: "/settings", label: "Settings" },
+  { href: "/settings", label: "Settings", adminOnly: true },
+  { href: "/account", label: "Your account" },
 ];
 
 /** The person's menu: the rest of Tenurage, and sign out. */
-export function AccountMenu({ initials, name, agency, signOut }: { initials: string; name: string; agency: string; signOut: React.ReactNode }) {
+export function AccountMenu({ initials, name, agency, admin, signOut }: { initials: string; name: string; agency: string; admin: boolean; signOut: React.ReactNode }) {
   const pathname = usePathname();
   return (
     <details className="group relative" key={pathname}>
@@ -87,7 +89,7 @@ export function AccountMenu({ initials, name, agency, signOut }: { initials: str
           <p className="truncate text-xs text-slate-500">{agency}</p>
         </div>
         <ul className="border-t border-slate-100 pt-1">
-          {MORE.map((m) => (
+          {MORE.filter((m) => admin || !m.adminOnly).map((m) => (
             <li key={m.href} className={m.phoneOnly ? "md:hidden" : undefined}>
               <Link href={m.href} className={cn("block rounded-lg px-3 py-2 text-sm hover:bg-slate-50", isActive(pathname, m.href) ? "text-slate-900" : "text-slate-600")}>{m.label}</Link>
             </li>

@@ -228,7 +228,7 @@ model Linkbot {
   reminderHours Int      @default(24)
   number        String?
   numberSid     String?
-  /// none | active | failed
+  /// none | buying | active | failed
   numberStatus  String   @default("none")
   numberError   String?
   createdAt     DateTime @default(now())

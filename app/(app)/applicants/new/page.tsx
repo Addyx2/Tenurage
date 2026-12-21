@@ -2,7 +2,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { Card } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 
-import { ApplicantForm } from "./ApplicantForm";
+import { ApplicantForm } from "../ApplicantForm";
 
 export const metadata = { title: "Add an applicant" };
 

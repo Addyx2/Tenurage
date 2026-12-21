@@ -58,14 +58,14 @@ export async function fillViewingsAction(form: FormData): Promise<void> {
   const r = await startCampaign(user.agencyId, propertyId, user.id);
   if (r.ok) await recordAudit(user, { action: "linkbot.fill", summary: `Linkbot started filling viewings (${r.invited} invited)`, targetType: "property", targetId: propertyId });
   revalidatePath(`/properties/${propertyId}`);
-  redirect(`/properties/${propertyId}?${r.ok ? `filling=${r.invited}` : `error=${encodeURIComponent(r.error)}`}`);
+  redirect(`/properties/${propertyId}?${r.ok ? (r.startsAt ? "filling=later" : `filling=${r.invited}`) : `error=${encodeURIComponent(r.error)}`}`);
 }
 
 export async function stopFillingAction(form: FormData): Promise<void> {
   const user = await requireUser();
   await stopCampaign(user.agencyId, String(form.get("campaignId") ?? ""));
   revalidatePath("/linkbot");
-  redirect(String(form.get("back") ?? "/linkbot"));
+  redirect(safeNextPath(String(form.get("back") ?? "")) ?? "/linkbot");
 }
 
 export async function textApplicantAction(form: FormData): Promise<void> {

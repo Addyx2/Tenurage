@@ -12,23 +12,25 @@ import { candidates, slotLabel } from "@/lib/linkbot/campaign";
 import { money } from "@/lib/matching";
 import { directionsUrl } from "@/lib/media";
 import { statusLabel } from "@/lib/status";
+import { addDays, londonDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { draftAction } from "../../docs/actions";
 import { fillViewingsAction, stopFillingAction } from "../../linkbot/actions";
+import { bookViewingAction, cancelViewingAction, moveViewingAction } from "../../viewings/actions";
 import { addSlotsAction, removeSlotAction, setPropertyMediaAction, setPropertyStatusAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-const INVITE: Record<string, string> = { SENT: "Invited, no reply yet", BOOKED: "Booked a viewing", DECLINED: "Said no", CLOSED: "Slots filled first" };
+const INVITE: Record<string, string> = { SENT: "Invited, no reply yet", FAILED: "Text didn't go through", BOOKED: "Booked a viewing", DECLINED: "Said no", CLOSED: "Slots filled first" };
 
 const panel = "rounded-card border border-line bg-white p-5 md:p-7";
 const h2 = "flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]";
 
-export default async function PropertyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; filling?: string; slots?: string; media?: string; mediaError?: string }> }) {
+export default async function PropertyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; filling?: string; slots?: string; media?: string; mediaError?: string; done?: string; applicant?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
-  const { error, filling, slots, media, mediaError } = await searchParams;
+  const { error, filling, slots, media, mediaError, done, applicant: chosen } = await searchParams;
   const p = await prisma.property.findFirst({ where: { id, agencyId: user.agencyId }, include: { viewings: { where: { startAt: { gte: new Date(Date.now() - 7 * 86_400_000) } }, include: { applicant: true }, orderBy: { startAt: "asc" } } } });
   if (!p) notFound();
   const [campaign, pool, lastCampaigns] = await Promise.all([
@@ -45,11 +47,14 @@ export default async function PropertyPage({ params, searchParams }: { params: P
         prisma.smsMessage.findMany({ where: { agencyId: user.agencyId, applicantId: { in: ids } }, orderBy: { createdAt: "desc" }, take: 100 }),
       ])
     : [[], []];
+  const others = await prisma.applicant.findMany({ where: { agencyId: user.agencyId, status: "ACTIVE", market: p.market, id: { notIn: pool.ranked.map((a) => a.id) } }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], take: 500, select: { id: true, firstName: true, lastName: true } });
   const hasMedia = p.photos.length > 0 || !!p.videoUrl;
   const now = new Date();
   const upcoming = p.viewings.filter((v) => v.startAt > now);
-  const open = upcoming.filter((v) => v.status === "OPEN").length;
-  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const free = upcoming.filter((v) => v.status === "OPEN");
+  const open = free.length;
+  const bookedAhead = upcoming.filter((v) => v.status === "BOOKED").length;
+  const tomorrow = addDays(londonDay(), 1);
   const statuses = p.market === "SALE" ? ["AVAILABLE", "UNDER_OFFER", "SOLD", "WITHDRAWN"] : ["AVAILABLE", "LET_AGREED", "LET", "WITHDRAWN"];
 
   return (
@@ -73,6 +78,7 @@ export default async function PropertyPage({ params, searchParams }: { params: P
           </div>
           <div className="flex gap-2">
             {!hasMedia ? <a href="#media" className="rounded-full bg-white/90 px-4 py-2.5 text-sm font-medium text-slate-900 hover:bg-white">Add photos</a> : null}
+            <Link href={`/properties/${p.id}/edit`} className="rounded-full bg-white/90 px-4 py-2.5 text-sm font-medium text-slate-900 hover:bg-white">Edit</Link>
             <a href={directionsUrl(p.address, p.postcode)} target="_blank" rel="noreferrer" className="rounded-full bg-white/90 px-4 py-2.5 text-sm font-medium text-slate-900 hover:bg-white">Directions</a>
           </div>
         </div>
@@ -92,7 +98,8 @@ export default async function PropertyPage({ params, searchParams }: { params: P
 
       <div className="mt-5 space-y-2">
         {error ? <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
-        {filling ? <p role="status" className="rounded-xl bg-ai-50 px-4 py-3 text-sm text-ai-700">Linkbot is on it: {filling} applicant{filling === "1" ? "" : "s"} invited.</p> : null}
+        {filling ? <p role="status" className="rounded-xl bg-ai-50 px-4 py-3 text-sm text-ai-700">Linkbot is on it: {filling === "later" ? "it starts texting at 8am." : `${filling} applicant${filling === "1" ? "" : "s"} invited.`}</p> : null}
+        {done ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{done}</p> : null}
         {slots ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{slots} slot{slots === "1" ? "" : "s"} opened.</p> : null}
         {media ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Photos and video saved.</p> : null}
       </div>
@@ -101,14 +108,14 @@ export default async function PropertyPage({ params, searchParams }: { params: P
         <div className="space-y-4 lg:col-span-2 lg:space-y-6">
           <section id="viewings" className={panel}>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h2 className={h2}>Viewings <span className="text-[13px] font-normal text-slate-500">{open} open, {upcoming.length - open} booked ahead</span></h2>
+              <h2 className={h2}>Viewings <span className="text-[13px] font-normal text-slate-500">{open} open, {bookedAhead} booked ahead</span></h2>
               {campaign ? (
                 <form action={stopFillingAction}><input type="hidden" name="campaignId" value={campaign.id} /><input type="hidden" name="back" value={`/properties/${p.id}`} /><button className={subtleButtonClass}>Stop Linkbot</button></form>
               ) : p.status === "AVAILABLE" && open > 0 ? (
                 <form action={fillViewingsAction}><input type="hidden" name="propertyId" value={p.id} /><button className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-black"><Sparkles className="h-4 w-4 text-ai-500" /> Fill with Linkbot</button></form>
               ) : null}
             </div>
-            {campaign ? <p className="mt-3 flex items-center gap-1.5 text-sm text-ai-700"><Sparkles className="h-4 w-4 text-ai-500" /> Linkbot is texting matched applicants: wave {campaign.wave}, {campaign.invited} invited.</p> : null}
+            {campaign ? <p className="mt-3 flex items-center gap-1.5 text-sm text-ai-700"><Sparkles className="h-4 w-4 text-ai-500" /> {campaign.wave === 0 && campaign.nextWaveAt ? `Linkbot starts texting matched applicants ${slotLabel(campaign.nextWaveAt)}.` : `Linkbot is texting matched applicants: wave ${campaign.wave}, ${campaign.invited} invited.`}</p> : null}
             {p.viewings.length === 0 ? <p className="mt-3 text-sm text-slate-500">No viewings yet. Open some slots below and Linkbot can fill them.</p> : (
               <ul className="mt-3">
                 {p.viewings.map((v, i) => (
@@ -123,10 +130,36 @@ export default async function PropertyPage({ params, searchParams }: { params: P
                       <Badge tone={v.status === "BOOKED" ? "green" : v.status === "OPEN" ? "neutral" : "slate"}>{v.status.toLowerCase().replace("_", " ")}</Badge>
                       {v.status === "OPEN" ? <form action={removeSlotAction}><input type="hidden" name="viewingId" value={v.id} /><button className="text-xs text-slate-500 hover:text-red-600">Remove</button></form> : null}
                     </span>
+                    {v.status === "BOOKED" && v.startAt > now ? (
+                      <details className="w-full text-sm">
+                        <summary className="w-fit cursor-pointer text-xs text-slate-500 hover:text-slate-900">Move or cancel</summary>
+                        <form action={cancelViewingAction} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3">
+                          <input type="hidden" name="viewingId" value={v.id} />
+                          <input type="hidden" name="back" value={`/properties/${p.id}`} />
+                          {free.length ? <><select name="toViewingId" aria-label="Move to" className={`${inputClass} w-auto`}>{free.map((f) => <option key={f.id} value={f.id}>{slotLabel(f.startAt)}</option>)}</select><button formAction={moveViewingAction} className={subtleButtonClass}>Move</button></> : <span className="text-xs text-slate-500">Open another slot to move them to it.</span>}
+                          <button className={`${subtleButtonClass} hover:border-red-300 hover:text-red-700`}>Cancel viewing</button>
+                          <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" name="text" defaultChecked={!!v.applicant?.phone} /> Text {v.applicant?.firstName ?? "them"}</label>
+                        </form>
+                      </details>
+                    ) : null}
                   </li>
                 ))}
               </ul>
             )}
+            {free.length && pool.ranked.length + others.length ? (
+              <form action={bookViewingAction} className="mt-4 grid items-end gap-3 border-t border-slate-200 pt-4 sm:grid-cols-[1fr_1fr_auto]">
+                <input type="hidden" name="back" value={`/properties/${p.id}`} />
+                <div><label className={labelClass} htmlFor="book-who">Book someone in</label>
+                  <select id="book-who" name="applicantId" required defaultValue={chosen ?? ""} className={`mt-1 ${inputClass}`}>
+                    <option value="" disabled>Choose an applicant</option>
+                    {pool.ranked.length ? <optgroup label="Match this property">{pool.ranked.map((a) => <option key={a.id} value={a.id}>{a.firstName} {a.lastName}</option>)}</optgroup> : null}
+                    {others.length ? <optgroup label="Everyone else">{others.map((a) => <option key={a.id} value={a.id}>{a.firstName} {a.lastName}</option>)}</optgroup> : null}
+                  </select></div>
+                <div><label className={labelClass} htmlFor="book-slot">Slot</label><select id="book-slot" name="viewingId" required className={`mt-1 ${inputClass}`}>{free.map((f) => <option key={f.id} value={f.id}>{slotLabel(f.startAt)}</option>)}</select></div>
+                <button className={subtleButtonClass}>Book</button>
+                <label className="flex items-center gap-2 text-xs text-slate-600 sm:col-span-3"><input type="checkbox" name="text" defaultChecked /> Text them to confirm</label>
+              </form>
+            ) : null}
             <form action={addSlotsAction} className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-200 pt-4 sm:grid-cols-5">
               <input type="hidden" name="propertyId" value={p.id} />
               <div className="col-span-2 sm:col-span-1"><label className={labelClass} htmlFor="date">Day</label><input id="date" name="date" type="date" defaultValue={tomorrow} required className={`mt-1 ${inputClass}`} /></div>

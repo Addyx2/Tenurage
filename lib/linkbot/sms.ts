@@ -98,14 +98,13 @@ export async function textApplicant(agencyId: string, applicantId: string, body:
 
 export async function applicantByPhone(agencyId: string, phone: string) {
   const want = toE164(phone) ?? phone;
-  const all = await prisma.applicant.findMany({ where: { agencyId, phone: { not: null }, status: { not: "ARCHIVED" } } });
-  return all.find((a) => toE164(a.phone) === want) ?? null;
+  // Numbers are stored as +44…, so this is an exact match. The same person twice: the one in touch most recently.
+  return prisma.applicant.findFirst({ where: { agencyId, phone: want, status: { not: "ARCHIVED" } }, orderBy: { updatedAt: "desc" } });
 }
 
 export async function officeUserByMobile(agencyId: string, phone: string) {
   const want = toE164(phone) ?? phone;
-  const users = await prisma.user.findMany({ where: { agencyId, mobile: { not: null }, deactivatedAt: null }, include: { agency: true } });
-  return users.find((u) => toE164(u.mobile) === want) ?? null;
+  return prisma.user.findFirst({ where: { agencyId, mobile: want, deactivatedAt: null }, include: { agency: true } });
 }
 
 // Not CANCEL or END: someone texting "cancel" about a viewing mustn't silently lose their texts.
@@ -119,16 +118,17 @@ export function optOutWord(body: string): "stop" | "start" | null {
 
 export interface BookReply {
   yes: boolean;
-  code: string;
+  /** Null when they just said YES or NO. */
+  code: string | null;
   /** "10:20" if they named a time. */
   time: string | null;
 }
 
-/** "YES 4821", "yes 4821 10:20", "no 4821": a reply to a viewing invitation. */
+/** "YES 4821", "yes 4821 10:20", "no 4821", or a bare "yes": a reply to a viewing invitation. */
 export function parseBookReply(body: string): BookReply | null {
-  const m = body.trim().match(/^(yes|y|no|n)\W+(\d{4})(?:\W+(\d{1,2})[:.](\d{2}))?\W*$/i);
+  const m = body.trim().match(/^(yes|y|no|n)(?:\W+(\d{4}))?(?:\W+(\d{1,2})[:.](\d{2}))?\W*$/i);
   if (!m) return null;
-  return { yes: m[1].toLowerCase().startsWith("y"), code: m[2], time: m[3] ? `${m[3].padStart(2, "0")}:${m[4]}` : null };
+  return { yes: m[1].toLowerCase().startsWith("y"), code: m[2] ?? null, time: m[3] ? `${m[3].padStart(2, "0")}:${m[4]}` : null };
 }
 
 /** "4", "4/5", "5 loved it": interest after a viewing, 1 to 5. */

@@ -3,7 +3,7 @@ import { Home, Plus } from "lucide-react";
 
 import { PageTitle } from "@/components/PageTitle";
 import { PropertyCard } from "@/components/PropertyCard";
-import { EmptyState, buttonClass } from "@/components/ui";
+import { EmptyState, buttonClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { cn } from "@/lib/utils";
@@ -28,7 +28,7 @@ export default async function PropertiesPage({ searchParams }: { searchParams: P
       <PageTitle
         title="Properties."
         subtitle={`${available} available${properties.length > available ? `, ${properties.length - available} more on the books` : ""}.`}
-        actions={<Link href="/properties/new" className={buttonClass}><Plus className="h-4 w-4" /> Add a property</Link>}
+        actions={<><Link href="/import" className={subtleButtonClass}>Import</Link><Link href="/properties/new" className={buttonClass}><Plus className="h-4 w-4" /> Add a property</Link></>}
       />
       <div className="mb-5 flex gap-1.5">
         {[["", "All"], ["SALE", "For sale"], ["LET", "To let"]].map(([v, l]) => (
@@ -36,7 +36,7 @@ export default async function PropertiesPage({ searchParams }: { searchParams: P
         ))}
       </div>
       {properties.length === 0 ? (
-        <EmptyState icon={Home} title="No properties yet" description="Add one, or connect Reapit under Integrations to bring in your listings." action={<Link href="/properties/new" className={buttonClass}>Add a property</Link>} />
+        <EmptyState icon={Home} title="No properties yet" description="Add one, import a spreadsheet, or connect Reapit under Integrations to bring in your listings." action={<Link href="/properties/new" className={buttonClass}>Add a property</Link>} />
       ) : (
         <div className="grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-3 xl:grid-cols-4">
           {properties.map((p) => (
