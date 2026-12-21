@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { clientIp, recordAudit } from "@/lib/audit";
 import { getSecret, hashPassword, setSessionCookie } from "@/lib/auth";
+import { LEGAL_UPDATED, legalReady } from "@/lib/company";
 import { prisma } from "@/lib/db";
 import { signupSchema } from "@/lib/validation";
 
@@ -38,7 +39,7 @@ export async function signupAction(_prev: SignupState, form: FormData): Promise<
     throw e;
   });
   if (!user) return { error: "There's already an account with that email. Sign in instead.", values };
-  await recordAudit(user, { action: "agency.create", summary: `Created ${d.agencyName}` });
+  await recordAudit(user, { action: "agency.create", summary: `Created ${d.agencyName}`, ...(legalReady ? { metadata: { acceptedTerms: LEGAL_UPDATED } } : {}) });
   await setSessionCookie(user);
   redirect("/today");
 }

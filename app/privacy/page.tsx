@@ -1,0 +1,87 @@
+import Link from "next/link";
+
+import { Email, LegalPage, Section } from "@/components/Legal";
+import { COMPANY } from "@/lib/company";
+
+export const metadata = { title: "Privacy policy", description: "What personal information Tenurage holds, why, who sees it and your rights." };
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage
+      title="Privacy policy"
+      intro={<p>Tenurage is software for UK estate and letting agencies, run by {COMPANY.name} (&ldquo;we&rdquo;). This page says what personal information we hold, why, who else handles it, and what you can ask us to do.</p>}
+    >
+      <Section title="If an agency has texted you">
+        <p>Estate and letting agencies use Tenurage to keep their records and to text people about viewings. If you&apos;re looking to rent or buy, <strong>the agency decides what is held about you and why</strong>. It is the &ldquo;controller&rdquo; of your information, and we handle it on the agency&apos;s instructions.</p>
+        <p>Ask the agency to see, correct or delete your details; its own privacy policy explains how it uses them. If you write to us instead, we&apos;ll pass your request to the agency. To stop the texts, reply <strong>STOP</strong>.</p>
+        <p>An agency may hold your name, mobile, email, what you&apos;re looking for and your budget, its notes, your viewings and feedback, and the texts between you. Some replies are written by an AI assistant called Linkbot, or by a name the agency has given it. It suggests viewings by comparing your budget, bedrooms and areas with the agency&apos;s properties. It can&apos;t accept an offer or decide whether you get a property: people at the agency do that.</p>
+      </Section>
+
+      <Section title="If you work at an agency that uses Tenurage">
+        <p>For your own account, we are the controller. We hold:</p>
+        <ul>
+          <li><strong>Your account:</strong> name, work email, role, your mobile if an admin adds it, and your password in a scrambled form we can&apos;t read back.</li>
+          <li><strong>Your use of Tenurage:</strong> when you last signed in, a record of changes you make with your internet (IP) address, and your conversations with Bot.</li>
+          <li><strong>What you send us,</strong> if you contact us.</li>
+        </ul>
+        <p>You give us this yourself, or an admin at your agency does when they add you. Without a name, email and password, we can&apos;t give you an account.</p>
+      </Section>
+
+      <Section title="Why we use it">
+        <ul>
+          <li><strong>To provide Tenurage</strong> to you and your agency, and to help when you contact us. We have a legitimate interest in providing the service your agency has signed up for. If you are the agency yourself, for example as a sole trader, it is our contract with you.</li>
+          <li><strong>To keep it secure,</strong> find faults and prevent misuse. This is a legitimate interest of ours and of the agencies whose records we hold.</li>
+          <li><strong>To meet legal duties,</strong> such as answering a lawful request.</li>
+        </ul>
+        <p>We don&apos;t sell personal information or use it for advertising.</p>
+      </Section>
+
+      <Section id="suppliers" title="Who else handles it">
+        <p>These suppliers handle information for us, only to run Tenurage:</p>
+        <ul>
+          <li><strong>Vercel:</strong> hosts the site and app, in the United States.</li>
+          <li><strong>Neon:</strong> hosts the database, in the United States.</li>
+          <li><strong>Twilio:</strong> sends and receives texts and provides phone numbers.</li>
+          <li><strong>Anthropic:</strong> provides the AI behind Bot, Linkbot&apos;s replies and drafting in Docs. It is sent the records and messages needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
+          <li><strong>Resend:</strong> sends emails, such as password links.</li>
+        </ul>
+        <p>If your agency connects Reapit, we copy its properties and applicants from Reapit using the access the agency gives us. We may also share information where the law requires it, or with a new owner if the business is sold, who would have to protect it in the same way.</p>
+      </Section>
+
+      <Section title="Information outside the UK">
+        <p>Our suppliers handle information in the United States and may do so elsewhere. When personal information leaves the UK we rely on safeguards UK law recognises: UK government &ldquo;adequacy&rdquo; decisions, including the UK Extension to the EU-US Data Privacy Framework, or contract terms approved by the Information Commissioner. Ask us for a copy.</p>
+      </Section>
+
+      <Section title="How long we keep it">
+        <ul>
+          <li>Your account and your agency&apos;s records: while the agency uses Tenurage.</li>
+          <li>When an agency asks us to close its account: we delete its records within 30 days of closing it. Copies in backups go when those backups expire.</li>
+          <li>An applicant the agency deletes: removed from Tenurage at once, along with their texts.</li>
+          <li>Emails to us: for up to two years after we last hear from you, unless we need them for a dispute.</li>
+        </ul>
+      </Section>
+
+      <Section title="How we protect it">
+        <p>Connections to Tenurage are encrypted. Passwords are stored in a form that can&apos;t be read back, and the credentials agencies give us for other systems are encrypted. Each agency sees only its own records. No system is perfectly secure: if something goes wrong that puts you at risk, we&apos;ll tell you or your agency, and the Information Commissioner where the law says so.</p>
+      </Section>
+
+      <Section title="Cookies">
+        <p>We set one cookie, <code>tenurage_session</code>, when you sign in. It keeps you signed in for up to seven days, and Tenurage can&apos;t work without it. We don&apos;t use advertising or analytics cookies.</p>
+      </Section>
+
+      <Section title="Your rights">
+        <p>You can ask us for a copy of your information, to correct or delete it, to limit how we use it, or to send it to you or someone else in a form they can use. You can also object to how we use it. These rights have some limits, which we&apos;ll explain if they apply. It&apos;s free, and we&apos;ll reply within one month, or tell you if a complicated request needs longer.</p>
+        <p>Write to us at <Email />.</p>
+      </Section>
+
+      <Section title="Complaints">
+        <p>If you&apos;re unhappy with how we&apos;ve handled your information, email <Email />. We&apos;ll acknowledge your complaint within 30 days, look into it without delay, and tell you what we found.</p>
+        <p>You can also complain to the Information Commissioner at <a href="https://ico.org.uk/make-a-complaint/" className="font-medium text-slate-900 underline">ico.org.uk/make-a-complaint</a> or on 0303 123 1113.</p>
+      </Section>
+
+      <Section title="Changes">
+        <p>We&apos;ll update this page when something changes, and tell agencies about anything important before it takes effect. The <Link href="/terms" className="font-medium text-slate-900 underline">terms</Link> cover how we handle information on an agency&apos;s behalf.</p>
+      </Section>
+    </LegalPage>
+  );
+}

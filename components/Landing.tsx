@@ -2,6 +2,7 @@ import Image from "next/image";
 import { ArrowRight, Check, FileText, Link2, Plug, Sparkles, Users, X } from "lucide-react";
 
 import { TenurageWordmark } from "@/components/Brand";
+import { legalVisible } from "@/lib/company";
 import { cn } from "@/lib/utils";
 
 /** tenurage.com: what Tenurage does, in the Open Sky style. `app` is where the product lives ("" on the same host). */
@@ -186,7 +187,7 @@ export function Landing({ app }: { app: string }) {
       <footer className="border-t border-slate-200">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-slate-500 md:px-10">
           <TenurageWordmark />
-          <div className="flex gap-5"><a href={signIn} className="hover:text-slate-900">Sign in</a><a href={signUp} className="hover:text-slate-900">Create your agency</a></div>
+          <div className="flex flex-wrap gap-5"><a href={signIn} className="hover:text-slate-900">Sign in</a><a href={signUp} className="hover:text-slate-900">Create your agency</a>{legalVisible ? <><a href="/privacy" className="hover:text-slate-900">Privacy</a><a href="/terms" className="hover:text-slate-900">Terms</a></> : null}</div>
           <p className="w-full md:w-auto">&copy; 2026 Aultrum Technologies Ltd.</p>
         </div>
       </footer>

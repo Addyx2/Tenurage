@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { TenurageWordmark } from "@/components/Brand";
+import { legalVisible } from "@/lib/company";
 import { DEMO_MODE } from "@/lib/constants";
 
 import { LoginForm } from "./LoginForm";
@@ -27,6 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="mb-6 mt-1 text-sm text-slate-500">to your agency</p>
           <LoginForm next={next} demo={DEMO_MODE} />
           <p className="mt-6 text-center text-sm text-slate-500">New agency? <Link href="/signup" className="font-medium text-slate-900 underline">Create one</Link></p>
+          {legalVisible ? <p className="mt-3 flex justify-center gap-4 text-xs text-slate-500"><Link href="/privacy" className="hover:text-slate-900">Privacy</Link><Link href="/terms" className="hover:text-slate-900">Terms</Link></p> : null}
         </div>
       </section>
     </main>
