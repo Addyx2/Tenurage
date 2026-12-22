@@ -35,10 +35,16 @@ export function chatTitle(c: { key: string | null; name: string; members: { user
   return c.name || others.map((u) => u.firstName).join(", ") || "Just you";
 }
 
+/** Made the first time. Opened by two people at once, it's still one chat. */
+async function chatWithKey(agencyId: string, key: string) {
+  await prisma.chat.createMany({ data: [{ agencyId, key }], skipDuplicates: true });
+  return prisma.chat.findUniqueOrThrow({ where: { agencyId_key: { agencyId, key } }, select: { id: true } });
+}
+
 /** The office's own chat, with this person in it. */
 async function joinEveryone(user: Who): Promise<void> {
   if (await prisma.chatMember.findFirst({ where: { userId: user.id, chat: { agencyId: user.agencyId, key: EVERYONE } }, select: { chatId: true } })) return;
-  const chat = await prisma.chat.upsert({ where: { agencyId_key: { agencyId: user.agencyId, key: EVERYONE } }, create: { agencyId: user.agencyId, key: EVERYONE }, update: {} });
+  const chat = await chatWithKey(user.agencyId, EVERYONE);
   await prisma.chatMember.createMany({ data: [{ chatId: chat.id, userId: user.id }], skipDuplicates: true });
 }
 
@@ -49,7 +55,7 @@ export async function openDirect(user: Who, otherId: string): Promise<string | n
   const [other] = await colleagues(user, [otherId]);
   if (!other) return null;
   const key = [user.id, other.id].sort().join(":");
-  const chat = await prisma.chat.upsert({ where: { agencyId_key: { agencyId: user.agencyId, key } }, create: { agencyId: user.agencyId, key, createdById: user.id }, update: {} });
+  const chat = await chatWithKey(user.agencyId, key);
   await prisma.chatMember.createMany({ data: [user.id, other.id].map((userId) => ({ chatId: chat.id, userId })), skipDuplicates: true });
   return chat.id;
 }
