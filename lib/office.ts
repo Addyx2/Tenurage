@@ -7,17 +7,19 @@ import { shape, str } from "@/lib/schema";
 import { refused, type Actor, type Change, type OfficeCtx, type Outcome } from "@/lib/swarmp/action";
 import { calendarChanges, calendarReads } from "@/lib/swarmp/actions/calendar";
 import { dispositionChanges, dispositionReads } from "@/lib/swarmp/actions/disposition";
-import { docChanges, docReads, DRAFT_TOOL } from "@/lib/swarmp/actions/docs";
+import { docChanges, docReads, DRAFT_TOOL, WRITE_TOOL } from "@/lib/swarmp/actions/docs";
+import { FILE_TOOL, fileChanges, fileReads } from "@/lib/swarmp/actions/files";
 import { legalChanges, legalReads } from "@/lib/swarmp/actions/legals";
 import { maintenanceChanges, maintenanceReads } from "@/lib/swarmp/actions/maintenance";
 import { peopleChanges, peopleReads } from "@/lib/swarmp/actions/people";
 import { propertyChanges, propertyReads } from "@/lib/swarmp/actions/properties";
 import { receptionChanges, receptionReads } from "@/lib/swarmp/actions/reception";
 import { teamChanges } from "@/lib/swarmp/actions/team";
+import { teamlineChanges, teamlineReads } from "@/lib/swarmp/actions/teamline";
 import { viewingChanges, viewingReads } from "@/lib/swarmp/actions/viewings";
 
 export type { Change, OfficeCtx, Outcome };
-export { DRAFT_TOOL };
+export { DRAFT_TOOL, FILE_TOOL, WRITE_TOOL };
 
 // Everything Swarmp can look up or do in Tenurage, for whoever is asking.
 // Look-ups run at once. Changes are proposals: Swarmp shows Approve and
@@ -56,9 +58,9 @@ const numbers: Tool<OfficeCtx> = {
   run: async (_i, ctx) => launchpadNumbers(ctx.agencyId),
 };
 
-export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...dispositionReads, ...docReads };
+export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads };
 
-export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...dispositionChanges, ...docChanges, ...teamChanges };
+export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...dispositionChanges, ...docChanges, ...fileChanges, ...teamlineChanges, ...teamChanges };
 
 /** The changes this person may make: admin ones only for admins, as on the pages. */
 export const changesFor = (user: Pick<Actor, "role">) => Object.fromEntries(Object.entries(CHANGES).filter(([, c]) => !c.admin || user.role === "ADMIN"));

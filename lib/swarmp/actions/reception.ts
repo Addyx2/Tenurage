@@ -3,6 +3,7 @@ import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { giveToTeam, receiveEnquiry, sourceLabel, textReply, type Source } from "@/lib/reception/enquiries";
+import { startTalking, talk } from "@/lib/reception/auto";
 import { id, oneOf, optional, shape, str } from "@/lib/schema";
 import { closeInbox, enquiryKey } from "@/lib/teamline/inbox";
 
@@ -55,6 +56,20 @@ export const receptionChanges: Record<string, Change> = {
       return what && (!i.userId || who) ? `give ${what} to ${who ?? "whoever's free in Teamline"}` : null;
     },
     run: async (i, ctx) => ((await giveToTeam(ctx.agencyId, String(i.enquiryId), i.userId ? String(i.userId) : null, ctx.user.id ?? "")) ? done("Handed over.", String(i.enquiryId), href(String(i.enquiryId))) : refused("That enquiry has already moved on.")),
+  },
+  have_swarmp_answer: {
+    description: "Have Swarmp Push text the person behind an enquiry and see it through: answer questions, book a viewing, a repair visit or an appointment.",
+    input: shape({ enquiryId: id("Enquiry id") }),
+    describe: async (i, ctx) => {
+      const what = await line(ctx.agencyId, i.enquiryId);
+      return what && `have Swarmp Push text them and deal with ${what}`;
+    },
+    run: async (i, ctx) => {
+      const enquiryId = String(i.enquiryId);
+      if (!(await startTalking(ctx.agencyId, enquiryId))) return refused("Swarmp can't text them, or it has already moved on.");
+      await talk(enquiryId);
+      return done("Swarmp is dealing with it.", enquiryId, href(enquiryId));
+    },
   },
   reply_to_enquiry: {
     description: "Text a reply to an enquiry and close it. Only works when they left a mobile number.",

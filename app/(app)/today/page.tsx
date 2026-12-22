@@ -19,7 +19,6 @@ import { teamlinePulse } from "@/lib/teamline/pulse";
 import { londonDayRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import { askBotAction } from "../swarmp/actions";
 import { fillViewingsAction } from "../push/actions";
 
 export const metadata = { title: "Today" };
@@ -96,7 +95,7 @@ export default async function TodayPage() {
     prisma.viewing.findMany({ where: { agencyId, interest: { gte: 4 }, updatedAt: { gte: week } }, include: { applicant: true, property: true }, orderBy: { updatedAt: "desc" }, take: 5 }),
     prisma.applicant.findMany({ where: { agencyId, status: "ACTIVE", OR: [{ phone: null }, { smsOptOutAt: { not: null } }] }, take: 20 }),
     prisma.integration.findMany({ where: { agencyId, status: "ERROR" } }),
-    prisma.botMessage.count({ where: { userId: user.id, status: "pending" } }),
+    prisma.botMessage.findMany({ where: { userId: user.id, status: "pending" }, orderBy: { createdAt: "desc" }, take: 50, select: { chatId: true } }),
     prisma.viewing.findMany({ where: { agencyId, bookedAt: { gte: week }, bookedVia: { in: ["linkbot", "office"] } }, include: { property: true, applicant: true }, orderBy: { bookedAt: "desc" }, take: 6 }),
     prisma.viewing.findMany({ where: { agencyId, feedback: { not: null }, updatedAt: { gte: new Date(now.getTime() - 14 * 86_400_000) } }, include: { property: true, applicant: true }, orderBy: { updatedAt: "desc" }, take: 4 }),
     prisma.viewingCampaign.findMany({ where: { agencyId, OR: [{ createdAt: { gte: week } }, { endedAt: { gte: week } }] }, include: { property: true }, orderBy: { updatedAt: "desc" }, take: 4 }),
@@ -136,7 +135,7 @@ export default async function TodayPage() {
 
   // Needs a person.
   const needs: Need[] = [];
-  if (pendingProposals) needs.push({ key: "proposals", title: `${ASSISTANT} is waiting for your approval`, detail: `${count(pendingProposals, "change")} proposed in your conversation`, href: "/swarmp", action: "Review", icon: Sparkles });
+  if (pendingProposals.length) needs.push({ key: "proposals", title: `${ASSISTANT} is waiting for your approval`, detail: `${count(pendingProposals.length, "change")} proposed in your conversation`, href: `/swarmp/${pendingProposals[0]!.chatId ?? ""}`, action: "Review", icon: Sparkles });
   if (asked.length) needs.push({ key: "inbox", hot: asked[0]!.urgent, title: asked.length === 1 ? asked[0]!.title : `${cap(count(asked.length, "thing"))} in your inbox`, detail: asked.length === 1 ? "In your Teamline inbox" : asked[0]!.title, href: "/teamline/inbox", action: "Open", icon: Inbox });
   if (unread) needs.push({ key: "chat", title: `${cap(count(unread, "new message"))}`, detail: "From your colleagues in Teamline", href: "/teamline/chat", action: "Read", icon: MessagesSquare });
   // Reception: what nobody has picked up, urgent or yours by name; drafts waiting to be checked together.
@@ -192,7 +191,7 @@ export default async function TodayPage() {
     if (!v.applicant || !v.reminderAt) continue;
     activity.push({ key: `r-${v.id}`, at: v.reminderAt, who: "Swarmp Push", title: `Reminded ${v.applicant.firstName} ${v.applicant.lastName} about ${street(v.property.address)}`, detail: whenLabel(v.startAt, now) });
   }
-  for (const m of decided) activity.push({ key: `p-${m.id}`, at: m.createdAt, who: ASSISTANT, title: m.body, detail: m.status === "approved" ? "You approved it" : "You declined it", href: "/swarmp" });
+  for (const m of decided) activity.push({ key: `p-${m.id}`, at: m.createdAt, who: ASSISTANT, title: m.body, detail: m.status === "approved" ? "You approved it" : "You declined it", href: `/swarmp/${m.chatId ?? ""}` });
   activity.sort((a, b) => b.at.getTime() - a.at.getTime());
 
   // The headline: two sentences, the second in grey.
@@ -214,7 +213,7 @@ export default async function TodayPage() {
           <h1 className="headline text-[30px] sm:text-5xl xl:text-[62px]">
             {greeting} <span className="text-slate-400">{summary}</span>
           </h1>
-          <AskBot action={askBotAction} variant="inline" inHero placeholder={first ? `Ask ${ASSISTANT}: “Who’s viewing ${street(first.property.address)}?”` : `Ask ${ASSISTANT}: “Which properties need viewings?”`} className="mt-5" />
+          <AskBot placeholder={first ? `Ask ${ASSISTANT}: “Who’s viewing ${street(first.property.address)}?”` : `Ask ${ASSISTANT}: “Which properties need viewings?”`} className="mt-5" />
         </div>
 
         <div className="relative -mx-4 overflow-hidden p-4 md:mx-0 md:min-h-[520px] md:rounded-[28px] md:p-10">

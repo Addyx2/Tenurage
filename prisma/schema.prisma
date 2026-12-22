@@ -39,6 +39,7 @@ model Agency {
   integrations Integration[]
   auditEvents  AuditEvent[]
   botMessages  BotMessage[]
+  swarmpChats  SwarmpChat[]
   enquiries    Enquiry[]
   compliance   ComplianceRecord[]
   partners     Partner[]
@@ -74,6 +75,7 @@ model User {
   agency      Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   linkbotJobs LinkbotAction[]
   botMessages BotMessage[]
+  swarmpChats SwarmpChat[]
   enquiries   Enquiry[]
   events      CalendarEvent[]
   repairs     Repair[]
@@ -429,19 +431,44 @@ model BotMessage {
   id        String   @id @default(cuid())
   agencyId  String
   userId    String
+  /// Null only while a deploy that adds chats is going out.
+  chatId    String?
   /// user | bot
   role      String
   body      String
-  /// A change Swarmp proposed, waiting for the person to approve it.
+  /// Files the person added (their ids in Docs).
+  fileIds   String[] @default([])
+  /// A change Swarmp proposed, and what happened once they approved it.
   proposal  Json?
   /// pending | approved | declined (for proposals)
   status    String?
   createdAt DateTime @default(now())
 
-  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agency Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chat   SwarmpChat? @relation(fields: [chatId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([chatId, createdAt])
+}
+
+/// One conversation with Swarmp. Only the person who started it can see it.
+model SwarmpChat {
+  id        String   @id @default(cuid())
+  agencyId  String
+  userId    String
+  title     String
+  /// The AI they picked, as "provider:model". Null for the usual one.
+  model     String?
+  createdAt DateTime @default(now())
+  /// When something was last said.
+  lastAt    DateTime @default(now())
+
+  agency   Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages BotMessage[]
+
+  @@index([userId, lastAt])
 }
 
 /// Someone getting in touch. Reception triages it, then it goes to the
