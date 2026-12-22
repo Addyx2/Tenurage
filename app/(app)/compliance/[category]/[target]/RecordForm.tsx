@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 
+import { DocumentField } from "@/components/files/DocumentField";
 import { buttonClass, inputClass, labelClass } from "@/components/ui";
 import { KINDS, type Kind } from "@/lib/compliance";
 
@@ -39,7 +40,7 @@ function Fields({ kind, propertyId, today, state, action, pending }: { kind: Kin
           <div><label htmlFor="reference" className={labelClass}>{info.reference} (optional)</label><input id="reference" name="reference" maxLength={120} defaultValue={v.reference} className={`mt-1 ${inputClass}`} /></div>
         </>
       )}
-      <div><label htmlFor="link" className={labelClass}>Link to the document (optional)</label><input id="link" name="link" type="url" placeholder="https://…" defaultValue={v.link} className={`mt-1 ${inputClass}`} /><p className="mt-1 text-xs text-slate-500">Where you already keep it, such as Google Drive or SharePoint.</p></div>
+      <DocumentField label="The document (optional)" initial={v.link} source="compliance" propertyId={propertyId ?? undefined} />
       <div><label htmlFor="notes" className={labelClass}>{skip ? "Why there's nothing to track" : "Notes (optional)"}</label><textarea id="notes" name="notes" rows={2} maxLength={1000} required={skip} defaultValue={v.notes} className={`mt-1 ${inputClass}`} /></div>
       <label className="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="notNeeded" checked={skip} onChange={(e) => setSkip(e.target.checked)} className="mt-0.5" /> <span>{info.skip}</span></label>
       <button disabled={pending} className={buttonClass}>{pending ? "Saving…" : "Save"}</button>
