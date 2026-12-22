@@ -5,7 +5,7 @@ import { PropertyMedia } from "@/components/media";
 import { PageTitle } from "@/components/PageTitle";
 import { ContactButtons } from "@/components/people";
 import { street } from "@/components/PropertyCard";
-import { Badge, EmptyState } from "@/components/ui";
+import { Badge, EmptyState, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { directionsUrl } from "@/lib/media";
@@ -30,7 +30,7 @@ export default async function ViewingsPage({ searchParams }: { searchParams: Pro
   for (const v of viewings) days.set(day.format(v.startAt), [...(days.get(day.format(v.startAt)) ?? []), v]);
   return (
     <>
-      <PageTitle title="Viewings." subtitle="From two days ago onwards." description="Mark how each one went; Linkbot asks for feedback after." />
+      <PageTitle title="Viewings." subtitle="From two days ago onwards." description="Mark how each one went; Linkbot asks for feedback after." actions={<Link href="/calendar?show=viewing" className={subtleButtonClass}>See them in Calendar</Link>} />
       {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
       {done ? <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{done}</p> : null}
       {viewings.length === 0 ? <EmptyState icon={CalendarClock} title="No viewings booked" description="Open slots on a property and let Linkbot fill them." /> : (
