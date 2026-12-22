@@ -3,7 +3,7 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, Eye, FileText, Home, MessageSquare, Plug, Settings, ShieldCheck, Sparkles, Upload, Users } from "lucide-react";
+import { CalendarDays, ConciergeBell, Eye, FileText, Home, MessageSquare, Plug, Settings, ShieldCheck, Sparkles, Upload, Users } from "lucide-react";
 
 import { CATEGORIES } from "@/lib/compliance";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ const isActive = (pathname: string, href: string) => pathname === href || pathna
 
 const FEATURES = [
   { href: "/today", label: "Today", icon: CalendarDays },
+  { href: "/reception", label: "Reception", icon: ConciergeBell },
   { href: "/properties", label: "Properties", icon: Home },
   { href: "/applicants", label: "Applicants", icon: Users },
   { href: "/viewings", label: "Viewings", icon: Eye },
@@ -83,6 +84,7 @@ export function TabBar() {
 }
 
 const MORE = [
+  { href: "/reception", label: "Reception", inSidebar: true },
   { href: "/compliance", label: "Compliance", inSidebar: true },
   { href: "/viewings", label: "Viewings", inSidebar: true },
   { href: "/linkbot", label: "Linkbot", inSidebar: true },

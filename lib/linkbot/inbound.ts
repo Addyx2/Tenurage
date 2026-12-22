@@ -4,28 +4,25 @@ import { after } from "next/server";
 
 import { aiAvailable, aiTurn, asTurns, type Tool } from "@/lib/ai";
 import { prisma } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
 import { toE164 } from "@/lib/integrations/phone";
 import { mismatch, money } from "@/lib/matching";
 import { CHANGES, DRAFT_TOOL, READS, runChange, type OfficeCtx } from "@/lib/office";
+import { emailOffice, receiveEnquiry, receiveText } from "@/lib/reception/enquiries";
 import { id, int, oneOf, optional, shape, str } from "@/lib/schema";
 import { cancelBooking } from "@/lib/viewings";
 
 import { answerInvite, onlyOpenInvite, slotLabel } from "./campaign";
-import { applicantByPhone, officeUserByMobile, optOutWord, parseBookReply, parseInterest, sendAndKeep } from "./sms";
+import { applicantByPhone, OPT_WORD, officeUserByMobile, optOutWord, parseBookReply, parseInterest, sendAndKeep } from "./sms";
 
 // Texts to Linkbot. From an office mobile: the office side (look-ups at once;
 // changes held for YES and a code). From an applicant: booking replies, how a
 // viewing went, STOP/START, and anything else answered by AI acting only as
-// that applicant. Anyone else gets no reply.
+// that applicant. Anyone else's text goes to Reception, with no automatic reply.
 
 type Later = (work: () => Promise<unknown>) => void;
 const defaultLater: Later = (work) => after(work);
 const CONFIRM_MINUTES = 15;
 const MAX_REPLY = 459;
-/** An audit event the office still has to deal with; marking it done renames it OFFICE_MESSAGE_DONE. */
-export const OFFICE_MESSAGE = "linkbot.message";
-export const OFFICE_MESSAGE_DONE = "linkbot.message_done";
 
 export async function inboundToLinkbot(linkbotId: string, from: string, body: string, providerId: string | null, later: Later = defaultLater): Promise<string | null> {
   const bot = await prisma.linkbot.findUnique({ where: { id: linkbotId } });
@@ -38,6 +35,9 @@ export async function inboundToShared(from: string, body: string, providerId: st
   const opt = optOutWord(body);
   if (opt) {
     await prisma.applicant.updateMany({ where: { phone }, data: { smsOptOutAt: opt === "stop" ? new Date() : null } });
+    // Reception may have replied to someone who isn't an applicant: each agency that did keeps their STOP or START.
+    const agencies = await prisma.smsMessage.findMany({ where: { phone, direction: "OUT", applicantId: null, userId: null }, distinct: ["agencyId"], select: { agencyId: true } });
+    await prisma.smsMessage.createMany({ data: agencies.map(({ agencyId }) => ({ agencyId, direction: "IN", phone, body: body.slice(0, 1600), code: OPT_WORD, providerId, status: "RECEIVED" })) });
     return opt === "stop" ? "You won't get any more texts from this number. Text START to turn them back on." : "Texts from this number are back on. Text STOP at any time.";
   }
   const code = parseBookReply(body)?.code;
@@ -60,7 +60,7 @@ async function route(agencyId: string, from: string, body: string, providerId: s
   // STOP covers every record with this number, archived ones too.
   if (opt) await prisma.applicant.updateMany({ where: { agencyId, phone }, data: { smsOptOutAt: opt === "stop" ? new Date() : null } });
   const applicant = await applicantByPhone(agencyId, phone);
-  if (!applicant) return null;
+  if (!applicant) return stranger(agencyId, phone, body, providerId, opt, later);
   await prisma.smsMessage.create({ data: { agencyId, applicantId: applicant.id, direction: "IN", phone, body: body.slice(0, 1600), providerId, status: "RECEIVED" } });
   const agency = await prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: { name: true } });
 
@@ -105,12 +105,20 @@ async function route(agencyId: string, from: string, body: string, providerId: s
 
 const PASSED_ON = "Thanks, we've passed your message to the office and someone will be in touch.";
 
-/** Puts an applicant's message in front of the office: on Today until someone deals with it, and by email when that's set up. */
-export async function passToOffice(agencyId: string, a: { id: string; firstName: string; lastName: string }, kind: "offer" | "question" | "complaint" | "message" | "cancellation", message: string) {
+/** Puts an applicant's message in front of the office: in Reception until someone deals with it, and by email when that's set up. */
+export async function passToOffice(agencyId: string, a: { id: string; firstName: string; lastName: string; phone: string | null }, kind: "offer" | "question" | "complaint" | "message" | "cancellation", message: string) {
   const name = `${a.firstName} ${a.lastName}`;
-  await prisma.auditEvent.create({ data: { agencyId, action: OFFICE_MESSAGE, summary: message.slice(0, 600), targetType: "applicant", targetId: a.id, metadata: { kind, name } } });
-  const office = await prisma.user.findMany({ where: { agencyId, deactivatedAt: null }, select: { email: true } });
-  await Promise.all(office.map((u) => sendEmail({ to: u.email, subject: `${kind.charAt(0).toUpperCase()}${kind.slice(1)} from ${name}`, text: `${name} texted Linkbot:\n\n"${message}"\n\nThe conversation is under Linkbot → Texts in Tenurage.` })));
+  await receiveEnquiry(agencyId, { source: "linkbot", name, phone: a.phone, message, applicantId: a.id, ...(kind === "message" ? {} : { kind }) });
+  await emailOffice(agencyId, `${kind.charAt(0).toUpperCase()}${kind.slice(1)} from ${name}`, `${name} texted Linkbot:\n\n"${message}"\n\nIt's waiting in Reception in Tenurage.`);
+}
+
+/** A text from someone the agency doesn't know: kept, and put in Reception for the office to answer. */
+async function stranger(agencyId: string, phone: string, body: string, providerId: string | null, opt: "stop" | "start" | null, later: Later): Promise<null> {
+  await prisma.smsMessage.create({ data: { agencyId, direction: "IN", phone, body: body.slice(0, 1600), code: opt ? OPT_WORD : null, providerId, status: "RECEIVED" } });
+  if (opt || !body.trim()) return null;
+  const { enquiry, isNew } = await receiveText(agencyId, phone, body.slice(0, 1600));
+  if (isNew) later(() => emailOffice(agencyId, `${enquiry.urgent ? "Urgent enquiry" : "New enquiry"} from ${phone}`, `${phone} texted:\n\n"${body.slice(0, 1600)}"\n\nIt's waiting in Reception in Tenurage.`));
+  return null;
 }
 
 // ---------------------------------------------------------------------------

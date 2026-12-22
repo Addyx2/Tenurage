@@ -3,6 +3,8 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { receiveEnquiry } from "../lib/reception/enquiries";
+
 import { addDays, londonDay } from "../lib/time";
 
 const prisma = new PrismaClient();
@@ -77,6 +79,14 @@ async function main() {
   });
 
   await prisma.linkbot.create({ data: { agencyId: agency.id } });
+
+  for (const e of [
+    { source: "text" as const, phone: "+447700900201", message: "Hi, is 14 Cotham Grove still available? Could I see it on Saturday?" },
+    { source: "phone" as const, name: "Helen Cross", phone: "+447700900202", message: "Thinking of letting my house in Redland, would like a valuation." },
+    { source: "email" as const, name: "Dan Okafor", email: "dan@example.com", message: "Looking for a 3 bed house to rent in BS7, up to £1,900 a month." },
+    { source: "text" as const, phone: "+447700900203", message: "No heating or hot water since last night, please can someone ring me" },
+    { source: "linkbot" as const, phone: "+447700900105", applicantId: apps[4]!.id, message: "I'd like to offer £228,000 for the flat", kind: "offer" as const },
+  ]) await receiveEnquiry(agency.id, e);
   console.log(`Seeded ${agency.name}: sign in as admin@tenurage.demo / tenurage123`);
 }
 

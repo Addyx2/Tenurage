@@ -37,6 +37,7 @@ model Agency {
   integrations Integration[]
   auditEvents  AuditEvent[]
   botMessages  BotMessage[]
+  enquiries    Enquiry[]
   compliance   ComplianceRecord[]
 }
 
@@ -63,6 +64,7 @@ model User {
   agency      Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   linkbotJobs LinkbotAction[]
   botMessages BotMessage[]
+  enquiries   Enquiry[]
 
   @@index([agencyId])
 }
@@ -100,6 +102,7 @@ model Property {
   campaigns  ViewingCampaign[]
   documents  Document[]
   compliance ComplianceRecord[]
+  enquiries  Enquiry[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -135,6 +138,7 @@ model Applicant {
   agency      Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   viewings    Viewing[]
   smsMessages SmsMessage[]
+  enquiries   Enquiry[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -348,6 +352,52 @@ model BotMessage {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+/// Someone getting in touch. Reception triages it, then it goes to the
+/// assistant (which drafts a reply) or to Teamline (the agency's own people).
+model Enquiry {
+  id          String    @id @default(cuid())
+  agencyId    String
+  /// text | linkbot | phone | email | walk_in | website | rightmove | zoopla | other
+  source      String
+  /// The other system's id for it, so one delivered twice is kept once.
+  externalId  String?
+  name        String    @default("")
+  phone       String?
+  email       String?
+  message     String
+  /// viewing | search | offer | question | repair | complaint | valuation | cancellation | other
+  kind        String    @default("other")
+  urgent      Boolean   @default(false)
+  /// Who Reception picked, and why: AI | TEAM.
+  pick        String    @default("TEAM")
+  pickReason  String    @default("")
+  /// NEW (in Reception) | AI | TEAM | DONE
+  status      String    @default("NEW")
+  /// Teamline: who has it; nobody yet when null.
+  assigneeId  String?
+  applicantId String?
+  propertyId  String?
+  /// The assistant's reply, for someone to check: DRAFTING | READY | FAILED.
+  draft       String?
+  draftStatus String?
+  draftAt     DateTime?
+  reply       String?
+  repliedAt   DateTime?
+  routedAt    DateTime?
+  doneAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  agency    Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  assignee  User?      @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  applicant Applicant? @relation(fields: [applicantId], references: [id], onDelete: SetNull)
+  property  Property?  @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@unique([agencyId, source, externalId])
+  @@index([agencyId, status, createdAt])
+  @@index([agencyId, phone])
 }
 
 /// One certificate, licence, test or membership. Renewing adds a record and

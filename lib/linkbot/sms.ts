@@ -116,6 +116,17 @@ export function optOutWord(body: string): "stop" | "start" | null {
   return STOP_WORDS.has(word) ? "stop" : START_WORDS.has(word) ? "start" : null;
 }
 
+/** When someone last texted STOP to the agency and hasn't texted START since, whether or not they're an applicant. */
+export async function stoppedTextsAt(agencyId: string, phone: string): Promise<Date | null> {
+  const applicant = await prisma.applicant.findFirst({ where: { agencyId, phone, smsOptOutAt: { not: null } }, select: { smsOptOutAt: true } });
+  if (applicant) return applicant.smsOptOutAt;
+  const words = await prisma.smsMessage.findMany({ where: { agencyId, phone, applicantId: null, userId: null, direction: "IN", code: OPT_WORD }, orderBy: { createdAt: "desc" }, take: 1, select: { body: true, createdAt: true } });
+  return words[0] && optOutWord(words[0].body) === "stop" ? words[0].createdAt : null;
+}
+
+/** Marks a STOP or START kept for someone who isn't an applicant, so it's found however many texts follow. */
+export const OPT_WORD = "opt";
+
 export interface BookReply {
   yes: boolean;
   /** Null when they just said YES or NO. */

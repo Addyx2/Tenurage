@@ -4,6 +4,7 @@ The AI-run estate and letting agency, part of Aultrum.
 
 - **Launchpad**: the day at a glance, and what needs you.
 - **Properties, Applicants, Viewings**: the agency's books.
+- **Reception**: where enquiries land. Texts from people the agency doesn't know and anything Linkbot passes on arrive by themselves; calls, emails and portal enquiries are added by hand. Each is triaged by plain rules (`lib/reception/triage.ts`) and sent to Swarmp, which drafts a reply for someone to check, or to Teamline, the agency's own people. A new source only has to call `receiveEnquiry`.
 - **Linkbot**: texts matched applicants about viewings in waves, books the first to reply YES, sends reminders and asks how it went. The office can text it too; anything that changes something waits for YES and a code.
 - **Swarmp**: ask about the agency in plain English; changes it proposes wait for your approval.
 - **Docs**: drafts particulars, viewing confirmations and letters. What Tenurage doesn't hold is left as `[add …]`, never guessed. No tenancy agreements or legal notices.

@@ -1,6 +1,6 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, Flame, Home, MessageSquare, Plug, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ConciergeBell, Flame, Home, MessageSquare, Plug, ShieldCheck, Sparkles, Users } from "lucide-react";
 
 import { AskBot } from "@/components/AskBot";
 import { Avatar, ContactButtons, Source } from "@/components/people";
@@ -10,15 +10,14 @@ import { requireUser } from "@/lib/auth";
 import { complianceItems, countStates } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { candidates, maybeTick } from "@/lib/linkbot/campaign";
-import { OFFICE_MESSAGE } from "@/lib/linkbot/inbound";
 import { money } from "@/lib/matching";
+import { KIND_LABEL, nameOf, type Kind } from "@/lib/reception/triage";
 import { directionsUrl } from "@/lib/media";
 import { londonDayRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { askBotAction } from "../swarmp/actions";
 import { fillViewingsAction } from "../linkbot/actions";
-import { doneMessageAction } from "../viewings/actions";
 
 export const metadata = { title: "Today" };
 export const dynamic = "force-dynamic";
@@ -72,8 +71,6 @@ interface Need {
   hot?: boolean;
   person?: { first: string; last: string; phone: string | null };
   icon?: React.ComponentType<{ className?: string }>;
-  /** A message from an applicant: it stays until someone presses Done. */
-  messageId?: string;
 }
 
 export default async function TodayPage() {
@@ -85,7 +82,7 @@ export default async function TodayPage() {
   const { to: tomorrowEnd } = londonDayRange(now, 1);
   const week = new Date(now.getTime() - 7 * 86_400_000);
 
-  const [bot, todays, upcoming, openTomorrow, noSlots, emptySoon, unmarked, hot, unreachable, broken, pendingProposals, booked, feedback, campaigns, reminders, decided, market, messages, failedTexts, totals] = await Promise.all([
+  const [bot, todays, upcoming, openTomorrow, noSlots, emptySoon, unmarked, hot, unreachable, broken, pendingProposals, booked, feedback, campaigns, reminders, decided, market, enquiries, failedTexts, totals] = await Promise.all([
     prisma.linkbot.findUnique({ where: { agencyId } }),
     prisma.viewing.findMany({ where: { agencyId, status: "BOOKED", startAt: { gte: dayStart, lt: dayEnd } }, include: { property: true, applicant: true }, orderBy: { startAt: "asc" } }),
     prisma.viewing.findMany({ where: { agencyId, status: "BOOKED", startAt: { gte: dayEnd } }, include: { property: true, applicant: true }, orderBy: { startAt: "asc" }, take: 3 }),
@@ -108,7 +105,7 @@ export default async function TodayPage() {
       orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
       take: 8,
     }),
-    prisma.auditEvent.findMany({ where: { agencyId, action: OFFICE_MESSAGE }, orderBy: { createdAt: "desc" }, take: 10 }),
+    prisma.enquiry.findMany({ where: { agencyId, status: { not: "DONE" } }, orderBy: [{ urgent: "desc" }, { createdAt: "asc" }], take: 100, include: { applicant: { select: { firstName: true, lastName: true } } } }),
     prisma.smsMessage.count({ where: { agencyId, status: "FAILED", createdAt: { gte: new Date(now.getTime() - 86_400_000) } } }),
     Promise.all([prisma.property.count({ where: { agencyId } }), prisma.applicant.count({ where: { agencyId } }), prisma.viewing.count({ where: { agencyId } })]),
   ]);
@@ -129,11 +126,15 @@ export default async function TodayPage() {
   // Needs a person.
   const needs: Need[] = [];
   if (pendingProposals) needs.push({ key: "proposals", title: `${ASSISTANT} is waiting for your approval`, detail: `${count(pendingProposals, "change")} proposed in your conversation`, href: "/swarmp", action: "Review", icon: Sparkles });
-  for (const m of messages) {
-    const { kind, name = "An applicant" } = (m.metadata ?? {}) as { kind?: string; name?: string };
-    const what = kind === "offer" ? "made an offer" : kind === "question" ? "asked a question" : kind === "complaint" ? "has a complaint" : kind === "cancellation" ? "cancelled a viewing" : "texted";
-    needs.push({ key: `msg-${m.id}`, messageId: m.id, hot: kind === "offer" || kind === "complaint", title: `${name} ${what}`, detail: `“${m.summary.slice(0, 160)}”`, href: `/linkbot/texts/${m.targetId}`, action: "Done", icon: MessageSquare });
+  // Reception: what nobody has picked up, urgent or yours by name; drafts waiting to be checked together.
+  const waiting = enquiries.filter((e) => e.status === "NEW" || (e.status === "TEAM" && (e.urgent || e.assigneeId === user.id)));
+  for (const e of waiting.slice(0, 5)) {
+    const mine = e.status === "TEAM" && e.assigneeId === user.id;
+    needs.push({ key: `enq-${e.id}`, hot: e.urgent || e.kind === "offer" || e.kind === "complaint", title: `${nameOf(e)}${mine ? ", with you" : ""}: ${KIND_LABEL[e.kind as Kind]?.toLowerCase() ?? "enquiry"}`, detail: `“${e.message.slice(0, 160)}”`, href: `/reception/${e.id}`, action: "Open", icon: ConciergeBell });
   }
+  if (waiting.length > 5) needs.push({ key: "enq-more", title: `${waiting.length - 5} more in Reception`, detail: "Waiting for someone to pick them up", href: "/reception", action: "Open", icon: ConciergeBell });
+  const drafts = enquiries.filter((e) => e.status === "AI" && e.draftStatus === "READY").length;
+  if (drafts) needs.push({ key: "drafts", title: `${ASSISTANT} drafted ${count(drafts, "reply", "replies")}`, detail: "Check and send them in Reception", href: "/reception", action: "Review", icon: Sparkles });
   const overdue = countStates(await complianceItems(agencyId)).overdue;
   if (overdue) needs.push({ key: "compliance", hot: true, title: `${cap(count(overdue, "compliance item"))} overdue`, detail: "Certificates, licences or registrations past their date", href: "/compliance", action: "See", icon: ShieldCheck });
   if (failedTexts) needs.push({ key: "failed-texts", title: `${cap(count(failedTexts, "text"))} didn't go through today`, detail: "They show in red in the conversation", href: "/linkbot/texts", action: "See texts", icon: MessageSquare });
@@ -315,9 +316,7 @@ export default async function TodayPage() {
                     <Link href={n.href} className="flex items-center gap-1.5 text-[15px] font-medium hover:underline">{n.hot ? <Flame className="h-4 w-4 shrink-0 text-red-500" aria-label="Urgent" /> : null}{n.title}</Link>
                     <p className="text-sm text-slate-500">{n.detail}</p>
                   </div>
-                  {n.messageId ? (
-                    <form action={doneMessageAction}><input type="hidden" name="id" value={n.messageId} /><button className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 px-3 py-1.5 text-[13px] font-medium hover:bg-slate-50">Done</button></form>
-                  ) : n.person?.phone && n.hot ? (
+                  {n.person?.phone && n.hot ? (
                     <ContactButtons compact phone={n.person.phone} name={`${n.person.first} ${n.person.last}`} />
                   ) : (
                     <Link href={n.href} className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 px-3 py-1.5 text-[13px] font-medium hover:bg-slate-50">{n.action}</Link>
