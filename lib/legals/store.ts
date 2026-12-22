@@ -31,6 +31,8 @@ export interface Due {
   tenants: string;
   address: string;
   status: Status;
+  /** It's about a notice, not the tenancy's paperwork. */
+  notice?: boolean;
 }
 
 /** Everything the agency's tenancies need, most urgent first: paperwork, then notices that have come due. */
@@ -41,7 +43,7 @@ export async function legalItems(agencyId: string): Promise<Due[]> {
     const about = { tenancyId: t.id, tenants: t.tenants, address: t.property.address };
     return [
       ...tenancyItems(tenancyFacts(t), today).map((i) => ({ ...about, key: `${t.id}-${i.key}`, label: i.label, status: i.status })),
-      ...t.notices.map((n) => ({ ...about, key: n.id, label: NOTICE_KINDS[n.kind as NoticeKind]?.label ?? "Notice", status: noticeStatus(noticeFacts(n), today) })),
+      ...t.notices.map((n) => ({ ...about, key: n.id, label: NOTICE_KINDS[n.kind as NoticeKind]?.label ?? "Notice", status: noticeStatus(noticeFacts(n), today), notice: true })),
     ];
   });
   return due.sort((a, b) => URGENCY[a.status.state] - URGENCY[b.status.state] || (a.status.date ?? "9999").localeCompare(b.status.date ?? "9999") || a.address.localeCompare(b.address));

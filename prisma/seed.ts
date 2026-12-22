@@ -127,15 +127,29 @@ async function main() {
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: ashley!.id, tenants: "Grace Lin and Owen Price", phone: "+447700900203", rent: 1850, startOn: on(-500), rightToRentOn: on(-510), termsOn: new Date("2026-05-12T00:00:00Z"), depositPence: 213400, depositOn: on(-505), protectedOn: on(-490), depositScheme: "DPS 88213", depositInfoOn: on(-490), notices: { create: { agencyId: agency.id, kind: "RENT", newRent: 1925, servedOn: on(-20), effectiveOn: on(52) } } } });
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: whiteladies!.id, tenants: "Noor Aziz", phone: "+447700900204", rent: 1100, startOn: on(9), rightToRentOn: on(-3), rightToRentUntil: on(400), depositPence: 126900, depositOn: on(-4) } });
 
+  // Legals: a landlord with everything done, a couple who live abroad, and a seller whose agreement isn't signed.
+  const landlord = (data: { name: string; kind?: string; contact?: string; companyNumber?: string; phone?: string; email?: string; address?: string; abroad?: boolean; identityOn?: Date }) => prisma.landlord.create({ data: { agencyId: agency.id, ...data } });
+  const cross = await landlord({ name: "Crosshill Homes Ltd", kind: "COMPANY", contact: "Imran Cole", companyNumber: "01234567", phone: "+447700900301", email: "imran@example.com", address: "Unit 4, Dock Road, Bristol BS1 6XN", identityOn: on(-400) });
+  const [ada, luis] = [await landlord({ name: "Ada Fenwick", phone: "+447700900302", email: "ada@example.com", abroad: true, identityOn: on(-30) }), await landlord({ name: "Luis Fenwick", abroad: true })];
+  const seller = await landlord({ name: "Peter Oduya", phone: "+447700900303", identityOn: on(-20) });
+  const owns = (propertyId: string, data: object, owners: { landlordId: string; shareBp: number }[]) => prisma.ownership.create({ data: { agencyId: agency.id, propertyId, ...data, owners: { create: owners } } });
+  await owns(ashley!.id, { tenure: "FREEHOLD", titleNumber: "AV204418", provedOn: on(-400), lenderConsent: "NONE" }, [{ landlordId: cross.id, shareBp: 10_000 }]);
+  await owns(whiteladies!.id, { tenure: "LEASEHOLD", held: "COMMON", titleNumber: "AV310977", provedOn: on(-28), leaseEndsOn: new Date("2112-06-23T00:00:00Z"), freeholder: "Clifton Estates", lenderConsent: "ASKED" }, [{ landlordId: ada.id, shareBp: 6000 }, { landlordId: luis.id, shareBp: 4000 }]);
+  await owns(created[2]!.id, { tenure: "LEASEHOLD", provedOn: on(-18) }, [{ landlordId: seller.id, shareBp: 10_000 }]);
+  await prisma.agreement.createMany({
+    data: [
+      { propertyId: ashley!.id, landlordId: cross.id, kind: "MANAGED", startOn: on(-510), signedOn: on(-512), noticeDays: 60, feeBp: 1440, repairLimitPence: 25000 },
+      { propertyId: whiteladies!.id, landlordId: ada.id, kind: "RENT_COLLECTION", startOn: on(-6), signedOn: on(-6), signedAway: true, fixedUntil: on(359), noticeDays: 60, feeBp: 1200, feePence: 35000 },
+      { propertyId: created[2]!.id, landlordId: seller.id, kind: "SOLE_AGENCY", startOn: on(-20), fixedUntil: on(50), noticeDays: 14, feeBp: 180 },
+    ].map((a) => ({ agencyId: agency.id, ...a })),
+  });
+  await prisma.legalMatter.create({ data: { agencyId: agency.id, kind: "dispute", title: "Deposit dispute, last tenants", propertyId: ashley!.id, landlordId: cross.id, nextOn: on(6), nextWhat: "Send our evidence to the scheme", reference: "DPS 88107" } });
+
   // Payments: one tenancy paid, one late with a message waiting, and money nobody has matched.
   const clifton = await prisma.property.create({ data: { agencyId: agency.id, market: "LET", status: "LET", address: "27 Clifton Vale, Bristol", postcode: "BS8 4PT", kind: "house", bedrooms: 3, price: 1600 } });
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: clifton.id, tenants: "Marta Silva", phone: "+447700900205", rent: 1600, rentDay: Number(day(-5).slice(8)), startOn: on(-300) } });
-  const owner = await prisma.landlord.create({ data: { agencyId: agency.id, name: "Ada Okoro", phone: "+447700900401" } });
-  const partner = await prisma.landlord.create({ data: { agencyId: agency.id, name: "Ben Okoro", phone: "+447700900402" } });
-  for (const p of [ashley!, clifton]) {
-    await prisma.ownership.create({ data: { agencyId: agency.id, propertyId: p.id, held: "COMMON", owners: { create: [{ landlordId: owner.id, shareBp: 6000 }, { landlordId: partner.id, shareBp: 4000 }] } } });
-    await prisma.agreement.create({ data: { agencyId: agency.id, propertyId: p.id, landlordId: owner.id, kind: "MANAGED", signedOn: on(-520), startOn: on(-520), feeBp: 1200 } });
-  }
+  await owns(clifton.id, { tenure: "FREEHOLD", held: "COMMON", provedOn: on(-300) }, [{ landlordId: ada.id, shareBp: 6000 }, { landlordId: luis.id, shareBp: 4000 }]);
+  await prisma.agreement.create({ data: { agencyId: agency.id, propertyId: clifton.id, landlordId: ada.id, kind: "MANAGED", signedOn: on(-310), startOn: on(-310), noticeDays: 60, feeBp: 1200 } });
   await prisma.paymentSettings.create({ data: { agencyId: agency.id, trackFrom: on(-32), checkedAt: new Date() } });
   const line = (n: number, text: string, amount: string) => `${day(n).split("-").reverse().join("/")},${text},${amount}`;
   const rentDays = [...Array(33).keys()].map((n) => -n).filter((n) => day(n).endsWith("-01"));

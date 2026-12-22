@@ -39,7 +39,7 @@ export default async function TenancyPage({ params, searchParams }: { params: Pr
 
   return (
     <div className="pt-4 md:pt-8">
-      <Link href="/legals" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Legals</Link>
+      <Link href="/legals/agreements" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Agreements</Link>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-5 md:mb-8">
         <div className="min-w-0">
           <h1 className="headline break-words text-3xl md:text-[44px]">{street(t.property.address)}</h1>
@@ -123,6 +123,7 @@ export default async function TenancyPage({ params, searchParams }: { params: Pr
             <dl className="mt-3 space-y-3 text-sm">
               {detail("Property", <Link href={`/properties/${t.propertyId}`} className="font-medium hover:underline">{t.property.address}</Link>)}
               {detail("Rent", `${money(t.rent, "LET")}, due on day ${t.rentDay}`)}
+              {detail("Rent paid", <Link href={`/payments/${t.id}`} className="font-medium underline">See in Payments</Link>)}
               {detail("Rent last went up", f.rentChangedOn && dayLabel(f.rentChangedOn))}
               {detail("Deposit", t.depositPence !== null && (t.depositPence ? poundsLabel(t.depositPence) : "None"))}
               {detail("Deposit scheme", t.depositScheme)}

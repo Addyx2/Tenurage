@@ -36,12 +36,12 @@ export default async function LandlordRentPage({ searchParams }: { searchParams:
         description="What came in for each landlord. Tenurage doesn't pay them: make the payment from your own bank."
         actions={<nav aria-label="Month" className="flex gap-2"><Link href={`/payments/landlords?month=${shift(month, -1)}`} aria-label="Month before" className={subtleButtonClass}><ChevronLeft className="h-4 w-4" /></Link>{month < now ? <Link href={`/payments/landlords?month=${shift(month, 1)}`} aria-label="Month after" className={subtleButtonClass}><ChevronRight className="h-4 w-4" /></Link> : null}</nav>}
       />
-      {unowned.length ? <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Nobody is recorded as owning {unowned.slice(0, 3).map((p, i) => <span key={p.id}>{i ? ", " : ""}<Link href={`/properties/${p.id}`} className="font-medium underline">{street(p.address)}</Link></span>)}{unowned.length > 3 ? ` and ${unowned.length - 3} more` : ""}, so {unowned.length === 1 ? "its rent isn't" : "their rent isn't"} shown here. Add owners in Legals.</p> : null}
+      {unowned.length ? <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Nobody is recorded as owning {unowned.slice(0, 3).map((p, i) => <span key={p.id}>{i ? ", " : ""}<Link href={`/legals/ownerships/${p.id}`} className="font-medium underline">{street(p.address)}</Link></span>)}{unowned.length > 3 ? ` and ${unowned.length - 3} more` : ""}, so {unowned.length === 1 ? "its rent isn't" : "their rent isn't"} shown here.</p> : null}
       {landlords.length ? (
         <div className="space-y-4 lg:space-y-6">
           {landlords.map((l) => (
             <section key={l.id} className={panel}>
-              <h2 className={h2}>{l.name}</h2>
+              <h2 className={h2}><Link href={`/legals/landlords/${l.id}`} className="hover:underline">{l.name}</Link></h2>
               <ul className="mt-1">
                 {l.properties.map((p) => (
                   <li key={p.id} className="border-t border-slate-200 py-4 first:border-t-0">

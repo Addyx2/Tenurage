@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { complianceItems, countStates } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { candidates, maybeTick } from "@/lib/linkbot/campaign";
+import { ownerItems } from "@/lib/legals/owners-store";
 import { legalItems } from "@/lib/legals/store";
 import { stageOf, targetStatus } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
@@ -159,8 +160,8 @@ export default async function TodayPage() {
   const late = repairs.filter((r) => targetStatus(r).state === "overdue");
   for (const r of repairs.filter((x) => x.urgency === "EMERGENCY" && stageOf(x) === "ARRANGE").slice(0, 3)) needs.push({ key: `repair-${r.id}`, hot: true, title: `${r.title} at ${street(r.property.address)}`, detail: "An emergency repair with nobody on it", href: `/maintenance/${r.id}`, action: "Arrange", icon: Wrench });
   if (late.length) needs.push({ key: "repairs", title: `${cap(count(late.length, "repair"))} past ${late.length === 1 ? "its" : "their"} target`, detail: "Chase the contractor or book a visit", href: "/maintenance", action: "See", icon: Wrench });
-  const legalLate = legals.filter((i) => i.status.state === "overdue").length;
-  if (legalLate) needs.push({ key: "legals", hot: true, title: `${cap(count(legalLate, "legal deadline"))} missed`, detail: "Tenancy paperwork, deposits or notices", href: "/legals", action: "See", icon: Scale });
+  const legalLate = [...legals, ...(await ownerItems(agencyId))].filter((i) => i.status.state === "overdue").length;
+  if (legalLate) needs.push({ key: "legals", hot: true, title: `${cap(count(legalLate, "legal deadline"))} missed`, detail: "Agreements, deposits, notices or other legal dates", href: "/legals", action: "See", icon: Scale });
   const lateRent = rents.filter((r) => r.status.state === "overdue");
   if (lateRent.length || rentTexts) needs.push({ key: "rent", hot: lateRent.length > 0, title: lateRent.length ? `${cap(count(lateRent.length, "tenancy", "tenancies"))} late with rent` : `${cap(count(rentTexts, "message"))} about rent to check`, detail: [lateRent.length ? `${poundsLabel(lateRent.reduce((n, r) => n + r.ledger.owedPence, 0))} owed` : null, rentTexts && lateRent.length ? `${count(rentTexts, "message")} to check` : null].filter(Boolean).join(", ") || `${ASSISTANT} wrote ${rentTexts === 1 ? "it" : "them"}`, href: "/payments", action: "See", icon: PoundSterling });
   for (const b of badBanks) needs.push({ key: `bank-${b.id}`, title: b.status === "LIVE" ? `Confirm you still want ${b.bankName} linked` : `${b.bankName} can't be read`, detail: "So Tenurage can see who has paid their rent", href: "/payments/banks", action: b.status === "LIVE" ? "Confirm" : "Fix", icon: PoundSterling });
