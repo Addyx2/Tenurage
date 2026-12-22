@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
 import { PropertyMedia } from "@/components/media";
+import { PropertyFeatures } from "@/components/PropertyFeatures";
 import { Avatar } from "@/components/people";
 import { street } from "@/components/PropertyCard";
 import { Badge, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
@@ -219,6 +220,7 @@ export default async function PropertyPage({ params, searchParams }: { params: P
         </div>
 
         <div className="space-y-4 xl:space-y-6">
+          <PropertyFeatures agencyId={user.agencyId} propertyId={p.id} market={p.market} />
           {compliance.length ? (
             <section id="compliance" className={panel}>
               <h2 className={h2}>Compliance</h2>

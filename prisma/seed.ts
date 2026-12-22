@@ -106,6 +106,34 @@ async function main() {
     { source: "text" as const, phone: "+447700900203", message: "No heating or hot water since last night, please can someone ring me" },
     { source: "linkbot" as const, phone: "+447700900105", applicantId: apps[4]!.id, message: "I'd like to offer £228,000 for the flat", kind: "offer" as const },
   ]) await receiveEnquiry(agency.id, e);
+
+  // Maintenance: an emergency nobody has, a booked visit, one to follow up, and one finished.
+  const plumber = partners[0]!;
+  const enquiry = await prisma.enquiry.findFirst({ where: { agencyId: agency.id, kind: "repair" } });
+  for (const r of [
+    { propertyId: ashley!.id, title: "No heating or hot water", urgency: "EMERGENCY", reporterPhone: "+447700900203", enquiryId: enquiry?.id, createdAt: at(0, 8), note: "Logged from Reception." },
+    { propertyId: ashley!.id, title: "Kitchen tap drips", urgency: "ROUTINE", partnerId: plumber.id, visitAt: at(2, 10), createdAt: at(-6, 9), note: `Given to ${plumber.name}.` },
+    { propertyId: whiteladies!.id, title: "Extractor fan stopped", urgency: "URGENT", partnerId: plumber.id, visitAt: at(-1, 14), createdAt: at(-9, 9), note: `Given to ${plumber.name}.` },
+    { propertyId: cotham!.id, title: "Loose stair carpet", urgency: "URGENT", status: "DONE", doneAt: at(-12, 15), costPence: 8500, createdAt: at(-16, 9), note: "Fixed. Cost £85." },
+  ]) {
+    const { note, ...data } = r;
+    await prisma.repair.create({ data: { agencyId: agency.id, ...data, notes: { create: { body: note, byName: "Alex Morgan", createdAt: data.createdAt } } } });
+  }
+
+  // Legals: a tenancy with everything done and a rent increase on its way, and one with gaps.
+  await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: ashley!.id, tenants: "Grace Lin and Owen Price", phone: "+447700900203", rent: 1850, startOn: on(-500), rightToRentOn: on(-510), termsOn: new Date("2026-05-12T00:00:00Z"), depositPence: 213400, depositOn: on(-505), protectedOn: on(-490), depositScheme: "DPS 88213", depositInfoOn: on(-490), notices: { create: { agencyId: agency.id, kind: "RENT", newRent: 1925, servedOn: on(-20), effectiveOn: on(52) } } } });
+  await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: whiteladies!.id, tenants: "Noor Aziz", phone: "+447700900204", rent: 1100, startOn: on(9), rightToRentOn: on(-3), rightToRentUntil: on(400), depositPence: 126900, depositOn: on(-4) } });
+
+  // Disposition: an offer to pass on, and a sale and a let under way.
+  await prisma.deal.createMany({
+    data: [
+      { propertyId: cotham!.id, applicantId: apps[0]!.id, market: "LET", name: "Jordan Reid", phone: "+447700900101", amount: 1450, conditions: "Would like to move in mid January. One cat.", offeredOn: on(-1) },
+      { propertyId: created[2]!.id, applicantId: apps[4]!.id, market: "SALE", name: "Marcus Bell", phone: "+447700900105", amount: 228000, conditions: "First-time buyer, mortgage agreed in principle.", stage: "ACCEPTED", offeredOn: on(-12), toldOn: on(-12), acceptedOn: on(-10), steps: { identity: londonDay(at(-10, 9)), funds: londonDay(at(-9, 9)), solicitors: londonDay(at(-5, 9)) } },
+    ].map((d) => ({ agencyId: agency.id, ...d })),
+  });
+  await prisma.property.update({ where: { id: created[2]!.id }, data: { status: "UNDER_OFFER" } });
+  await prisma.applicant.update({ where: { id: apps[4]!.id }, data: { offerStage: "AGREED" } });
+  await prisma.applicant.update({ where: { id: apps[0]!.id }, data: { offerStage: "OFFER" } });
   console.log(`Seeded ${agency.name}: sign in as admin@tenurage.demo / tenurage123`);
 }
 

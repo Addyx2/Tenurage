@@ -21,7 +21,7 @@ export async function saveTenancyAction(prev: FormState, form: FormData): Promis
   const values = formValues(form);
   const today = londonDay();
   const read = readTenancy(values, today);
-  if ("error" in read) return failed(prev, values, read.error);
+  if (!read.data) return failed(prev, values, read.error);
   const id = values.recordId;
   if (id) {
     const { count } = await prisma.tenancy.updateMany({ where: { id, agencyId: user.agencyId }, data: read.data });

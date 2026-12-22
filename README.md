@@ -7,13 +7,16 @@ The AI-run estate and letting agency, part of Aultrum.
   - **Properties**: every property on the books. **Listings**: the ones on the market, and what each advert still lacks. Nothing is sent to the portals yet.
   - **Teamline**: the agency's own staff, what each has on, and (for admins) who can sign in.
   - **Partners**: people outside the agency: contractors, solicitors, referencing firms.
-  - **Calendar**: viewings, appointments and compliance dates in one month view. A feature with dates of its own adds a source in `lib/calendar.ts`. `/viewings`, where viewings are marked, opens from it.
+  - **Calendar**: viewings, appointments, repair visits, and compliance, tenancy and offer deadlines in one month view. A feature with dates of its own adds a source in `lib/calendar.ts`. `/viewings`, where viewings are marked, opens from it.
 - **Applicants**: who's looking, and how far along they are.
 - **Reception**: where enquiries land. Texts from people the agency doesn't know and anything Linkbot passes on arrive by themselves; calls, emails and portal enquiries are added by hand. Each is triaged by plain rules (`lib/reception/triage.ts`) and sent to Swarmp, which drafts a reply for someone to check, or to Teamline. A new source only has to call `receiveEnquiry`.
 - **Linkbot**: texts matched applicants about viewings in waves, books the first to reply YES, sends reminders and asks how it went. The office can text it too; anything that changes something waits for YES and a code.
 - **Swarmp**: ask about the agency in plain English; changes it proposes wait for your approval.
 - **Docs**: drafts particulars, viewing confirmations and letters. What Tenurage doesn't hold is left as `[add …]`, never guessed. No tenancy agreements or legal notices.
-- **Compliance**: for properties to let in England: gas, electrical, EPC, alarms, licences, the rental register, and the agency's own memberships. Opens on what's due. The rules and their GOV.UK and HSE sources are in `lib/compliance.ts`; a date or rule that changes is changed there. It doesn't cover anything that belongs to a tenancy (right to rent, deposits, notices).
+- **Compliance**: for properties to let in England: gas, electrical, EPC, alarms, licences, the rental register, and the agency's own memberships. Opens on what's due. The rules and their GOV.UK and HSE sources are in `lib/compliance.ts`; a date or rule that changes is changed there. Anything that belongs to a tenancy is in Legals.
+- **Maintenance**: repairs, from the report to fixed, each with a history. Opened by hand or from a repair in Reception, then given to a partner or someone in Teamline and booked in. The targets (1, 7 and 28 days) are Tenurage's own, in `lib/maintenance/rules.ts`, not the law.
+- **Legals**: tenancies in England and what each still needs: right to rent, written terms, the deposit, and the dates on rent increases, notices to leave and tenants' notices. It keeps dates and refuses ones that are too soon; it doesn't write notices or give advice. The rules and their GOV.UK sources are in `lib/legals/rules.ts`.
+- **Disposition**: offers on sales and lets, through to sold or let. Accepting one takes the property off the market; if it falls through, it goes back on. An offer over the advertised rent is refused. A finished let starts its tenancy in Legals. The steps are in `lib/disposition/rules.ts`.
 - **Import**: properties, applicants and certificate expiry dates from a CSV file.
 - **Integrations**: Reapit (imports properties and applicants), Gateway in Aultrum Elements, Aultrum ID (next).
 
