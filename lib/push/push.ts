@@ -9,8 +9,8 @@ import { absoluteUrl } from "@/lib/url";
 
 import { personByPhone, type Person } from "./people";
 
-// Swarmp Push texting and calling people for the office: Teamline, applicants,
-// partners or any UK number. Everything that starts a text or a call to one
+// Swarmp Push texting and calling people for the office: Teamline, anyone in
+// the Directory or any UK number. Everything that starts a text or a call to one
 // person comes through textPerson, callPerson or textPhone, which keep to
 // STOP, the hours, UK numbers only and a daily limit.
 

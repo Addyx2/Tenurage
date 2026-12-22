@@ -110,6 +110,14 @@ async function main() {
     { source: "linkbot" as const, phone: "+447700900105", applicantId: apps[4]!.id, message: "I'd like to offer £228,000 for the flat", kind: "offer" as const },
   ]) await receiveEnquiry(agency.id, e);
 
+  // Directory: someone who agreed to marketing, and someone nobody has heard from for over a year.
+  await prisma.contact.createMany({
+    data: [
+      { name: "Ruth Adeyemi", kind: "owner", phone: "+447700900211", email: "ruth@example.com", source: "Valuation form on our website", notes: "Has a two bed flat in Clifton. Might let it in the spring.", marketingAt: at(-20, 10), marketingHow: "Ticked the box for texts and emails on the form" },
+      { name: "Colin Marsh", kind: "enquiry", phone: "+447700900212", source: "Walk-in", checkedAt: at(-430, 11), createdAt: at(-430, 11) },
+    ].map((c) => ({ agencyId: agency.id, ...c })),
+  });
+
   // Maintenance: an emergency nobody has, a booked visit, one to follow up, and one finished.
   const plumber = partners[0]!;
   const enquiry = await prisma.enquiry.findFirst({ where: { agencyId: agency.id, kind: "repair" } });

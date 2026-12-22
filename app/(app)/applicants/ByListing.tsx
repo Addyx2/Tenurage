@@ -3,22 +3,11 @@ import Link from "next/link";
 import { PropertyMedia } from "@/components/media";
 import { Avatar } from "@/components/people";
 import { street } from "@/components/PropertyCard";
-import { Badge, inputClass, subtleButtonClass } from "@/components/ui";
+import { Badge } from "@/components/ui";
 import { prisma } from "@/lib/db";
 import { interestedIn } from "@/lib/listing-applicants";
 import { money } from "@/lib/matching";
 import { STATUS_TONE, statusLabel } from "@/lib/status";
-
-import { setOnListingAction } from "./actions";
-
-interface Looking {
-  id: string;
-  firstName: string;
-  lastName: string;
-  market: string;
-  minBedrooms: number;
-  maxPrice: number;
-}
 
 const SHOWN = 6;
 const person = "flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50";
@@ -31,12 +20,9 @@ export function Initials({ name }: { name: string }) {
 }
 
 /** Each listing with the people interested in it: published ones first, then any others with applicants. */
-export async function ByListing({ agencyId, applicants }: { agencyId: string; applicants: Looking[] }) {
+export async function ByListing({ agencyId, elsewhere }: { agencyId: string; /** How many are looking without a listing, and so are in the Directory instead. */ elsewhere: number }) {
   const all = await prisma.property.findMany({ where: { agencyId }, orderBy: { updatedAt: "desc" } });
   const interested = await interestedIn(agencyId, all.map((p) => p.id));
-  const on = new Set([...interested.values()].flat().map((i) => i.applicantId));
-  // Imported without one. Nobody can be added like that by hand.
-  const without = applicants.filter((a) => !on.has(a.id));
   const published = all.filter((p) => p.status === "AVAILABLE");
   // The busiest first.
   const busiest = (list: typeof all) => [...list].sort((x, y) => interested.get(y.id)!.length - interested.get(x.id)!.length);
@@ -67,29 +53,7 @@ export async function ByListing({ agencyId, applicants }: { agencyId: string; ap
           </section>
         );
       })}
-      {without.length ? (
-        <section aria-label="Needs a listing" className="rounded-card border border-amber-200 bg-white p-4 md:p-5">
-          <h2 className="text-base font-semibold">Needs a listing <span className="tabular text-[13px] font-normal text-slate-500">{without.length}</span></h2>
-          <p className="text-sm text-slate-500">They came in without one, from an import or Reapit. Choose the listing they&apos;re interested in.</p>
-          <ul className="mt-3 divide-y divide-slate-200 border-t border-slate-200">
-            {without.map((a) => {
-              const fits = published.filter((p) => p.market === a.market);
-              return (
-                <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 sm:flex-nowrap">
-                  <Link href={`/applicants/${a.id}`} className={`${person} min-w-0 flex-1`}><Avatar first={a.firstName} last={a.lastName} /><span className="min-w-0"><span className="block truncate text-sm font-medium">{a.firstName} {a.lastName}</span><span className="tabular block truncate text-xs text-slate-500">{a.market === "SALE" ? "Buy" : "Rent"} · {a.minBedrooms}+ bed · {money(a.maxPrice, a.market)}</span></span></Link>
-                  {fits.length ? (
-                    <form action={setOnListingAction} className="flex w-full gap-2 sm:w-80">
-                      <input type="hidden" name="applicantId" value={a.id} /><input type="hidden" name="on" value="yes" /><input type="hidden" name="back" value="applicants" />
-                      <select name="propertyId" required defaultValue="" aria-label={`Listing for ${a.firstName} ${a.lastName}`} className={inputClass}><option value="" disabled>Choose a listing</option>{fits.map((p) => <option key={p.id} value={p.id}>{street(p.address)}</option>)}</select>
-                      <button className={subtleButtonClass}>Add</button>
-                    </form>
-                  ) : <span className="text-sm text-slate-500">Nothing {a.market === "SALE" ? "for sale" : "to let"} right now</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
+      {elsewhere ? <p className="px-1 text-sm text-slate-500">{elsewhere === 1 ? "1 person is" : `${elsewhere} people are`} looking but not on a listing. <Link href="/directory?show=looking" className="font-medium text-slate-900 underline">Find them in the Directory</Link></p> : null}
     </div>
   );
 }

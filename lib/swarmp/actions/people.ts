@@ -1,6 +1,9 @@
 import type { Tool } from "@/lib/ai";
 import { saveApplicant } from "@/lib/applicants";
 import { prisma } from "@/lib/db";
+import { saveContact } from "@/lib/directory/contacts";
+import { CONTACT_KINDS } from "@/lib/directory/kinds";
+import { directory, searchPeople } from "@/lib/directory/people";
 import { displayPhone } from "@/lib/integrations/phone";
 import { slotLabel } from "@/lib/linkbot/campaign";
 import { couldSuit, interestedIn, setOnListing } from "@/lib/listing-applicants";
@@ -34,6 +37,13 @@ const partnerFields = {
   website: optional(str("Website, with https://", 300)),
   areas: optional(str("Areas they cover, comma separated", 300)),
   notes: optional(str("Notes", 2000)),
+};
+
+const contactKinds = Object.keys(CONTACT_KINDS) as [string, ...string[]];
+const contactFields = {
+  phone: optional(str("UK phone number", 30)),
+  email: optional(str("Email address", 120)),
+  notes: optional(str("Notes: only facts the agency needs", 2000)),
 };
 
 export const peopleReads: Record<string, Tool<OfficeCtx>> = {
@@ -89,6 +99,14 @@ export const peopleReads: Record<string, Tool<OfficeCtx>> = {
     input: shape({ kind: optional(oneOf(partnerKinds, "Only this kind")) }),
     run: async ({ kind }, ctx) => (await prisma.partner.findMany({ where: { agencyId: ctx.agencyId, archivedAt: null, ...(kind ? { kind: String(kind) } : {}) }, orderBy: { name: "asc" }, take: 60 })).map((p) => ({ partnerId: p.id, person: `partner:${p.id}`, name: p.name, does: partnerTrade(p), contact: p.contact, phone: p.phone && displayPhone(p.phone), email: p.email, areas: p.areas, notes: p.notes })),
   },
+  directory: {
+    description: "Search the Directory: everyone outside Teamline the agency holds details for, with what they are to it (enquirer, applicant, tenant, landlord, partner) and whether they've asked for no texts.",
+    input: shape({ query: str("Part of a name, phone number, email or role, e.g. 'landlord'", 80) }),
+    run: async ({ query }, ctx) => {
+      const found = searchPeople(await directory(ctx.agencyId), String(query));
+      return { total: found.length, people: found.slice(0, 30).map((p) => ({ person: p.key.replace("-", ":"), ...(p.held.some((h) => h.type === "contact") ? { contactId: p.held.find((h) => h.type === "contact")!.id } : {}), name: p.name || "No name yet", is: p.held.map((h) => h.role), phone: p.phone && displayPhone(p.phone), email: p.email, ...(p.stopped ? { askedForNoTexts: true } : {}) })) };
+    },
+  },
   teamline: {
     description: "Teamline, the agency's own staff: who they are, their ids and whether they can be texted.",
     input: shape({}),
@@ -116,7 +134,7 @@ export const peopleReads: Record<string, Tool<OfficeCtx>> = {
 
 export const peopleChanges: Record<string, Change> = {
   text_person: {
-    description: "Text one person from the agency, in the office's words: someone in Teamline, an applicant, a partner or a UK mobile number.",
+    description: "Text one person from the agency, in the office's words: someone in Teamline, anyone in the Directory or a UK mobile number.",
     input: shape({ person: str("Their `person` from find, or a UK mobile number the office gave", 80), message: str("The text", 400) }),
     describe: async ({ person, message }, ctx) => {
       const p = await whoTo(ctx.agencyId, person);
@@ -130,7 +148,7 @@ export const peopleChanges: Record<string, Change> = {
     },
   },
   call_person: {
-    description: "Ring one person and read them a message out loud, then take their answer: someone in Teamline, an applicant, a partner or a UK phone number. Only when the office asks for a call; not for marketing.",
+    description: "Ring one person and read them a message out loud, then take their answer: someone in Teamline, anyone in the Directory or a UK phone number. Only when the office asks for a call; not for marketing.",
     input: shape({ person: str("Their `person` from find, or a UK phone number the office gave", 80), message: str("What to say, as a spoken sentence or two", 400) }),
     describe: async ({ person, message }, ctx) => {
       const p = await whoTo(ctx.agencyId, person);
@@ -190,6 +208,28 @@ export const peopleChanges: Record<string, Change> = {
       return who && where && `${i.on ? "put" : "take"} ${who} ${i.on ? "on" : "off"} the listing at ${where}`;
     },
     run: async (i, ctx) => from(await setOnListing(ctx.user, String(i.propertyId), String(i.applicantId), !!i.on), "Done.", (x) => `/listings/${x}/applicants`),
+  },
+  add_contact: {
+    description: "Add someone to the Directory who isn't an applicant, tenant, landlord or partner, such as an enquirer or a neighbour. They need a phone number or an email. Marketing permission can only be recorded on their page.",
+    input: shape({ name: str("Their name", 120), kind: optional(oneOf(contactKinds, "What they are to the agency. owner means they might let or sell")), source: str("Where the agency got their details, e.g. 'They rang the office'", 120), ...contactFields }),
+    logged: true,
+    describe: async (i) => `add ${i.name} to the Directory (${details(i, ["name"])})`,
+    run: async (i, ctx) => from(await saveContact(ctx.user, asValues(i)), `Added ${i.name} to the Directory.`, (x) => `/directory/contact-${x}`),
+  },
+  update_contact: {
+    description: "Correct the details of someone in the Directory who has a contactId. Give only what changes.",
+    input: shape({ contactId: id("contactId from directory"), name: optional(str("Name", 120)), kind: optional(oneOf(contactKinds, "What they are to the agency")), ...contactFields }),
+    logged: true,
+    describe: async (i, ctx) => {
+      const c = await prisma.contact.findFirst({ where: { id: String(i.contactId), agencyId: ctx.agencyId } });
+      return c && `change ${c.name || (c.phone ? displayPhone(c.phone) : c.email)}'s details (${details(i)})`;
+    },
+    run: async ({ contactId, ...i }, ctx) => {
+      const c = await prisma.contact.findFirst({ where: { id: String(contactId), agencyId: ctx.agencyId } });
+      if (!c) return refused("They aren't in the Directory any more.");
+      const now = { recordId: c.id, name: c.name, kind: c.kind, phone: c.phone ?? "", email: c.email ?? "", source: c.source, notes: c.notes, marketing: c.marketingAt ? "on" : "", marketingHow: c.marketingHow };
+      return from(await saveContact(ctx.user, over(now, i)), "Changed.", (x) => `/directory/contact-${x}`);
+    },
   },
   add_partner: {
     description: "Add an outside person or firm the agency works with, such as a contractor.",

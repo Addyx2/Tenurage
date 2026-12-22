@@ -4,7 +4,7 @@ import { SESSION_COOKIE } from "./lib/constants";
 import { siteFor, staysOnMarketing } from "./lib/hosts";
 
 // The office app needs a session; texts, webhooks, shared tours and the health check don't.
-const PROTECTED = ["/today", "/launchpad", "/properties", "/applicants", "/listings", "/teamline", "/partners", "/calendar", "/maintenance", "/legals", "/disposition", "/viewings", "/push", "/swarmp", "/skills", "/bot", "/reception", "/docs", "/integrations", "/settings", "/account", "/accounts", "/import", "/compliance", "/walkthroughs", "/payments", "/cornerstone"];
+const PROTECTED = ["/today", "/launchpad", "/properties", "/applicants", "/listings", "/teamline", "/partners", "/directory", "/calendar", "/maintenance", "/legals", "/disposition", "/viewings", "/push", "/swarmp", "/skills", "/bot", "/reception", "/docs", "/integrations", "/settings", "/account", "/accounts", "/import", "/compliance", "/walkthroughs", "/payments", "/cornerstone"];
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
