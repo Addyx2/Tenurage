@@ -8,6 +8,7 @@ import { aiAvailable } from "@/lib/ai";
 import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { rolesOf } from "@/lib/directory/match";
 import { directory } from "@/lib/directory/people";
 import { displayPhone, isUkMobile, toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD, smsSender, stoppedTextsAt } from "@/lib/linkbot/sms";
@@ -175,7 +176,7 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
               {e.phone ? <div><dt className="text-slate-500">Phone</dt><dd>{displayPhone(e.phone)}</dd></div> : null}
               {e.email ? <div><dt className="text-slate-500">Email</dt><dd className="break-words">{e.email}</dd></div> : null}
               {e.property ? <div><dt className="text-slate-500">Property</dt><dd><Link href={`/properties/${e.property.id}`} className="font-medium hover:underline">{e.property.address}</Link></dd></div> : null}
-              {known ? <div><dt className="text-slate-500">Directory</dt><dd><Link href={`/directory/${known.key}`} className="font-medium hover:underline">{known.name || "No name yet"}</Link><span className="block text-slate-500">{known.held.map((h) => h.role).join(", ")}</span></dd></div> : null}
+              {known ? <div><dt className="text-slate-500">Directory</dt><dd><Link href={`/directory/${known.key}`} className="font-medium hover:underline">{known.name || "No name yet"}</Link><span className="block text-slate-500">{rolesOf(known)}</span></dd></div> : null}
               <div><dt className="text-slate-500">Applicant</dt><dd>{e.applicant ? <Link href={`/applicants/${e.applicant.id}`} className="font-medium hover:underline">{e.applicant.firstName} {e.applicant.lastName}</Link> : <Link href={`/applicants/new?enquiry=${e.id}`} className="font-medium underline">Add as an applicant</Link>}</dd></div>
             </dl>
             <details className="mt-5 border-t border-slate-200 pt-4 text-sm">

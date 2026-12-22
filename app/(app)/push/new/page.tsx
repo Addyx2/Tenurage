@@ -6,6 +6,7 @@ import { Avatar } from "@/components/people";
 import { Card, buttonClass, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { rolesOf } from "@/lib/directory/match";
 import { directory, searchPeople } from "@/lib/directory/people";
 import { displayPhone } from "@/lib/integrations/phone";
 import { personByKey, personByPhone } from "@/lib/push/people";
@@ -69,7 +70,7 @@ export default async function NewPushPage({ searchParams }: { searchParams: Prom
                 const [first = "", ...rest] = p.name.split(/\s+/);
                 // The record the number is on.
                 const to = p.held.find((h) => h.phone)!;
-                return <Row key={p.key} href={`/push/new?to=${to.type}:${to.id}`} first={first || "?"} last={rest.at(-1) ?? ""} name={name} detail={`${p.held.map((h) => h.role).join(", ")}${p.stopped ? " · texted STOP" : ""}`} />;
+                return <Row key={p.key} href={`/push/new?to=${to.type}:${to.id}`} first={first || "?"} last={rest.at(-1) ?? ""} name={name} detail={`${rolesOf(p)}${p.stopped ? " · texted STOP" : ""}`} />;
               })}
             </ul>
           )}

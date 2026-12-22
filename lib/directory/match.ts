@@ -58,6 +58,12 @@ export function couldBeSame(a: string, b: string): boolean {
   return few.every((w) => many.has(w));
 }
 
+/** What someone is to the agency, in a line. Having once enquired goes without saying for a tenant. */
+export function rolesOf(p: Pick<DirectoryPerson, "held">): string {
+  const known = p.held.filter((h) => h.type !== "contact");
+  return [...new Set((known.length ? known : p.held).map((h) => h.role))].join(", ");
+}
+
 /** Joins records with the same number or email, and a name that fits, into people. The first record names them. */
 export function joinUp(records: Held[], now = new Date()): DirectoryPerson[] {
   const cutoff = new Date(now);

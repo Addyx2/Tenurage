@@ -5,7 +5,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { Avatar, ContactButtons } from "@/components/people";
 import { Badge, EmptyState, buttonClass, inputClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { GROUPS, REVIEW_MONTHS, type Group } from "@/lib/directory/match";
+import { GROUPS, REVIEW_MONTHS, rolesOf, type Group } from "@/lib/directory/match";
 import { directory, searchPeople } from "@/lib/directory/people";
 import { displayPhone } from "@/lib/integrations/phone";
 import { cn } from "@/lib/utils";
@@ -63,13 +63,15 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
                   <li key={p.key} className="relative flex items-center gap-3 border-t border-slate-100 px-4 py-3 first:border-t-0 hover:bg-slate-50 md:px-5">
                     <Avatar first={first || "?"} last={rest.at(-1) ?? ""} />
                     <div className="min-w-0 flex-1">
-                      <Link href={`/directory/${p.key}`} className="block truncate text-[15px] font-medium after:absolute after:inset-0">{name}</Link>
-                      <p className="truncate text-sm text-slate-500">{p.held.map((h) => h.role).join(", ")}</p>
+                      <div className="flex items-center gap-2">
+                        <Link href={`/directory/${p.key}`} className="truncate text-[15px] font-medium after:absolute after:inset-0">{name}</Link>
+                        {p.stopped ? <Badge tone="slate" className="hidden sm:inline-flex">Texted STOP</Badge> : null}
+                        {p.due && show !== "check" ? <Badge tone="amber" className="hidden sm:inline-flex">To check</Badge> : null}
+                      </div>
+                      <p className="truncate text-sm text-slate-500">{rolesOf(p)}</p>
                     </div>
                     <p className="tabular hidden w-56 min-w-0 text-sm text-slate-500 lg:block"><span className="block truncate">{p.phone && p.name ? displayPhone(p.phone) : ""}</span><span className="block truncate">{p.name || p.phone ? p.email : ""}</span></p>
-                    {p.stopped ? <Badge tone="slate" className="hidden sm:inline-flex">Texted STOP</Badge> : null}
-                    {p.due && show !== "check" ? <Badge tone="amber" className="hidden sm:inline-flex">To check</Badge> : null}
-                    {to ? <ContactButtons compact className="relative z-10" push={`${to.type}:${to.id}`} phone={to.phone} name={name} /> : null}
+                    {to ? <ContactButtons compact className="relative z-10" push={`${to.type}:${to.id}`} phone={to.phone} name={name} /> : <span className="hidden w-[120px] shrink-0 lg:block" />}
                   </li>
                 );
               })}

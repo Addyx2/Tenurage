@@ -6,7 +6,7 @@ import { street } from "@/components/PropertyCard";
 import { ContactButtons } from "@/components/people";
 import { Badge, buttonClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { REVIEW_MONTHS } from "@/lib/directory/match";
+import { REVIEW_MONTHS, rolesOf } from "@/lib/directory/match";
 import { heldAbout, personInDirectory, staysFor } from "@/lib/directory/rights";
 import { displayPhone } from "@/lib/integrations/phone";
 import { KIND_LABEL, type Kind } from "@/lib/reception/triage";
@@ -50,7 +50,7 @@ export default async function DirectoryPersonPage({ params, searchParams }: { pa
       <header className="mb-6 flex flex-wrap items-end justify-between gap-5 md:mb-8">
         <div className="min-w-0">
           <h1 className="headline break-words text-3xl md:text-[44px]">{name}</h1>
-          <p className="mt-1 text-[15px] text-slate-500">{p.held.map((x) => x.role).join(", ")}</p>
+          <p className="mt-1 text-[15px] text-slate-500">{rolesOf(p)}</p>
           {p.stopped ? <div className="mt-3"><Badge tone="slate">Texted STOP</Badge></div> : null}
         </div>
         <div className="flex flex-wrap gap-2">
