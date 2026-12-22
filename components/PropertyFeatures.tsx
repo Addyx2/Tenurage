@@ -1,0 +1,53 @@
+import Link from "next/link";
+
+import { Badge, subtleButtonClass } from "@/components/ui";
+import { dayLabel, STATE_TONE } from "@/lib/compliance";
+import { day } from "@/lib/compliance-store";
+import { prisma } from "@/lib/db";
+import { isOpen, nextOn, stageInfo } from "@/lib/disposition/rules";
+import { dealFacts } from "@/lib/disposition/store";
+import { stageOf, STAGES } from "@/lib/maintenance/rules";
+import { money } from "@/lib/matching";
+import { londonDay } from "@/lib/time";
+
+const panel = "rounded-card border border-line bg-white p-5 md:p-7";
+const h2 = "text-lg font-semibold tracking-[-0.01em]";
+const row = "group flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm";
+
+function Panel({ id, title, add, addHref, empty, children }: { id: string; title: string; add: string; addHref: string; empty: string; children: React.ReactNode[] }) {
+  return (
+    <section id={id} className={panel}>
+      <div className="flex items-center justify-between gap-3"><h2 className={h2}>{title}</h2><Link href={addHref} className={`${subtleButtonClass} py-1.5`}>{add}</Link></div>
+      {children.length ? <ul className="mt-2">{children}</ul> : <p className="mt-2 text-sm text-slate-500">{empty}</p>}
+    </section>
+  );
+}
+
+/** What Disposition, Legals and Maintenance hold on one property. */
+export async function PropertyFeatures({ agencyId, propertyId, market }: { agencyId: string; propertyId: string; market: string }) {
+  const today = londonDay();
+  const where = { agencyId, propertyId };
+  const [deals, tenancies, repairs] = await Promise.all([
+    prisma.deal.findMany({ where, orderBy: { createdAt: "desc" }, take: 6 }),
+    market === "LET" ? prisma.tenancy.findMany({ where, orderBy: { startOn: "desc" }, take: 4 }) : [],
+    prisma.repair.findMany({ where, orderBy: [{ status: "desc" }, { createdAt: "desc" }], take: 6 }),
+  ]);
+  return (
+    <>
+      <Panel id="offers" title="Offers" add="Record" addHref={`/disposition/new?property=${propertyId}`} empty="None yet.">
+        {deals.map((d) => {
+          const next = nextOn(dealFacts(d), today);
+          return <li key={d.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/disposition/${d.id}`} className={row}><span><span className="font-medium group-hover:underline">{d.name}</span> <span className="tabular text-slate-500">{money(d.amount, d.market)}</span></span>{isOpen(d.stage) && next ? <Badge tone={STATE_TONE[next.state]} className="tabular">{next.label}</Badge> : <Badge tone={stageInfo(d.stage).tone}>{stageInfo(d.stage).label}</Badge>}</Link></li>;
+        })}
+      </Panel>
+      {market === "LET" ? (
+        <Panel id="tenancies" title="Tenancies" add="Add" addHref={`/legals/new?property=${propertyId}`} empty="None recorded.">
+          {tenancies.map((t) => <li key={t.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/legals/${t.id}`} className={row}><span className="min-w-0 break-words font-medium group-hover:underline">{t.tenants}</span><span className="tabular text-slate-500">{t.endOn ? `Ended ${dayLabel(day(t.endOn)!)}` : `From ${dayLabel(day(t.startOn)!)}`}</span></Link></li>)}
+        </Panel>
+      ) : null}
+      <Panel id="repairs" title="Repairs" add="Log" addHref={`/maintenance/new?property=${propertyId}`} empty="None logged.">
+        {repairs.map((r) => <li key={r.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/maintenance/${r.id}`} className={row}><span className="min-w-0 break-words font-medium group-hover:underline">{r.title}</span><Badge tone={r.status === "OPEN" ? "amber" : "slate"}>{STAGES[stageOf(r)]}</Badge></Link></li>)}
+      </Panel>
+    </>
+  );
+}

@@ -40,9 +40,9 @@ const PROPERTY_COLUMNS: Record<string, string[]> = {
   features: ["features", "key features"],
 };
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-function readRows(text: string, columns: Record<string, string[]>): { rows: { line: number; cells: Record<string, string> }[]; found: Set<string> } | { error: string } {
+export function readRows(text: string, columns: Record<string, string[]>): { rows: { line: number; cells: Record<string, string> }[]; found: Set<string> } | { error: string } {
   const [header, ...body] = parseCsv(text);
   if (!header || body.length === 0) return { error: "That file has no rows under its headings." };
   if (body.length > MAX_ROWS) return { error: `That file has ${body.length.toLocaleString("en-GB")} rows. Import up to ${MAX_ROWS.toLocaleString("en-GB")} at a time.` };
@@ -99,7 +99,7 @@ export function readApplicants(text: string, fallback: Market) {
   const { found } = read;
   if (!found.has("name") && !(found.has("firstName") && found.has("lastName"))) return { error: "No name column found. Add headings like First name and Last name, or use the template." };
   if (!found.has("maxPrice")) return { error: "No budget column found. Add a heading like Budget, or use the template." };
-  if (!found.has("phone") && !found.has("email")) return { error: "No mobile or email column found. Linkbot needs a mobile to text people." };
+  if (!found.has("phone") && !found.has("email")) return { error: "No mobile or email column found. Swarmp Push needs a mobile to text people." };
   const good: Draft<Omit<Prisma.ApplicantCreateManyInput, "agencyId">>[] = [];
   const problems: Problem[] = [];
   for (const { line, cells: c } of read.rows) {

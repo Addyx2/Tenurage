@@ -23,7 +23,7 @@ test("London's day, just after midnight in summer", () => {
   assert.equal(r.to.getTime() - r.from.getTime(), 23 * 3_600_000, "the day the clocks go forward has 23 hours");
 });
 
-test("Linkbot starts conversations from 8am to 8pm only", () => {
+test("Swarmp Push starts conversations from 8am to 8pm only", () => {
   assert.equal(textingHours(new Date("2026-07-04T07:00:00Z")), true);
   assert.equal(textingHours(new Date("2026-07-04T06:59:00Z")), false);
   assert.equal(textingHours(new Date("2026-07-04T19:00:00Z")), false);

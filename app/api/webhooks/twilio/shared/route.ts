@@ -7,7 +7,7 @@ import { verifiedTwilioPost } from "@/lib/linkbot/twilio-request";
 
 export const dynamic = "force-dynamic";
 
-// Texts to the shared Linkbot number, used until an agency's own number is set up.
+// Texts to the shared Swarmp Push number, used until an agency's own number is set up.
 export async function POST(request: Request) {
   const checked = await verifiedTwilioPost(request);
   if ("response" in checked) return checked.response;

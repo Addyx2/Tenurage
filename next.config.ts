@@ -4,9 +4,12 @@ const config: NextConfig = {
   poweredByHeader: false,
   // Spreadsheet imports: Next allows 1 MB unless told otherwise, and Vercel stops at 4.5 MB.
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
-  // Swarmp used to be called Bot. Old links and bookmarks still work.
+  // Swarmp used to be called Bot, and Swarmp Push was Linkbot. Old links and bookmarks still work.
   async redirects() {
-    return [{ source: "/bot", destination: "/swarmp", permanent: false }];
+    return [
+      { source: "/bot", destination: "/swarmp", permanent: false },
+      { source: "/linkbot/:path*", destination: "/push/:path*", permanent: false },
+    ];
   },
   async headers() {
     return [
