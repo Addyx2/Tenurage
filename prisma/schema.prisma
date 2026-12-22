@@ -170,6 +170,7 @@ model Property {
   ownership    Ownership?
   agreements   Agreement[]
   matters      LegalMatter[]
+  applicants   ListingApplicant[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -208,9 +209,24 @@ model Applicant {
   enquiries   Enquiry[]
   deals       Deal[]
   inbox       InboxItem[]
+  listings    ListingApplicant[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
+}
+
+/// Someone the office put on a listing by hand. Anyone who has enquired about
+/// it, viewed it or offered is on it already: see lib/listing-applicants.ts.
+model ListingApplicant {
+  propertyId  String
+  applicantId String
+  createdAt   DateTime @default(now())
+
+  property  Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  applicant Applicant @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, applicantId])
+  @@index([applicantId])
 }
 
 /// A viewing slot at a property: offered, then booked by one applicant.

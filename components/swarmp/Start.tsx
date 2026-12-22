@@ -13,6 +13,7 @@ import { MODEL_KEY } from "./useSwarmp";
 const IDEAS: [RegExp, string[]][] = [
   [/^\/properties\/(?!new)./, ["Who would this suit?", "Open six viewing slots here on Saturday morning", "Is anything due on this property?"]],
   [/^\/applicants\/(?!new)./, ["Find them somewhere to view", "Book them a viewing this week", "What have we said to them so far?"]],
+  [/^\/listings\/./, ["Who's keenest on this one?", "Who else would it suit?", "Book the next viewing"]],
   [/^\/maintenance\/(?!new)./, ["Who can fix this?", "Book a visit for tomorrow at 10:00", "Text them an update"]],
   [/^\/reception\/(?!new)./, ["Write them a reply", "Add them as an applicant and find a match", "Give this to whoever's free"]],
   [/^\/legals\/(?!new)./, ["What's still missing on this tenancy?", "Has the deposit been protected?"]],
@@ -23,7 +24,7 @@ const IDEAS: [RegExp, string[]][] = [
   [/^\/compliance/, ["Which certificates run out this month?", "Record a certificate from a PDF"]],
   [/^\/calendar/, ["What's on this week?", "Add a valuation on Friday at 14:00"]],
   [/^\/teamline/, ["What's waiting for me?", "Message a colleague"]],
-  [/^\/docs/, ["Write a letter to a landlord", "Find a file"]],
+  [/^\/(cornerstone\/)?docs/, ["Write a letter to a landlord", "Find a file"]],
   [/^/, ["What needs doing today?", "Which properties have no viewings booked?", "Which repairs are late?", "Write up this week for the office"]],
 ];
 

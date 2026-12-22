@@ -9,12 +9,13 @@ import { Badge, buttonClass, inputClass, subtleButtonClass } from "@/components/
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
+import { interestedIn } from "@/lib/listing-applicants";
 import { mismatch, money } from "@/lib/matching";
 import { STAGES, stageLabel, stageOf } from "@/lib/pipeline";
 import { cn } from "@/lib/utils";
 
 import { textApplicantAction } from "../../push/actions";
-import { setApplicantStageAction, setApplicantStatusAction } from "../actions";
+import { setApplicantStageAction, setApplicantStatusAction, setOnListingAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -32,6 +33,10 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
     prisma.property.findMany({ where: { agencyId: user.agencyId, status: "AVAILABLE", market: a.market } }),
     prisma.smsMessage.findMany({ where: { agencyId: user.agencyId, applicantId: a.id }, orderBy: { createdAt: "desc" }, take: 8 }),
   ]);
+  const listings = await prisma.property.findMany({ where: { agencyId: user.agencyId, OR: [{ applicants: { some: { applicantId: id } } }, { viewings: { some: { applicantId: id } } }, { deals: { some: { applicantId: id } } }, { enquiries: { some: { applicantId: id } } }] }, orderBy: { updatedAt: "desc" } });
+  const interest = await interestedIn(user.agencyId, listings.map((p) => p.id));
+  const on = listings.flatMap((p) => interest.get(p.id)!.filter((i) => i.applicantId === id).map((i) => ({ property: p, how: i.how })));
+  const more = available.filter((p) => !on.some((o) => o.property.id === p.id));
   const suits = available.filter((p) => mismatch(p, a) === null);
   const stage = stageOf(a);
   const name = `${a.firstName} ${a.lastName}`;
@@ -127,6 +132,23 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
         </div>
 
         <div className="space-y-4 lg:space-y-6">
+          <section className={panel}>
+            <h2 className={h2}>Applicant for <span className="text-[13px] font-normal text-slate-500">{on.length}</span></h2>
+            {on.length === 0 ? <p className="mt-3 text-sm text-slate-500">No listing yet. Choose the one they&apos;re interested in.</p> : (
+              <ul className="mt-3 space-y-3">
+                {on.map(({ property: p, how }) => (
+                  <li key={p.id}><Link href={`/listings/${p.id}/applicants`} className="flex items-center gap-3"><PropertyMedia property={p} video={false} label={false} className="aspect-square w-12 shrink-0 rounded-lg" /><span className="min-w-0"><span className="block truncate text-sm font-medium">{street(p.address)}</span><span className="tabular text-xs text-slate-500">{how}</span></span></Link></li>
+                ))}
+              </ul>
+            )}
+            {more.length && a.status !== "ARCHIVED" ? (
+              <form action={setOnListingAction} className="mt-4 flex gap-2 border-t border-slate-200 pt-4">
+                <input type="hidden" name="applicantId" value={a.id} /><input type="hidden" name="on" value="yes" /><input type="hidden" name="back" value="applicant" />
+                <select name="propertyId" required defaultValue="" aria-label="Another listing" className={inputClass}><option value="" disabled>Choose a listing</option>{more.map((p) => <option key={p.id} value={p.id}>{street(p.address)}</option>)}</select>
+                <button className={subtleButtonClass}>Add</button>
+              </form>
+            ) : null}
+          </section>
           <section className={panel}>
             <h2 className={h2}>Contact</h2>
             <p className="mt-3 text-sm text-slate-700">{a.phone ? displayPhone(a.phone) : "No mobile"}</p>

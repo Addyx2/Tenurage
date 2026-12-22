@@ -35,7 +35,7 @@ before(async () => {
   const p = await run("add_property", { market: "LET", address: "14 Cotham Grove, Bristol", postcode: "bs6 6al", kind: "flat", bedrooms: 2, price: 1450 });
   assert.ok(p.ok, p.message);
   propertyId = p.id!;
-  const a = await run("add_applicant", { firstName: "Priya", lastName: "Shah", market: "LET", maxPrice: 1500, minBedrooms: 2, phone: "07700 900123" });
+  const a = await run("add_applicant", { firstName: "Priya", lastName: "Shah", market: "LET", maxPrice: 1500, minBedrooms: 2, phone: "07700 900123", propertyId });
   assert.ok(a.ok, a.message);
   applicantId = a.id!;
 });
@@ -173,6 +173,7 @@ test("another agency's records can't be read, proposed or changed", async () => 
     set_property_status: { propertyId, status: "SOLD" },
     update_applicant: { applicantId, notes: "x" },
     set_applicant_status: { applicantId, status: "ARCHIVED" },
+    set_applicant_on_listing: { propertyId, applicantId, on: true },
     log_repair: { propertyId, title: "x", urgency: "ROUTINE" },
     record_offer: { propertyId, applicantId, amount: 1 },
     add_tenancy: { propertyId, tenants: "x", rent: 1, startOn: soon },
