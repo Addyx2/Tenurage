@@ -23,7 +23,7 @@ export const google: Provider = {
   id: "google",
   company: COMPANY,
   available: () => Boolean(process.env.GEMINI_API_KEY),
-  models: () => [{ id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", note: "Quick" }],
+  models: () => [{ id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", note: "Quick", price: { input: 1.5, output: 7.5, read: 0.15, write: 1.5 } }],
   start(ask: Ask): Turn {
     const base = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
     const contents = ask.messages.map(content);
@@ -36,8 +36,11 @@ export const google: Provider = {
         const body = { systemInstruction: { parts: [{ text: ask.system }] }, contents, tools, generationConfig: { maxOutputTokens: ask.maxTokens, thinkingConfig: { thinkingLevel: "LOW" } } };
         const said: GPart[] = [];
         let finish = "";
+        let used: { promptTokenCount?: number; cachedContentTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } | undefined;
         for await (const e of events(COMPANY, `${base}/models/${encodeURIComponent(ask.model)}:streamGenerateContent?alt=sse`, { "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" }, body, ask.signal)) {
           if ((e.promptFeedback as { blockReason?: string } | undefined)?.blockReason) finish = "SAFETY";
+          // Each piece carries the count so far, so the last one is the whole.
+          if (e.usageMetadata) used = e.usageMetadata as typeof used;
           const candidate = (e.candidates as { content?: { parts?: GPart[] }; finishReason?: string }[] | undefined)?.[0];
           for (const p of candidate?.content?.parts ?? []) {
             said.push(p);
@@ -48,7 +51,9 @@ export const google: Provider = {
         if (said.length) contents.push({ role: "model", parts: said });
         const calls = said.flatMap((p, i): Call[] => (p.functionCall ? [{ id: p.functionCall.id ?? `local-${step}-${i}`, name: p.functionCall.name ?? "", input: p.functionCall.args ?? {} }] : []));
         const text = said.map((p) => (p.thought ? "" : (p.text ?? ""))).join("").trim();
-        return { text, calls, stop: REFUSED.has(finish) ? "refused" : finish === "MAX_TOKENS" ? "cut" : "done" };
+        const read = used?.cachedContentTokenCount ?? 0;
+        const tokens = used && { input: Math.max(0, (used.promptTokenCount ?? 0) - read), output: (used.candidatesTokenCount ?? 0) + (used.thoughtsTokenCount ?? 0), read, write: 0 };
+        return { text, calls, stop: REFUSED.has(finish) ? "refused" : finish === "MAX_TOKENS" ? "cut" : "done", tokens };
       },
     };
   },

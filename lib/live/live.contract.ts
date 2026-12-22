@@ -134,7 +134,7 @@ before(async () => {
   });
   for (const k of ["TWILIO_FROM", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "AI_COMPATIBLE_URL", "AI_MODEL", "RESEND_API_KEY"]) delete process.env[k];
   const stamp = crypto.randomUUID();
-  agencyId = (await prisma.agency.create({ data: { name: "Live & Let", slug: `live-${stamp}`, phone: "0117 900 0001" } })).id;
+  agencyId = (await prisma.agency.create({ data: { name: "Live & Let", slug: `live-${stamp}`, plan: "ultra", phone: "0117 900 0001" } })).id;
   linkbotId = (await prisma.linkbot.create({ data: { agencyId, number: NUMBER, numberStatus: "active", calls: "swarmp" } })).id;
   await prisma.user.create({ data: { agencyId, email: `anna-${stamp}@live.test`, passwordHash: "x", firstName: "Anna", lastName: "Smith", mobile: "+447700900889" } });
 });
@@ -277,6 +277,7 @@ test("asking for a person rings the office, and says so when nobody answers", as
   assert.match(await step(id, "through", { DialCallStatus: "no-answer" }), /nobody can take your call/);
   await settle();
   const e = (await row(id)).enquiry!;
+  assert.ok((await row(id)).handedAt, "when Swarmp left is kept, so time with the office isn't counted as talking");
   assert.deepEqual([e.status, e.pickReason], ["TEAM", "Asked for a person, but nobody at the office answered"]);
 
   // The office's phone is diverted to this number: it's engaged, not answered again.
@@ -358,4 +359,23 @@ test("someone Swarmp Push rings hears the message exactly, then can talk about i
   // If Swarmp can't come to the phone, they can still answer.
   const again = callId(await (await callStep(push.id, "gate", { Digits: "1" }, later)).text());
   assert.match(await step(again, "after", { DialCallStatus: "failed" }), /<Gather[\s\S]*To reply, speak now/);
+});
+
+test("talking takes credits, and without credits or the plan for it the office is rung as before", async () => {
+  const where = { agencyId, kind: "calls" };
+  await prisma.creditUse.deleteMany({ where });
+  const { id, session } = await answered("+447700900887");
+  await prisma.liveCall.update({ where: { id }, data: { answeredAt: new Date(Date.now() - 30_000) } });
+  say(session, { type: "session.closed", reason: "remote_hangup" });
+  await settle();
+  assert.equal((await row(id)).status, "ENDED");
+  // They said nothing, but the line and the voice were on: one minute at $0.065, at 80p and twice over.
+  assert.deepEqual((await prisma.creditUse.findMany({ where })).map((c) => [c.amount, c.times]), [[104_000, 1]]);
+
+  await prisma.creditUse.updateMany({ where, data: { amount: 10_000_000 } });
+  assert.match(await ring("+447700900888"), /Putting you through to the office/);
+  await prisma.creditUse.deleteMany({ where });
+  await prisma.agency.update({ where: { id: agencyId }, data: { plan: "mega" } });
+  assert.match(await ring("+447700900889"), /Putting you through to the office/);
+  await prisma.agency.update({ where: { id: agencyId }, data: { plan: "ultra" } });
 });

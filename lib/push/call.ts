@@ -6,6 +6,8 @@ import { displayPhone, toE164, ukNumber } from "@/lib/integrations/phone";
 import { ask, dial, engaged, pause, redirectTo, say, voice } from "@/lib/integrations/twilio";
 import { sendAndKeep, smsSender, stopPhone } from "@/lib/linkbot/sms";
 import { toSwarmp, whoAnswers } from "@/lib/live/connect";
+import { callCost, forwardCost } from "@/lib/plans/rates";
+import { spend } from "@/lib/plans/usage";
 import { pickUp } from "@/lib/reception/auto";
 import { emailOffice, receiveEnquiry } from "@/lib/reception/enquiries";
 import { absoluteUrl } from "@/lib/url";
@@ -33,7 +35,7 @@ export async function callStep(callId: string, step: Step, fields: Record<string
   if (step === "gate") return gate(call, fields.Digits);
   if (step === "reply") return reply(call, fields, later);
   if (step === "through") return through(call, fields.DialCallStatus, later);
-  await ended(call, fields.CallStatus ?? "", later);
+  await ended(call, fields.CallStatus ?? "", fields.CallDuration, later);
   return new Response(null, { status: 204 });
 }
 
@@ -127,10 +129,16 @@ export async function tellColleague(agencyId: string, fromUserId: string, toUser
 }
 
 /** Twilio says how the call ended. Only the first word on it counts. */
-async function ended(call: Call, status: string, later: Later) {
+async function ended(call: Call, status: string, seconds: string | undefined, later: Later) {
   const outcome = { completed: "UNHEARD", busy: "NO_ANSWER", "no-answer": "NO_ANSWER", failed: "FAILED", canceled: "FAILED" }[status];
   if (!outcome) return;
-  await prisma.pushCall.updateMany({ where: { id: call.id, endedAt: null }, data: { endedAt: new Date() } });
+  const now = new Date();
+  const first = await prisma.pushCall.updateMany({ where: { id: call.id, endedAt: null }, data: { endedAt: now } });
+  if (first.count && status === "completed") {
+    const took = (from: Date | null) => (from ? now.getTime() - from.getTime() : 0);
+    // Without how long Twilio says it was, count from when it was placed: a little over, never under.
+    await spend(call.agencyId, "calls", callCost(Number(seconds) * 1000 || took(call.createdAt), took(call.putThroughAt)));
+  }
   const missed = await prisma.pushCall.updateMany({ where: { id: call.id, status: "CALLING" }, data: { status: outcome } });
   if (!missed.count || !call.textIfMissed) return;
   later(async () => {
@@ -149,7 +157,10 @@ async function ended(call: Call, status: string, later: Later) {
  * does, as the agency has chosen.
  */
 export async function incomingCall(agencyId: string | null, to: string, fields: Record<string, string>, selfPath: string): Promise<Response> {
-  if (fields.DialCallStatus === "completed") return voice();
+  if (fields.DialCallStatus === "completed") {
+    if (agencyId) await spend(agencyId, "calls", forwardCost(Number(fields.DialCallDuration ?? 0) * 1000));
+    return voice();
+  }
   const agency = agencyId ? await prisma.agency.findUnique({ where: { id: agencyId } }) : null;
   if (!agency) return voice(say("Sorry, this number can't take calls. Goodbye."));
   // The office's phone is diverted here, and this is us putting someone through to it: it can't be answered twice.

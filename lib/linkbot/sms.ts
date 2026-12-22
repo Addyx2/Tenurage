@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { sendSms, setIncomingWebhook, type TwilioSecrets } from "@/lib/integrations/twilio";
+import { textCost } from "@/lib/plans/rates";
+import { spend } from "@/lib/plans/usage";
 import { absoluteUrl } from "@/lib/url";
 
 // How Swarmp Push texts for an agency. Each agency texts from a UK number of its
@@ -76,6 +78,7 @@ export async function sendAndKeep(agencyId: string, who: { applicantId?: string;
     try {
       const { sid } = await sendSms(sender.secrets, sender.from, phone, body);
       await prisma.smsMessage.create({ data: { agencyId, ...who, direction: "OUT", phone, body, code, providerId: sid, status: "SENT" } });
+      await spend(agencyId, "texts", textCost(body));
       return { sent: true };
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Twilio didn't accept the message";

@@ -27,7 +27,7 @@ before(async () => {
     const u = await prisma.user.create({ data: { agencyId, email: `${role}-${agencyId}@skills.test`, passwordHash: "x", firstName: "Sam", lastName: "Test", role } });
     return { agencyId, user: { id: u.id, email: u.email, agencyId, firstName: "Sam", lastName: "Test", role } };
   };
-  const [a, b] = await Promise.all(["a", "b"].map((x) => prisma.agency.create({ data: { name: `Skills ${x}`, slug: `skills-${x}-${Date.now()}` } })));
+  const [a, b] = await Promise.all(["a", "b"].map((x) => prisma.agency.create({ data: { name: `Skills ${x}`, slug: `skills-${x}-${Date.now()}`, plan: "mega" } })));
   admin = await person(a!.id, "ADMIN");
   negotiator = await person(a!.id, "NEGOTIATOR");
   outsider = await person(b!.id, "ADMIN");

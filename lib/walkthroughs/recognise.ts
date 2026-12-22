@@ -1,4 +1,4 @@
-import { aiAvailable, aiTurn, type Part, type Tool } from "@/lib/ai";
+import { aiAvailable, aiTurn, OutOfCredits, type Part, type Tool } from "@/lib/ai";
 import { prisma } from "@/lib/db";
 import { readFile } from "@/lib/files/store";
 import { int, oneOf, optional, shape, str } from "@/lib/schema";
@@ -73,6 +73,7 @@ export async function recogniseRoom(agencyId: string, roomId: string): Promise<{
       messages: [{ role: "user", content }],
       tools,
       ctx: null,
+      pays: { agencyId, on: "walkthroughs" },
       maxCalls: 6,
       maxTokens: 12_000,
       // Being streamed to gives it longer to answer.
@@ -80,6 +81,7 @@ export async function recogniseRoom(agencyId: string, roomId: string): Promise<{
     });
     if (said === null && !items.length) return { ok: false, error: "Swarmp couldn't go through these photos. You can add the items yourself." };
   } catch (error) {
+    if (error instanceof OutOfCredits && !items.length) return { ok: false, error: error.message };
     console.error(JSON.stringify({ event: "walkthrough_recognise_failed", roomId, error: String(error).slice(0, 300) }));
     if (!items.length) return { ok: false, error: "Swarmp isn't answering just now. Try again in a minute." };
   }

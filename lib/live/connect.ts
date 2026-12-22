@@ -2,6 +2,7 @@ import type { LiveCall } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { talkOn } from "@/lib/integrations/twilio";
+import { hasFeature, spent } from "@/lib/plans/usage";
 import { absoluteUrl } from "@/lib/url";
 
 import { liveReady, sipAddress } from "./openai";
@@ -14,15 +15,16 @@ export const livePath = (id: string, step: string) => `/api/webhooks/twilio/live
 const perAgency = () => Number(process.env.LIVE_CALLS_PER_DAY) || 50;
 const PER_CALLER = 10;
 
-/** Who answers this agency's calls: the office alone, unless Swarmp can talk here and an admin has said so. */
+/** Who answers this agency's calls: the office alone, unless Swarmp can talk here, the plan has it and an admin has said so. */
 export async function whoAnswers(agencyId: string): Promise<"office" | "missed" | "swarmp"> {
   if (!liveReady()) return "office";
   const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { calls: true, enabled: true } });
-  return bot?.enabled && (bot.calls === "missed" || bot.calls === "swarmp") ? bot.calls : "office";
+  return bot?.enabled && (bot.calls === "missed" || bot.calls === "swarmp") && (await hasFeature(agencyId, "phone")) ? bot.calls : "office";
 }
 
-/** What puts the person on the line through to Swarmp, or null when today's limit is reached. */
+/** What puts the person on the line through to Swarmp, or null when today's limit is reached or the month's credits are used up. */
 export async function toSwarmp(agencyId: string, who: { phone: string | null; name?: string; line: string; pushCallId?: string }): Promise<string | null> {
+  if (await spent(agencyId)) return null;
   const today = { agencyId, createdAt: { gte: new Date(Date.now() - 86_400_000) } };
   const [all, theirs] = await Promise.all([prisma.liveCall.count({ where: today }), who.phone ? prisma.liveCall.count({ where: { ...today, phone: who.phone } }) : 0]);
   if (all >= perAgency() || theirs >= PER_CALLER) {

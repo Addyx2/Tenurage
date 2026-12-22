@@ -4,6 +4,7 @@ import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone, ukNumber } from "@/lib/integrations/phone";
+import { locked } from "@/lib/plans/usage";
 import { sharedSender } from "@/lib/linkbot/sms";
 import { liveReady } from "@/lib/live/openai";
 
@@ -22,6 +23,7 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
   ]);
   const b = bot ?? { name: "Swarmp Push", tone: "friendly", enabled: true, officeTexts: true, waveSize: 5, waveGapMins: 30, reminderHours: 24, calls: "office" };
   const live = liveReady();
+  const noPhone = await locked(user.agencyId, "phone");
   const shared = sharedSender();
   return (
     <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -41,7 +43,7 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
                 <div><label className={labelClass} htmlFor="waveGapMins">Minutes before asking more</label><input id="waveGapMins" name="waveGapMins" type="number" min={5} max={480} defaultValue={b.waveGapMins} className={`mt-1 ${inputClass}`} /></div>
                 <div><label className={labelClass} htmlFor="reminderHours">Reminder, hours before</label><input id="reminderHours" name="reminderHours" type="number" min={1} max={72} defaultValue={b.reminderHours} className={`mt-1 ${inputClass}`} /></div>
               </div>
-              {live ? (
+              {live && noPhone ? <p className="text-sm text-slate-500">Calls to its number go to the office. {noPhone}</p> : live ? (
                 <div>
                   <label className={labelClass} htmlFor="calls">When someone rings its number</label>
                   <select id="calls" name="calls" defaultValue={b.calls} className={`mt-1 ${inputClass}`}>

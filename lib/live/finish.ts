@@ -1,5 +1,9 @@
+import type { LiveCall } from "@prisma/client";
+
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
+import { talkCost } from "@/lib/plans/rates";
+import { spend } from "@/lib/plans/usage";
 import { emailOffice, giveToTeam } from "@/lib/reception/enquiries";
 import { nameOf, TEAMLINE, triage } from "@/lib/reception/triage";
 
@@ -9,16 +13,26 @@ import { callerWords, enquiryFor, linesOf, sumUp } from "./think";
 /** What the caller said themselves that always needs a person, whatever Swarmp made of it. */
 const NEEDS_PERSON = new Set(["offer", "complaint"]);
 
+/** What the call itself cost. Swarmp's part can't be longer than MAX_CALL_S, however late we hear that it ended. */
+function callTook(call: LiveCall): number {
+  if (!call.answeredAt) return 0;
+  const left = call.handedAt ?? call.endedAt!;
+  const talked = Math.min(left.getTime() - call.answeredAt.getTime(), MAX_CALL_S * 1000);
+  const through = call.next === "THROUGH" ? Math.min(call.endedAt!.getTime() - left.getTime(), 60 * 60_000) : 0;
+  return talkCost(talked, through, !!call.pushCallId);
+}
+
 /** A call is over: it's summed up in Reception, and given to Teamline when there's something left to do. Happens once, whoever notices first. */
 export async function finish(id: string): Promise<void> {
   const claimed = await prisma.liveCall.updateMany({ where: { id, status: "TALKING" }, data: { status: "ENDED", endedAt: new Date(), relay: null } });
   if (!claimed.count) return;
   const call = await prisma.liveCall.findUniqueOrThrow({ where: { id }, include: { agency: true } });
+  await spend(call.agencyId, "calls", callTook(call));
   const lines = linesOf(call);
   const words = callerWords(lines);
   if (!words && !call.enquiryId) return;
   const enquiryId = await enquiryFor(call, lines);
-  const s = (words ? await sumUp(lines, call.agency.name) : null) ?? { summary: words.slice(0, 600) || "They didn't say anything.", name: "", needsPerson: "Swarmp couldn't sum the call up. Read what was said" };
+  const s = (words ? await sumUp(lines, call.agencyId, call.agency.name) : null) ?? { summary: words.slice(0, 600) || "They didn't say anything.", name: "", needsPerson: "Swarmp couldn't sum the call up. Read what was said" };
   // Read again: something may have been booked or passed on meanwhile.
   const now = await prisma.liveCall.update({ where: { id }, data: { summary: s.summary } });
   const t = triage(words);

@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { parseCsv } from "@/lib/csv";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
+import { full, roomFor } from "@/lib/plans/usage";
 import { applicantSchema, propertySchema, tidyPostcode } from "@/lib/validation";
 
 // Bringing an agency's records in from a spreadsheet. Column names are matched
@@ -87,7 +88,7 @@ export interface Problem {
   line: number;
   reason: string;
 }
-export type ImportResult = { ok: true; added: number; already: number; problems: Problem[] } | { ok: false; error: string };
+export type ImportResult = { ok: true; added: number; already: number; problems: Problem[]; /** Good rows there was no room for, and why. */ leftOut?: { count: number; why: string } } | { ok: false; error: string };
 
 export type Market = "SALE" | "LET";
 type Draft<T> = { data: T; line: number };
@@ -176,8 +177,10 @@ export async function importProperties(agencyId: string, text: string, fallback:
   const key = (p: { address: string; postcode: string; market: string }) => `${norm(p.address)}|${norm(p.postcode)}|${p.market}`;
   const seen = new Set((await prisma.property.findMany({ where: { agencyId }, select: { address: true, postcode: true, market: true } })).map(key));
   const fresh = read.good.filter(({ data }) => !seen.has(key(data)) && seen.add(key(data)));
-  if (fresh.length) await prisma.property.createMany({ data: fresh.map(({ data }) => ({ agencyId, ...data })) });
-  return { ok: true, added: fresh.length, already: read.good.length - fresh.length, problems: read.problems };
+  const adding = fresh.slice(0, await roomFor(agencyId, "properties"));
+  if (adding.length) await prisma.property.createMany({ data: adding.map(({ data }) => ({ agencyId, ...data })) });
+  const count = fresh.length - adding.length;
+  return { ok: true, added: adding.length, already: read.good.length - fresh.length, problems: read.problems, ...(count ? { leftOut: { count, why: (await full(agencyId, "properties"))! } } : {}) };
 }
 
 export const TEMPLATES = {

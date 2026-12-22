@@ -27,6 +27,7 @@ export const fileReads: Record<string, Tool<OfficeCtx>> = {
         messages: [{ role: "user", content: [...(await openFiles(ctx.agencyId, [f])), { type: "text", text: String(i.question) }] }],
         tools: {},
         ctx: null,
+        pays: { agencyId: ctx.agencyId, on: "swarmp" },
         maxCalls: 1,
       });
       return answer ? { answer } : { error: "It couldn't be read." };

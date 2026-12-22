@@ -23,7 +23,7 @@ const lastAudit = () => prisma.auditEvent.findFirstOrThrow({ where: { agencyId: 
 const soon = addDays(londonDay(), 3);
 
 async function office(name: string, role: "ADMIN" | "NEGOTIATOR", agencyId?: string): Promise<OfficeCtx> {
-  const id = agencyId ?? (await prisma.agency.create({ data: { name, slug: `${name.toLowerCase().replace(/\W+/g, "-")}-${Date.now()}` } })).id;
+  const id = agencyId ?? (await prisma.agency.create({ data: { name, slug: `${name.toLowerCase().replace(/\W+/g, "-")}-${Date.now()}`, plan: "mega" } })).id;
   const u = await prisma.user.create({ data: { agencyId: id, email: `${role.toLowerCase()}-${name.replace(/\W+/g, "")}-${Date.now()}@contract.test`.toLowerCase(), passwordHash: "x", firstName: "Sam", lastName: name, role } });
   return { agencyId: id, user: { id: u.id, email: u.email, agencyId: id, firstName: u.firstName, lastName: u.lastName, role } };
 }
