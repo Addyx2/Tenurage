@@ -43,9 +43,11 @@ export default function PrivacyPage() {
           <li><strong>Vercel:</strong> hosts the site and app, in the United States, and stores the files agencies keep in Docs, in the UK.</li>
           <li><strong>Neon:</strong> hosts the database, in the United States.</li>
           <li><strong>Twilio:</strong> carries texts and automated calls, turns spoken answers into writing and provides phone numbers.</li>
-          <li><strong>Anthropic:</strong> provides the AI behind {ASSISTANT}, Swarmp Push&apos;s replies and drafting in Docs. It is sent the records and messages needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
+          <li><strong>Anthropic:</strong> provides the AI behind {ASSISTANT}, Swarmp Push&apos;s replies and drafting in Docs. It is sent the records, messages and files needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
+          <li><strong>OpenAI and Google (Gemini):</strong> other AIs {ASSISTANT} can use, when they&apos;re switched on for Tenurage and someone picks one, or when another isn&apos;t answering. They&apos;re sent the same kind of information.</li>
           <li><strong>Resend:</strong> sends emails, such as password links.</li>
         </ul>
+        <p>If you connect your own Google or Microsoft account, {ASSISTANT} uses your email and calendar there when you ask it to. What it looks up is sent to the AI that answers you, and isn&apos;t copied into your agency&apos;s records unless you ask for that. We keep the sign-in encrypted, never use this information for advertising, and delete the sign-in when you disconnect.</p>
         <p>If your agency connects Reapit, we copy its properties and applicants from Reapit using the access the agency gives us. We may also share information where the law requires it, or with a new owner if the business is sold, who would have to protect it in the same way.</p>
       </Section>
 

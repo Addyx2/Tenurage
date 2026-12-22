@@ -7,7 +7,7 @@ import { poundsLabel } from "@/lib/pounds";
 import { date, id, oneOf, optional, shape, str } from "@/lib/schema";
 import { londonDay, TZ } from "@/lib/time";
 
-import { asValues, details, done, from, refused, type Change, type OfficeCtx } from "../action";
+import { asValues, details, dayWords, done, from, refused, type Change, type OfficeCtx } from "../action";
 import { addressOf, at, memberName, partnerName } from "./common";
 
 const urgencies = Object.keys(URGENCIES) as [string, ...string[]];
@@ -23,7 +23,7 @@ const visit = { partnerId: optional(id("The contractor's partner id")), assignee
 async function plan(i: Record<string, unknown>, agencyId: string): Promise<string | null> {
   const [partner, member] = await Promise.all([partnerName(agencyId, i.partnerId), memberName(agencyId, i.assigneeId)]);
   if ((i.partnerId && !partner) || (i.assigneeId && !member)) return null;
-  return [partner && `given to ${partner}`, member && `looked after by ${member}`, i.date && `visit on ${i.date}${i.time ? ` at ${i.time}` : ""}`].filter(Boolean).join(", ");
+  return [partner && `given to ${partner}`, member && `looked after by ${member}`, i.date && `visit on ${dayWords(i.date)}${i.time ? ` at ${i.time}` : ""}`].filter(Boolean).join(", ");
 }
 
 export const maintenanceReads: Record<string, Tool<OfficeCtx>> = {

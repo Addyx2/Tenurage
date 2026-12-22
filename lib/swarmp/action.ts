@@ -34,6 +34,8 @@ export const refused = (message: string): Outcome => ({ ok: false, message });
 export interface Change {
   description: string;
   input: { zod: z.ZodTypeAny; json: Record<string, unknown> };
+  /** What the audit trail says instead of describe, for messages only the person should see. */
+  brief?: string;
   /** It writes its own audit line. */
   logged?: boolean;
   /** Only an admin may do it, as on its page. */
@@ -46,11 +48,20 @@ export interface Change {
 /** Turns what a save function gave back into an outcome. */
 export const from = (r: Saved, message: string, href: (id: string) => string): Outcome => (r.ok ? done(message, r.id, href(r.id)) : refused(r.error));
 
-/** "rent £1,200, starts 2027-01-05": the details someone is approving. */
+const dayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
+/** "Fri 25 Dec 2026", so a wrong day is easy to spot. Anything that isn't a date is left as it is. */
+export const dayWords = (v: unknown): string => {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? new Date(`${v}T00:00:00Z`) : null;
+  return at && !Number.isNaN(at.getTime()) ? dayFormat.format(at).replace(",", "") : String(v);
+};
+const CHOICES = new Set(["status", "urgency", "market"]);
+const word = (k: string, v: unknown) => (v === true ? "yes" : v === false ? "no" : CHOICES.has(k) ? String(v).toLowerCase().replaceAll("_", " ") : dayWords(v));
+
+/** "rent: 1200; start on: Tue 5 Jan 2027": the details someone is approving. */
 export const details = (input: Record<string, unknown>, leaveOut: string[] = []): string =>
   Object.entries(input)
     .filter(([k, v]) => v !== undefined && v !== null && v !== "" && !k.endsWith("Id") && !leaveOut.includes(k))
-    .map(([k, v]) => `${k.replace(/([A-Z])/g, " $1").toLowerCase()}: ${v === true ? "yes" : v === false ? "no" : String(v)}`)
+    .map(([k, v]) => `${k.replace(/([A-Z])/g, " $1").toLowerCase()}: ${word(k, v)}`)
     .join("; ");
 
 /** What the save functions in lib give back: the record's id, or what's wrong with the details. */

@@ -50,6 +50,7 @@ export const teamlineChanges: Record<string, Change> = {
   message_colleague: {
     description: "Send a Teamline chat message to a colleague, in the name of the person you're working with.",
     input: shape({ userId: id("The colleague's user id"), message: str("The message", MAX_CHAT_MESSAGE) }),
+    brief: "Sent a Teamline message",
     describe: async (i, ctx) => {
       const name = await memberName(ctx.agencyId, i.userId);
       return name && ctx.user.id && i.userId !== ctx.user.id ? `message ${name} in Teamline: "${i.message}"` : null;
@@ -64,6 +65,7 @@ export const teamlineChanges: Record<string, Change> = {
   message_team_chat: {
     description: "Send a message to one of their group chats, or the whole office's chat, in their name.",
     input: shape({ chatId: id("Chat id from team_chats"), message: str("The message", MAX_CHAT_MESSAGE) }),
+    brief: "Sent a Teamline message",
     describe: async (i, ctx) => {
       const me = who(ctx);
       const chat = me && (await chatsFor(me)).find((c) => c.id === i.chatId);

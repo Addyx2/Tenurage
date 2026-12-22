@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { money } from "@/lib/matching";
 import { shape, str } from "@/lib/schema";
 import { refused, type Actor, type Change, type OfficeCtx, type Outcome } from "@/lib/swarmp/action";
+import { appChanges, appReads, withApps } from "@/lib/swarmp/actions/apps";
 import { calendarChanges, calendarReads } from "@/lib/swarmp/actions/calendar";
 import { dispositionChanges, dispositionReads } from "@/lib/swarmp/actions/disposition";
 import { docChanges, docReads, DRAFT_TOOL, WRITE_TOOL } from "@/lib/swarmp/actions/docs";
@@ -19,7 +20,7 @@ import { teamlineChanges, teamlineReads } from "@/lib/swarmp/actions/teamline";
 import { viewingChanges, viewingReads } from "@/lib/swarmp/actions/viewings";
 
 export type { Change, OfficeCtx, Outcome };
-export { DRAFT_TOOL, FILE_TOOL, WRITE_TOOL };
+export { DRAFT_TOOL, FILE_TOOL, withApps, WRITE_TOOL };
 
 // Everything Swarmp can look up or do in Tenurage, for whoever is asking.
 // Look-ups run at once. Changes are proposals: Swarmp shows Approve and
@@ -58,9 +59,9 @@ const numbers: Tool<OfficeCtx> = {
   run: async (_i, ctx) => launchpadNumbers(ctx.agencyId),
 };
 
-export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads };
+export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads, ...appReads };
 
-export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...dispositionChanges, ...docChanges, ...fileChanges, ...teamlineChanges, ...teamChanges };
+export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...dispositionChanges, ...docChanges, ...fileChanges, ...teamlineChanges, ...teamChanges, ...appChanges };
 
 /** The changes this person may make: admin ones only for admins, as on the pages. */
 export const changesFor = (user: Pick<Actor, "role">) => Object.fromEntries(Object.entries(CHANGES).filter(([, c]) => !c.admin || user.role === "ADMIN"));
@@ -94,7 +95,7 @@ export async function runChange(name: string, input: Record<string, unknown>, ct
   if (!parsed.success) return refused(parsed.error.issues[0]?.message ?? "Something's missing.");
   try {
     const by: OfficeCtx = ctx.user.id ? { ...ctx, user: { ...ctx.user, via: ASSISTANT } } : ctx;
-    const summary = change.logged ? null : await change.describe(parsed.data, by);
+    const summary = change.logged ? null : (change.brief ?? (await change.describe(parsed.data, by)));
     const outcome = await change.run(parsed.data, by);
     if (outcome.ok && !change.logged) await recordAudit(by.user, { action: `office.${name}`, summary: `${summary ?? name}: ${outcome.message}`, targetId: outcome.id });
     return outcome;

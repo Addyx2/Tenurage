@@ -7,7 +7,7 @@ import { money } from "@/lib/matching";
 import { bool, date, id, int, oneOf, optional, shape, str } from "@/lib/schema";
 import { londonDay } from "@/lib/time";
 
-import { asValues, from, type Change, type OfficeCtx } from "../action";
+import { asValues, dayWords, from, type Change, type OfficeCtx } from "../action";
 import { addressOf, applicantName } from "./common";
 
 const href = (x: string) => `/disposition/${x}`;
@@ -70,7 +70,7 @@ export const dispositionChanges: Record<string, Change> = {
     logged: true,
     describe: async (i, ctx) => {
       const what = await line(ctx.agencyId, i.offerId);
-      return what && `record that the owner was told about ${what} on ${i.on}`;
+      return what && `record that the owner was told about ${what} on ${dayWords(i.on)}`;
     },
     run: async (i, ctx) => from(await recordTold(ctx.user, String(i.offerId), String(i.on)), "Recorded.", href),
   },

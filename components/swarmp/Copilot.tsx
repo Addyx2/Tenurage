@@ -88,11 +88,11 @@ export function Copilot({ name, models, className, children }: { name: string; m
           onClick={show}
           aria-expanded={shown}
           aria-label={waiting ? `Ask ${ASSISTANT}, something is waiting for you` : `Ask ${ASSISTANT}`}
-          className={cn("fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 items-center gap-2 rounded-full bg-slate-900 px-4 text-sm font-medium text-white shadow-float transition hover:bg-black lg:bottom-6 lg:right-6", shown && "invisible")}
+          className={cn("fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-slate-900 text-sm lg:px-4 font-medium text-white shadow-float transition hover:bg-black lg:bottom-6 lg:right-6", shown && "invisible")}
         >
           <Sparkles className={cn("h-[18px] w-[18px] text-ai-500", live && "animate-pulse motion-reduce:animate-none")} aria-hidden="true" />
-          {ASSISTANT}
-          {waiting ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-ai-500" /> : null}
+          <span className="hidden lg:inline">{ASSISTANT}</span>
+          {waiting ? <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-ai-500" /> : null}
         </button>
       )}
       {shown ? (

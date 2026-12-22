@@ -5,7 +5,7 @@ import { deleteEvent, saveEvent } from "@/lib/events";
 import { bool, date, id, int, optional, shape, str } from "@/lib/schema";
 import { addDays, londonDay, londonTime, TZ } from "@/lib/time";
 
-import { asValues, details, done, over, refused, type Change, type OfficeCtx } from "../action";
+import { asValues, details, dayWords, done, over, refused, type Change, type OfficeCtx } from "../action";
 import { addressOf, at, memberName, partnerName } from "./common";
 
 const hm = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
@@ -39,7 +39,7 @@ export const calendarChanges: Record<string, Change> = {
     logged: true,
     describe: async (i, ctx) => {
       const where = await links(i, ctx.agencyId);
-      return where === null ? null : `add "${i.title}" to the Calendar on ${i.day}${i.allDay ? ", all day" : ` from ${i.from} to ${i.to}`}${where ? ` ${where}` : ""}${i.notes ? ` (${i.notes})` : ""}`;
+      return where === null ? null : `add "${i.title}" to the Calendar on ${dayWords(i.day)}${i.allDay ? ", all day" : ` from ${i.from} to ${i.to}`}${where ? ` ${where}` : ""}${i.notes ? ` (${i.notes})` : ""}`;
     },
     run: async (i, ctx) => {
       const r = await saveEvent(ctx.user, asValues(i));

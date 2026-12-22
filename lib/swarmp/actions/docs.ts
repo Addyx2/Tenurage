@@ -51,6 +51,7 @@ export const docChanges: Record<string, Change> = {
   update_document: {
     description: "Replace the text of a document in Docs, or mark it final. Read it first and give the whole new text.",
     input: shape({ documentId: id("Document id"), title: optional(str("New title", 200)), body: optional(str("The whole new text", 20_000)), status: optional(oneOf(["DRAFT", "FINAL"] as const, "Draft or final")) }),
+    brief: "Changed a document",
     describe: async (i, ctx) => {
       const d = await prisma.document.findFirst({ where: { id: String(i.documentId), agencyId: ctx.agencyId }, select: { title: true } });
       const what = [i.title && `the title to "${i.title}"`, i.body && `the text to:\n\n${i.body}`, i.status && `it to ${String(i.status).toLowerCase()}`].filter(Boolean);

@@ -10,7 +10,7 @@ import { poundsLabel } from "@/lib/pounds";
 import { bool, date, id, int, oneOf, optional, shape, str } from "@/lib/schema";
 import { londonDay } from "@/lib/time";
 
-import { asValues, details, done, from, over, refused, type Change, type OfficeCtx } from "../action";
+import { asValues, details, dayWords, done, from, over, refused, type Change, type OfficeCtx } from "../action";
 import { addressOf } from "./common";
 
 // Compliance and Legals. Both keep dates and paperwork; neither gives advice.
@@ -134,7 +134,7 @@ export const legalChanges: Record<string, Change> = {
     logged: true,
     describe: async (i, ctx) => {
       const what = await line(ctx.agencyId, i.tenancyId);
-      return what && `record the ${PAPERWORK[i.item as keyof typeof PAPERWORK]} done on ${i.on} for ${what}`;
+      return what && `record the ${PAPERWORK[i.item as keyof typeof PAPERWORK]} done on ${dayWords(i.on)} for ${what}`;
     },
     run: async (i, ctx) => from(await recordPaperwork(ctx.user, String(i.tenancyId), String(i.item), String(i.on)), "Recorded.", href),
   },
@@ -167,7 +167,7 @@ export const legalChanges: Record<string, Change> = {
     logged: true,
     describe: async (i, ctx) => {
       const what = await line(ctx.agencyId, i.tenancyId);
-      return what && `end ${what} on ${i.endOn}`;
+      return what && `end ${what} on ${dayWords(i.endOn)}`;
     },
     run: async (i, ctx) => from(await endTenancy(ctx.user, String(i.tenancyId), String(i.endOn)), "Ended.", href),
   },

@@ -7,7 +7,7 @@ import { bool, date, id, int, oneOf, optional, shape, str } from "@/lib/schema";
 import { addDays, londonDay, londonDayRange, londonTime } from "@/lib/time";
 import { bookAtFor, bookFor, cancelFor, moveFor, type Booking } from "@/lib/viewings";
 
-import { done, refused, type Change, type OfficeCtx, type Outcome } from "../action";
+import { dayWords, done, refused, type Change, type OfficeCtx, type Outcome } from "../action";
 import { addressOf, applicantName } from "./common";
 
 const HM = /^\d{1,2}:\d{2}$/;
@@ -73,7 +73,7 @@ export const viewingChanges: Record<string, Change> = {
     input: shape({ propertyId: id("Property id"), day: date("The day"), time: str("Start time, HH:MM", 5), count: int("How many slots", 1, 12), minutes: int("Minutes each", 10, 120) }),
     describe: async (i, ctx) => {
       const address = await addressOf(ctx.agencyId, i.propertyId);
-      return address && HM.test(String(i.time)) ? `open ${i.count} ${i.minutes}-minute viewing slot${Number(i.count) === 1 ? "" : "s"} at ${address} from ${i.time} on ${i.day}` : null;
+      return address && HM.test(String(i.time)) ? `open ${i.count} viewing slot${Number(i.count) === 1 ? "" : "s"} of ${i.minutes} minutes at ${address} from ${i.time} on ${dayWords(i.day)}` : null;
     },
     run: async (i, ctx) => {
       const r = await openSlots(ctx.agencyId, String(i.propertyId), String(i.day), String(i.time), Number(i.count), Number(i.minutes));
