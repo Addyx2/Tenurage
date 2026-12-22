@@ -33,7 +33,7 @@ const NAV: { title?: string; links: NavLink[] }[] = [
     links: [
       { href: "/properties", label: "Properties", icon: Home },
       { href: "/listings", label: "Listings", icon: Megaphone },
-      { href: "/teamline", label: TEAMLINE, icon: UsersRound },
+      { href: "/teamline/inbox", label: TEAMLINE, icon: UsersRound, also: ["/teamline"] },
       { href: "/partners", label: "Partners", icon: Handshake },
       { href: "/calendar", label: "Calendar", icon: CalendarDays, also: ["/viewings"] },
     ],
@@ -67,8 +67,12 @@ const under = (pathname: string, href: string) => pathname === href || pathname.
 const isActive = (pathname: string, l: Pick<NavLink, "href" | "also">) => [l.href, ...(l.also ?? [])].some((h) => under(pathname, h));
 const groupsFor = (admin: boolean) => NAV.map((g) => ({ ...g, links: g.links.filter((l) => admin || !l.adminOnly) }));
 
+/** How many things wait behind each link, by its address. */
+type Waiting = Record<string, number>;
+const Count = ({ n }: { n: number | undefined }) => (n ? <span className="tabular ml-auto rounded-full bg-slate-900 px-1.5 text-[11px] font-semibold leading-[18px] text-white">{n > 99 ? "99+" : n}<span className="sr-only"> waiting</span></span> : null);
+
 /** Wide screens: everything down the left, with a feature's own pages under it while you're there. */
-export function SideNav({ admin }: { admin: boolean }) {
+export function SideNav({ admin, waiting }: { admin: boolean; waiting: Waiting }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Tenurage" className="flex-1 overflow-y-auto px-3 pb-6">
@@ -83,6 +87,7 @@ export function SideNav({ admin }: { admin: boolean }) {
                   <Link href={l.href} aria-current={pathname === l.href ? "page" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition", on ? "bg-slate-100 font-medium text-slate-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900")}>
                     <l.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={on ? 2 : 1.7} />
                     {l.label}
+                    <Count n={waiting[l.href]} />
                   </Link>
                   {l.pages && on ? (
                     <ul className="my-1 ml-[21px] border-l border-slate-200 pl-3">
@@ -128,13 +133,15 @@ export function TabBar() {
 }
 
 /** The person's menu: their account and sign out, and on phones the rest of Tenurage. */
-export function AccountMenu({ initials, name, agency, admin, signOut }: { initials: string; name: string; agency: string; admin: boolean; signOut: React.ReactNode }) {
+export function AccountMenu({ initials, name, agency, admin, waiting, signOut }: { initials: string; name: string; agency: string; admin: boolean; waiting: Waiting; signOut: React.ReactNode }) {
   const pathname = usePathname();
-  const item = (l: { href: string; label: string; also?: string[] }) => <Link href={l.href} className={cn("block rounded-lg px-3 py-2 text-sm hover:bg-slate-50", isActive(pathname, l) ? "font-medium text-slate-900" : "text-slate-600")}>{l.label}</Link>;
+  const any = Object.values(waiting).some(Boolean);
+  const item = (l: { href: string; label: string; also?: string[] }) => <Link href={l.href} className={cn("flex items-center rounded-lg px-3 py-2 text-sm hover:bg-slate-50", isActive(pathname, l) ? "font-medium text-slate-900" : "text-slate-600")}>{l.label}<Count n={waiting[l.href]} /></Link>;
   return (
     <details className="group relative" key={pathname}>
-      <summary aria-label="Menu" className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white [&::-webkit-details-marker]:hidden">
+      <summary aria-label={any ? "Menu, something is waiting" : "Menu"} className="relative flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white [&::-webkit-details-marker]:hidden">
         {initials}
+        {any ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-red-500 lg:hidden" /> : null}
       </summary>
       <div className="absolute right-0 top-11 z-40 max-h-[calc(100dvh-9rem)] w-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-pop">
         <div className="px-3 py-2">

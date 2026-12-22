@@ -3,7 +3,9 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-import { receiveEnquiry } from "../lib/reception/enquiries";
+import { giveToTeam, receiveEnquiry } from "../lib/reception/enquiries";
+import { chatsFor, messageColleague, sendMessage } from "../lib/teamline/chat";
+import { sendToInbox } from "../lib/teamline/inbox";
 
 import { addDays, londonDay, londonTime } from "../lib/time";
 
@@ -134,6 +136,15 @@ async function main() {
   await prisma.property.update({ where: { id: created[2]!.id }, data: { status: "UNDER_OFFER" } });
   await prisma.applicant.update({ where: { id: apps[4]!.id }, data: { offerStage: "AGREED" } });
   await prisma.applicant.update({ where: { id: apps[0]!.id }, data: { offerStage: "OFFER" } });
+  // Teamline: what Reception and colleagues have sent, and a little chat.
+  const alex = await prisma.user.findUniqueOrThrow({ where: { email: "admin@tenurage.demo" } });
+  const called = (name: string) => prisma.enquiry.findFirstOrThrow({ where: { agencyId: agency.id, name } });
+  await giveToTeam(agency.id, (await called("Helen Cross")).id, alex.id, alex.id);
+  await giveToTeam(agency.id, (await called("Marcus Bell")).id, null, alex.id);
+  await sendToInbox(agency.id, { from: "office", kind: "task", title: "Collect the keys for 3 Ashley Hill", body: "The landlord drops them off after 3pm.", userId: alex.id, sentById: sam.id, quiet: true });
+  await sendMessage(agency.id, sam.id, (await chatsFor(sam)).find((c) => c.kind === "everyone")!.id, "Morning all. I'm at Cotham Grove until 11.");
+  await messageColleague(alex, sam.id, "Can you take the valuation in Redland on Thursday?");
+  await messageColleague(sam, alex.id, "Yes, it's in my calendar.");
   console.log(`Seeded ${agency.name}: sign in as admin@tenurage.demo / tenurage123`);
 }
 
