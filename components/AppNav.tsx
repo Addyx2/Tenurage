@@ -3,7 +3,7 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ConciergeBell, FileText, Handshake, Home, KeyRound, Megaphone, MessageSquare, Plug, Scale, Settings, ShieldCheck, Sparkles, Sun, Upload, UserSearch, UsersRound, Wrench } from "lucide-react";
+import { Box, CalendarDays, ConciergeBell, FileText, Handshake, Home, KeyRound, Megaphone, MessageSquare, Plug, Scale, Settings, ShieldCheck, Sparkles, Sun, Upload, UserSearch, UsersRound, Wrench } from "lucide-react";
 
 import { CATEGORIES } from "@/lib/compliance";
 import { TEAMLINE } from "@/lib/reception/triage";
@@ -51,6 +51,7 @@ const NAV: { title?: string; links: NavLink[] }[] = [
     links: [
       { href: "/applicants", label: "Applicants", icon: UserSearch },
       { href: "/push", label: "Swarmp Push", icon: MessageSquare },
+      { href: "/walkthroughs", label: "Walkthroughs", icon: Box },
       { href: "/docs", label: "Docs", icon: FileText },
     ],
   },
