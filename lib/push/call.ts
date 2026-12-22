@@ -3,8 +3,9 @@ import type { Agency, PushCall } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { displayPhone, toE164, ukNumber } from "@/lib/integrations/phone";
-import { ask, dial, pause, redirectTo, say, voice } from "@/lib/integrations/twilio";
+import { ask, dial, engaged, pause, redirectTo, say, voice } from "@/lib/integrations/twilio";
 import { sendAndKeep, smsSender, stopPhone } from "@/lib/linkbot/sms";
+import { toSwarmp, whoAnswers } from "@/lib/live/connect";
 import { pickUp } from "@/lib/reception/auto";
 import { emailOffice, receiveEnquiry } from "@/lib/reception/enquiries";
 import { absoluteUrl } from "@/lib/url";
@@ -15,8 +16,9 @@ import { callPath, textPerson } from "./push";
 // What Swarmp Push says on a call, step by step. It says who's calling and
 // that it's automated, and waits for 1 before reading the message, so a
 // message never goes to voicemail or to whoever picked up. Then it takes an
-// answer in words, or puts them through to the office. No AI is involved: it
-// reads out exactly what the office wrote.
+// answer in words, or puts them through to the office. The message is always
+// read out exactly as the office wrote it. After that, someone outside
+// Teamline can talk to Swarmp about it if the agency has that on (lib/live).
 
 export type Later = (work: () => Promise<unknown>) => void;
 type Call = PushCall & { agency: Agency };
@@ -54,8 +56,23 @@ async function gate(call: Call, key: string | undefined) {
 
 /** The message is outside the question, so a noise in the background can't cut it off. */
 async function read(call: Call) {
+  if (!call.userId && (await whoAnswers(call.agencyId)) !== "office") {
+    const line = (await smsSender(call.agencyId))?.from;
+    const swarmp = line ? await toSwarmp(call.agencyId, { phone: call.phone, name: call.name, line, pushCallId: call.id }) : null;
+    if (swarmp) return voice(say(call.message), pause(), say("If you'd like to reply or ask something, stay on the line and talk to our AI assistant. It keeps a written note of what's said."), swarmp);
+  }
+  return voice(say(call.message), pause(), await replyStep(call), say("Thank you. Goodbye."));
+}
+
+/** Swarmp couldn't come to the phone after the message: take their answer without it. */
+export async function askForReply(callId: string): Promise<Response> {
+  const call = await prisma.pushCall.findUnique({ where: { id: callId }, include: { agency: true } });
+  return call ? voice(await replyStep(call), say("Thank you. Goodbye.")) : voice(say("Goodbye."));
+}
+
+async function replyStep(call: Call) {
   const words = `To reply, speak now and we'll pass it on. To hear that again, press 1.${office(call.agency) ? " To speak to the office, press 2." : ""} Or you can hang up.`;
-  return voice(say(call.message), pause(), ask(await url(call, "reply"), words, { speech: true, seconds: 8 }), say("Thank you. Goodbye."));
+  return ask(await url(call, "reply"), words, { speech: true, seconds: 8 });
 }
 
 async function reply(call: Call, fields: Record<string, string>, later: Later) {
@@ -128,21 +145,50 @@ async function ended(call: Call, status: string, later: Later) {
 
 /**
  * Someone rings a Swarmp Push number, usually because they missed its call:
- * they hear the message they missed, or are put through to the office.
+ * they hear the message they missed. Otherwise the office answers, or Swarmp
+ * does, as the agency has chosen.
  */
 export async function incomingCall(agencyId: string | null, to: string, fields: Record<string, string>, selfPath: string): Promise<Response> {
-  if (fields.DialCallStatus) return fields.DialCallStatus === "completed" ? voice() : voice(say("Sorry, nobody can take your call just now. Please send a text to this number instead. Goodbye."));
+  if (fields.DialCallStatus === "completed") return voice();
   const agency = agencyId ? await prisma.agency.findUnique({ where: { id: agencyId } }) : null;
   if (!agency) return voice(say("Sorry, this number can't take calls. Goodbye."));
+  // The office's phone is diverted here, and this is us putting someone through to it: it can't be answered twice.
+  if (toE164(fields.From) === toE164(to)) return engaged();
+  const answers = await whoAnswers(agency.id);
+  const phone = WITHHELD.has(fields.From) ? null : toE164(fields.From);
+  const talk = async () => {
+    // Teamline ringing in wants the office.
+    if (phone && (await personByPhone(agency.id, phone))?.kind === "team") return null;
+    return toSwarmp(agency.id, { phone, line: to });
+  };
+  if (fields.DialCallStatus) {
+    const swarmp = answers === "missed" ? await talk() : null;
+    return swarmp ? voice(say(`Sorry, nobody can come to the phone. ${MEET}`), swarmp) : voice(say("Sorry, nobody can take your call just now. Please send a text to this number instead. Goodbye."));
+  }
   const missed = await prisma.pushCall.findFirst({
     where: { agencyId: agency.id, phone: toE164(fields.From) ?? fields.From, heardAt: null, textedAt: null, status: { in: ["NO_ANSWER", "UNHEARD"] }, createdAt: { gte: new Date(Date.now() - 86_400_000) } },
     orderBy: { createdAt: "desc" },
     select: { id: true },
   });
   if (missed) return voice(redirectTo(await absoluteUrl(callPath(missed.id, "answer"))));
+  if (answers === "swarmp" || (answers === "missed" && !canRing(agency, to))) {
+    const swarmp = await talk();
+    if (swarmp) return voice(say(`Thank you for calling ${agency.name}. ${MEET}`), swarmp);
+  }
+  return toOffice(agency, to, selfPath);
+}
+
+/** Said before Swarmp speaks, in the same words every time, so everyone who talks to it has been told. */
+const MEET = "You're through to our AI assistant. It keeps a written note of what's said.";
+/** What a withheld or unknown number looks like from here. */
+const WITHHELD = new Set(["anonymous", "Anonymous", "unknown", "+266696687", "+7378742833", "+2562533", "+8656696", "+86282452253"]);
+const canRing = (agency: Agency, line: string) => office(agency) !== null && office(agency) !== toE164(line);
+
+/** Rings the office for someone who has rung `line`. */
+export async function toOffice(agency: Agency, line: string, afterPath: string): Promise<Response> {
   const phone = office(agency);
-  if (!phone || phone === toE164(to)) return voice(say(`Thank you for calling ${agency.name}. Please send a text to this number, and someone will get back to you. Goodbye.`));
-  return voice(say(`Thank you for calling ${agency.name}. Putting you through to the office.`), dial(phone, to, await absoluteUrl(selfPath)));
+  if (!phone || !canRing(agency, line)) return voice(say(`Thank you for calling ${agency.name}. Please send a text to this number, and someone will get back to you. Goodbye.`));
+  return voice(say(`Thank you for calling ${agency.name}. Putting you through to the office.`), dial(phone, line, await absoluteUrl(afterPath)));
 }
 
 /** The agency behind a call to the shared number: whichever last rang or texted that person. */

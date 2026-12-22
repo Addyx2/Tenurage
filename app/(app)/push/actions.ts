@@ -9,7 +9,7 @@ import { requireAdmin, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { startCampaign, stopCampaign } from "@/lib/linkbot/campaign";
-import { provisionNumber } from "@/lib/linkbot/number";
+import { ensureVoice, provisionNumber } from "@/lib/linkbot/number";
 import { textApplicant } from "@/lib/linkbot/sms";
 import { personByKey } from "@/lib/push/people";
 import { callPerson, MAX_MESSAGE, textPerson } from "@/lib/push/push";
@@ -22,6 +22,7 @@ export async function saveLinkbotAction(form: FormData): Promise<void> {
     tone: ["friendly", "brief", "formal"].includes(String(form.get("tone"))) ? String(form.get("tone")) : "friendly",
     enabled: form.get("enabled") === "on",
     officeTexts: form.get("officeTexts") === "on",
+    ...(["office", "missed", "swarmp"].includes(String(form.get("calls"))) ? { calls: String(form.get("calls")) } : {}),
     waveSize: Math.min(20, Math.max(1, Math.round(Number(form.get("waveSize")) || 5))),
     waveGapMins: Math.min(480, Math.max(5, Math.round(Number(form.get("waveGapMins")) || 30))),
     reminderHours: Math.min(72, Math.max(1, Math.round(Number(form.get("reminderHours")) || 24))),
@@ -30,6 +31,7 @@ export async function saveLinkbotAction(form: FormData): Promise<void> {
   const bot = await prisma.linkbot.upsert({ where: { agencyId: user.agencyId }, create: { agencyId: user.agencyId, ...data }, update: data });
   await recordAudit(user, { action: existing ? "linkbot.update" : "linkbot.create", summary: `${existing ? "Changed" : "Created"} Swarmp Push "${bot.name}"` });
   if (bot.enabled && bot.numberStatus !== "active") after(() => provisionNumber(bot.id));
+  else if (bot.calls !== "office") after(() => ensureVoice(user.agencyId).catch((error) => console.error("voice webhook not set", error)));
   revalidatePath("/push");
   redirect(`/push/settings?saved=${existing ? "1" : "new"}`);
 }

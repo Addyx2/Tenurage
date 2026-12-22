@@ -34,6 +34,7 @@ model Agency {
   linkbotJobs  LinkbotAction[]
   smsMessages  SmsMessage[]
   pushCalls    PushCall[]
+  liveCalls    LiveCall[]
   documents    Document[]
   files        File[]
   integrations Integration[]
@@ -265,6 +266,8 @@ model Linkbot {
   reminderHours Int      @default(24)
   /// The Auto-Swarmp switch in Reception: "auto" (Swarmp triages, answers and books) or "approve" (a person triages, and sends what it drafts).
   reception     String   @default("approve")
+  /// Who answers people ringing its number: "office" (put through), "missed" (Swarmp, if the office doesn't answer) or "swarmp". Unless it's "office", Swarmp also talks to people it rings.
+  calls         String   @default("office")
   number        String?
   numberSid     String?
   /// none | buying | active | failed
@@ -326,6 +329,49 @@ model SmsMessage {
 
 /// A call Swarmp Push makes: it rings someone, reads them a message and takes
 /// their answer in words. Its steps are in lib/push/call.ts.
+/// A phone call Swarmp talks on: OpenAI's voice, with an AI looking things up and booking (lib/live).
+model LiveCall {
+  id         String    @id @default(cuid())
+  agencyId   String
+  /// The Swarmp Push call it follows, when Swarmp rang them.
+  pushCallId String?
+  /// Kept once they've said something. Erasing the enquiry erases what was said.
+  enquiryId  String?
+  /// Null when they withheld it.
+  phone      String?
+  name       String    @default("")
+  /// Our number they're on, which the office sees when they're put through.
+  line       String
+  /// RINGING | TALKING | ENDED | FAILED
+  status     String    @default("RINGING")
+  /// OpenAI's id for the conversation.
+  sessionId  String?   @unique
+  /// Which server is listening, and the one-time word that lets the next take over.
+  holder     String?
+  relay      String?
+  /// What was said: [{ who: "caller" | "swarmp", text }], and how far into the call each side is kept.
+  lines      Json      @default("[]")
+  callerMs   Int       @default(0)
+  swarmpMs   Int       @default(0)
+  /// Requests already being dealt with, so one heard twice is done once.
+  handled    String[]  @default([])
+  /// OFFICE: put them through next. THROUGH: the office answered.
+  next       String?
+  /// Why a person has to follow it up, when one does.
+  followUp   String?
+  summary    String?
+  createdAt  DateTime  @default(now())
+  answeredAt DateTime?
+  endedAt    DateTime?
+
+  agency  Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  enquiry Enquiry? @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, createdAt])
+  @@index([enquiryId])
+  @@index([status, createdAt])
+}
+
 model PushCall {
   id           String    @id @default(cuid())
   agencyId     String
@@ -656,6 +702,7 @@ model Enquiry {
   applicant Applicant?  @relation(fields: [applicantId], references: [id], onDelete: SetNull)
   property  Property?   @relation(fields: [propertyId], references: [id], onDelete: SetNull)
   inbox     InboxItem[]
+  liveCalls LiveCall[]
 
   @@unique([agencyId, source, externalId])
   @@index([agencyId, status, createdAt])
