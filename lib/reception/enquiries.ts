@@ -83,23 +83,30 @@ export async function receiveEnquiry(agencyId: string, e: NewEnquiry): Promise<E
   }
 }
 
+// In one statement, so two texts landing together are both kept.
+const addText = (id: string, body: string) => prisma.$executeRaw`UPDATE "Enquiry" SET "message" = RIGHT("message" || E'\\n' || ${body.trim()}, ${MAX_MESSAGE}::int) WHERE "id" = ${id}`;
+
+/** The enquiry Swarmp is talking to this number about, if there is one. */
+export const talkWith = (agencyId: string, phone: string) => prisma.enquiry.findFirst({ where: { agencyId, phone, status: "AI", auto: true }, orderBy: { createdAt: "desc" } });
+
 /**
- * A text from someone who isn't an applicant. While their last enquiry is
- * open it's added to that one, which comes back to Reception if the assistant
- * had it, because a reply drafted before this text may no longer fit.
+ * A text from someone who isn't an applicant, and whom Swarmp isn't talking
+ * to. While their last enquiry is open it's added to that one, which comes
+ * back to Reception if the assistant had it, because a reply drafted before
+ * this text may no longer fit.
  */
 export async function receiveText(agencyId: string, phone: string, body: string): Promise<{ enquiry: Enquiry; isNew: boolean }> {
-  const open = await prisma.enquiry.findFirst({ where: { agencyId, phone, source: "text", status: { not: "DONE" } }, orderBy: { createdAt: "desc" } });
+  const open = await prisma.enquiry.findFirst({ where: { agencyId, phone, OR: [{ source: "text" }, { auto: true }], status: { not: "DONE" } }, orderBy: { createdAt: "desc" } });
   if (!open) return { enquiry: await receiveEnquiry(agencyId, { source: "text", phone, message: body }), isNew: true };
-  // In one statement, so two texts landing together are both kept.
-  await prisma.$executeRaw`UPDATE "Enquiry" SET "message" = RIGHT("message" || E'\n' || ${body.trim()}, ${MAX_MESSAGE}::int) WHERE "id" = ${open.id}`;
+  await addText(open.id, body);
   const { message } = await prisma.enquiry.findUniqueOrThrow({ where: { id: open.id }, select: { message: true } });
   const properties = open.propertyId ? [] : await prisma.property.findMany({ where: { agencyId, status: { not: "WITHDRAWN" } }, select: { id: true, address: true } });
   const t = triage(message);
   await prisma.enquiry.updateMany({ where: { id: open.id, status: "AI" }, data: { status: "NEW", draft: null, draftStatus: null, draftAt: null } });
   const enquiry = await prisma.enquiry.update({
     where: { id: open.id },
-    data: { kind: t.kind, urgent: t.urgent, pick: t.pick, pickReason: t.reason, propertyId: open.propertyId ?? propertyMentioned(message, properties)?.id ?? null },
+    // A person already has it: why they were given it still stands.
+    data: { ...(open.status === "TEAM" ? { urgent: open.urgent || t.urgent } : { kind: t.kind, urgent: t.urgent, pick: t.pick, pickReason: t.reason }), propertyId: open.propertyId ?? propertyMentioned(message, properties)?.id ?? null },
   });
   if (enquiry.status === "TEAM") await renewInbox(agencyId, enquiryKey(enquiry.id));
   return { enquiry, isNew: false };
@@ -125,7 +132,7 @@ export async function giveToTeam(agencyId: string, id: string, assigneeId: strin
   if (assigneeId && !to) return false;
   const e = await prisma.enquiry.findFirst({ where: { id, agencyId, status: { not: "DONE" } } });
   if (!e) return false;
-  const moved = await prisma.enquiry.updateMany({ where: { id, agencyId, status: { not: "DONE" } }, data: { status: "TEAM", assigneeId: to?.id ?? null, routedAt: new Date(), ...(e.draftStatus === "READY" ? {} : { draftStatus: null }) } });
+  const moved = await prisma.enquiry.updateMany({ where: { id, agencyId, status: { not: "DONE" } }, data: { status: "TEAM", assigneeId: to?.id ?? null, routedAt: new Date(), nextAt: null, ...(e.draftStatus === "READY" ? {} : { draftStatus: null }) } });
   if (moved.count) await sendEnquiryToInbox(e, to?.id ?? null, byUserId);
   if (moved.count && to && to.id !== byUserId && to.id !== e.assigneeId) {
     await sendEmail({ to: to.email, subject: `Enquiry for you: ${e.name || e.phone || e.email || "someone new"}`, text: `You've been given an enquiry in Tenurage:\n\n"${e.message}"\n\nIt's in your Teamline inbox.` });
@@ -142,7 +149,7 @@ export async function textReply(agencyId: string, id: string, body: string): Pro
   if (!phone) return { sent: false, reason: "There's no number to text" };
   if (await stoppedTextsAt(agencyId, phone)) return { sent: false, reason: "They've texted STOP" };
   const now = new Date();
-  const claimed = await prisma.enquiry.updateMany({ where: { id, agencyId, status: { not: "DONE" } }, data: { status: "DONE", doneAt: now, reply: body, repliedAt: now } });
+  const claimed = await prisma.enquiry.updateMany({ where: { id, agencyId, status: { not: "DONE" } }, data: { status: "DONE", doneAt: now, nextAt: null, reply: body, repliedAt: now } });
   if (!claimed.count) return { sent: false, reason: "Someone has already dealt with it" };
   // Their applicant record may hold another number: reply to the one they used.
   const applicant = e.applicantId ? await prisma.applicant.findFirst({ where: { id: e.applicantId, agencyId }, select: { phone: true } }) : null;

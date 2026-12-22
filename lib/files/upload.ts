@@ -13,7 +13,7 @@ const AT_ONCE = 3;
 // The Blob library can report progress as it sends, but in Chrome that needs
 // HTTP/2, which some offices' proxies and virus scanners don't pass on, and the
 // upload then fails. So big files go in parts, and progress is parts done.
-async function sendToBlob(file: File, { path, type, token }: { path: string; type: string; token: string }, onProgress?: (percent: number) => void, signal?: AbortSignal) {
+async function sendToBlob(file: Blob, { path, type, token }: { path: string; type: string; token: string }, onProgress?: (percent: number) => void, signal?: AbortSignal) {
   const { createMultipartUploader, put } = await import("@vercel/blob/client");
   const options = { access: "private" as const, token, contentType: type, abortSignal: signal };
   if (file.size <= PART) {
@@ -39,22 +39,28 @@ async function sendToBlob(file: File, { path, type, token }: { path: string; typ
 export async function uploadFile(file: File, { source, propertyId, onProgress, signal }: { source: FileSource; propertyId?: string; onProgress?: (percent: number) => void; signal?: AbortSignal }): Promise<UploadResult> {
   const checked = checkFile(file);
   if ("error" in checked) return { ok: false, error: checked.error };
-  let id = "";
+  const started = await api("/api/files", "POST", { name: file.name, type: file.type, size: file.size, source, propertyId }).catch(() => null);
+  if (!started?.ok) return { ok: false, error: started?.error ?? FAILED };
+  return sendFile(started, file, { onProgress, signal });
+}
+
+/** What startUpload answers: where to send a file, with leave to send it. There's no token in development, where files go to disk. */
+export type Started = { id: string; path: string; type: string; token: string | null };
+
+/** Sends the bytes of a file that has been started. `finish` is where to say it's all there. */
+export async function sendFile({ id, path, type, token }: Started, file: Blob, { onProgress, signal, finish = fileSrc(id) }: { onProgress?: (percent: number) => void; signal?: AbortSignal; finish?: string } = {}): Promise<UploadResult> {
   try {
-    const started = await api("/api/files", "POST", { name: file.name, type: file.type, size: file.size, source, propertyId });
-    if (!started.ok) return { ok: false, error: started.error ?? FAILED };
-    id = started.id;
-    if (started.token) {
-      await sendToBlob(file, started, onProgress, signal);
+    if (token) {
+      await sendToBlob(file, { path, type, token }, onProgress, signal);
     } else {
       const sent = await fetch(fileSrc(id), { method: "PUT", body: file, signal });
       if (!sent.ok) throw new Error(`The upload answered ${sent.status}`);
     }
     onProgress?.(100);
-    const done: UploadResult = await api(fileSrc(id), "POST");
+    const done: UploadResult = await api(finish, "POST");
     return done.ok ? done : { ok: false, error: done.error ?? FAILED };
   } catch (error) {
-    if (id) void fetch(fileSrc(id), { method: "DELETE" }).catch(() => {});
+    void fetch(fileSrc(id), { method: "DELETE" }).catch(() => {});
     if (signal?.aborted) return { ok: false, error: "Upload cancelled." };
     console.error("upload:", error);
     return { ok: false, error: FAILED };

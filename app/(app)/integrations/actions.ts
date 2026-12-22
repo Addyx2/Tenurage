@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { setupOf } from "@/lib/apps/oauth";
+import { dropAccount } from "@/lib/apps/store";
+import { isAppProvider } from "@/lib/apps/types";
 import { recordAudit } from "@/lib/audit";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ReapitError, syncReapit, testReapit } from "@/lib/integrations/reapit";
 import { saveIntegration } from "@/lib/integrations/store";
@@ -44,6 +47,15 @@ export async function disconnectAction(form: FormData): Promise<void> {
   const provider = String(form.get("provider") ?? "");
   const gone = await prisma.integration.deleteMany({ where: { agencyId: user.agencyId, provider } });
   if (gone.count) await recordAudit(user, { action: "integration.disconnect", summary: `Disconnected ${provider}` });
+  revalidatePath("/integrations");
+  back("disconnected=1");
+}
+
+/** Someone disconnecting their own Google or Microsoft account. */
+export async function dropAppAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const provider = String(form.get("provider") ?? "");
+  if (isAppProvider(provider) && (await dropAccount(user, provider))) await recordAudit(user, { action: "app.disconnect", summary: `Disconnected their ${setupOf(provider).name} account` });
   revalidatePath("/integrations");
   back("disconnected=1");
 }

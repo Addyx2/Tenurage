@@ -17,7 +17,7 @@ export const metadata = { title: "File" };
 export const dynamic = "force-dynamic";
 
 const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const FROM: Record<FileSource, string> = { upload: "Docs", swarmp: ASSISTANT, teamline: "Teamline", compliance: "Compliance", legals: "Legals", property: "a property" };
+const FROM: Record<FileSource, string> = { upload: "Docs", swarmp: ASSISTANT, teamline: "Teamline", compliance: "Compliance", legals: "Legals", property: "a property", walkthrough: "a walkthrough" };
 
 export default async function FilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; error?: string }> }) {
   const user = await requireUser();

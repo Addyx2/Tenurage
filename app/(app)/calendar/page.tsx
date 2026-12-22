@@ -2,12 +2,15 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 
 import { PageTitle } from "@/components/PageTitle";
-import { buttonClass, subtleButtonClass } from "@/components/ui";
+import { buttonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { CALENDAR_KINDS, calendarItems, type CalendarItem, type CalendarKind } from "@/lib/calendar";
+import { prisma } from "@/lib/db";
 import { addMonth, isDay, monthGrid, monthOf } from "@/lib/month";
 import { addDays, londonDay, londonTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
+
+import { ViewingDetail } from "./ViewingDetail";
 
 export const metadata = { title: "Calendar" };
 export const dynamic = "force-dynamic";
@@ -22,7 +25,7 @@ const KINDS = Object.keys(CALENDAR_KINDS) as CalendarKind[];
 const IN_SQUARE = 3;
 
 /** A month of everything dated, and one day of it in full. */
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ day?: string; show?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ day?: string; show?: string; done?: string; error?: string }> }) {
   const user = await requireUser();
   const sp = await searchParams;
   const today = londonDay();
@@ -30,7 +33,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const show = KINDS.find((k) => k === sp.show) ?? null;
   const month = monthOf(day);
   const days = monthGrid(month);
-  const all = await calendarItems(user.agencyId, londonTime(days[0]!)!, londonTime(addDays(days.at(-1)!, 1))!);
+  const now = new Date();
+  const agencyId = user.agencyId;
+  const past = { agencyId, status: "BOOKED", endAt: { lt: now } };
+  const [all, dayViewings, unmarked, oldest] = await Promise.all([
+    calendarItems(agencyId, londonTime(days[0]!)!, londonTime(addDays(days.at(-1)!, 1))!),
+    prisma.viewing.findMany({ where: { agencyId, startAt: { gte: londonTime(day)!, lt: londonTime(addDays(day, 1))! } }, include: { property: true, applicant: true } }),
+    prisma.viewing.count({ where: past }),
+    prisma.viewing.findFirst({ where: past, orderBy: { startAt: "asc" }, select: { startAt: true } }),
+  ]);
+  const free = await prisma.viewing.findMany({ where: { agencyId, status: "OPEN", startAt: { gt: now }, propertyId: { in: dayViewings.map((v) => v.propertyId) } }, select: { id: true, startAt: true, propertyId: true }, orderBy: { startAt: "asc" } });
   const byDay = new Map<string, CalendarItem[]>();
   for (const i of all) {
     if (show && i.kind !== show) continue;
@@ -53,12 +65,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         title="Calendar."
         subtitle={`${monthName.format(utc(`${month}-01`))}.`}
         actions={
-          <>
-            <Link href="/viewings" className={subtleButtonClass}>Mark viewings</Link>
-            <Link href={`/calendar/new?day=${day}`} className={buttonClass}><Plus className="h-4 w-4" /> Add</Link>
-          </>
+          <Link href={`/calendar/new?day=${day}${show === "viewing" ? "&kind=viewing" : ""}`} className={buttonClass}><Plus className="h-4 w-4" /> Add</Link>
         }
       />
+      {sp.error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{sp.error}</p> : null}
+      {sp.done ? <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{sp.done}</p> : null}
+      {oldest ? <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{unmarked === 1 ? "1 viewing has" : `${unmarked} viewings have`} finished without anyone saying how {unmarked === 1 ? "it" : "they"} went. {londonDay(oldest.startAt) === day ? "Mark it on this day's list." : <Link href={href(londonDay(oldest.startAt), "viewing")} className="font-medium underline">Go to the oldest</Link>}</p> : null}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Show" className="flex flex-wrap gap-1.5">
           <Link href={href(day, null)} aria-current={!show ? "page" : undefined} className={pill(!show)}>Everything</Link>
@@ -103,18 +115,21 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
         <section aria-label="The day" className="rounded-card border border-line bg-white p-5">
           <h2 className="text-lg font-semibold tracking-[-0.01em]">{dayName.format(utc(day))}</h2>
-          {chosen.length === 0 ? <p className="mt-2 text-sm text-slate-500">Nothing on this day. <Link href={`/calendar/new?day=${day}`} className="font-medium text-slate-900 underline">Add something</Link></p> : (
+          {chosen.length === 0 ? <p className="mt-2 text-sm text-slate-500">Nothing on this day. <Link href={`/calendar/new?day=${day}${show === "viewing" ? "&kind=viewing" : ""}`} className="font-medium text-slate-900 underline">Add something</Link></p> : (
             <ul className="mt-2">
-              {chosen.map((i) => (
+              {chosen.map((i) => {
+                const viewing = i.kind === "viewing" ? dayViewings.find((v) => i.key === `viewing-${v.id}`) : undefined;
+                return (
                 <li key={i.key} className="flex gap-3 border-t border-slate-100 py-3 first:border-t-0">
                   <i className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", CALENDAR_KINDS[i.kind].dot)} title={CALENDAR_KINDS[i.kind].label} />
                   <div className="min-w-0">
                     <p className="tabular text-xs text-slate-500">{i.allDay ? "All day" : `${hm.format(i.at)}${i.end ? ` to ${hm.format(i.end)}` : ""}`}</p>
                     <Link href={i.href} className="block text-[15px] font-medium hover:underline">{i.title}</Link>
-                    {i.detail ? <p className="text-sm text-slate-500">{i.detail}</p> : null}
+                    {viewing ? <ViewingDetail v={viewing} free={free.filter((f) => f.propertyId === viewing.propertyId)} back={href(day)} /> : i.detail ? <p className="text-sm text-slate-500">{i.detail}</p> : null}
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </section>
