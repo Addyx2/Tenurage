@@ -18,7 +18,7 @@ export interface TwilioConfig {
   offers: boolean;
   /** Twilio account name, shown on the card. */
   accountName?: string;
-  /** Whether Pleasant set the number's incoming-message webhook itself. */
+  /** Whether Tenurage set the number's incoming-message webhook itself. */
   webhookSet?: boolean;
 }
 
@@ -68,28 +68,34 @@ export async function sendSms(s: TwilioSecrets, from: string, to: string, body: 
   return { sid: json.sid };
 }
 
+/** Rings someone. Twilio asks `url` what to say when they answer, and tells `statusUrl` how it ended. */
+export async function placeCall(s: TwilioSecrets, from: string, to: string, opts: { url: string; statusUrl: string }): Promise<{ sid: string }> {
+  // Rings for 25 seconds, so it usually stops before voicemail; half an hour at most, put through or not.
+  const json = await call<{ sid: string }>(s, "POST", "/Calls.json", { To: to, From: from, Url: opts.url, Method: "POST", StatusCallback: opts.statusUrl, StatusCallbackMethod: "POST", Timeout: "25", TimeLimit: "1800" });
+  return { sid: json.sid };
+}
+
 /**
- * Buys a UK mobile number that can send and receive texts, with its incoming
- * texts already pointed at `smsUrl`. UK numbers need a regulatory bundle
+ * Buys a UK mobile number that can text and, when there's one to be had, call,
+ * with its incoming texts and calls already pointed at `smsUrl` and `voiceUrl`. UK numbers need a regulatory bundle
  * (proof of address) approved on the account: pass its SID, and the address
  * SID if Twilio asks for one.
  */
 export async function buyUkMobile(
   s: TwilioSecrets,
-  opts: { friendlyName: string; smsUrl: string; bundleSid?: string; addressSid?: string },
+  opts: { friendlyName: string; smsUrl: string; voiceUrl: string; bundleSid?: string; addressSid?: string },
 ): Promise<{ sid: string; number: string }> {
-  const found = await call<{ available_phone_numbers?: { phone_number: string }[] }>(
-    s,
-    "GET",
-    "/AvailablePhoneNumbers/GB/Mobile.json?SmsEnabled=true&PageSize=5",
-  );
-  const number = found.available_phone_numbers?.[0]?.phone_number;
+  const available = async (query: string) =>
+    (await call<{ available_phone_numbers?: { phone_number: string }[] }>(s, "GET", `/AvailablePhoneNumbers/GB/Mobile.json?${query}&PageSize=5`)).available_phone_numbers?.[0]?.phone_number;
+  const number = (await available("SmsEnabled=true&VoiceEnabled=true")) ?? (await available("SmsEnabled=true"));
   if (!number) throw new TwilioError("Twilio has no UK mobile numbers available to buy right now", 404);
   const bought = await call<{ sid: string; phone_number: string }>(s, "POST", "/IncomingPhoneNumbers.json", {
     PhoneNumber: number,
     FriendlyName: opts.friendlyName.slice(0, 64),
     SmsUrl: opts.smsUrl,
     SmsMethod: "POST",
+    VoiceUrl: opts.voiceUrl,
+    VoiceMethod: "POST",
     ...(opts.bundleSid ? { BundleSid: opts.bundleSid } : {}),
     ...(opts.addressSid ? { AddressSid: opts.addressSid } : {}),
   });
@@ -130,16 +136,16 @@ export async function ukMobileBundle(s: TwilioSecrets): Promise<{ bundleSid: str
   return { bundleSid, addressSid };
 }
 
-/** Points a number Pleasant already owns (by its SID) at a new address. */
-export async function pointNumber(s: TwilioSecrets, numberSid: string, smsUrl: string): Promise<void> {
-  await call(s, "POST", `/IncomingPhoneNumbers/${numberSid}.json`, { SmsUrl: smsUrl, SmsMethod: "POST" });
+/** Points a number Tenurage already owns (by its SID) at a new address. */
+export async function pointNumber(s: TwilioSecrets, numberSid: string, smsUrl: string, voiceUrl: string): Promise<void> {
+  await call(s, "POST", `/IncomingPhoneNumbers/${numberSid}.json`, { SmsUrl: smsUrl, SmsMethod: "POST", VoiceUrl: voiceUrl, VoiceMethod: "POST" });
 }
 
 /**
- * Points the sending number's incoming messages at Pleasant, so replies reach
+ * Points the sending number's incoming texts and calls at Tenurage, so replies reach
  * the app. Returns false when the sender isn't a number on this account.
  */
-export async function setIncomingWebhook(s: TwilioSecrets, number: string, url: string): Promise<boolean> {
+export async function setIncomingWebhook(s: TwilioSecrets, number: string, url: string, voiceUrl: string): Promise<boolean> {
   if (!number.startsWith("+")) return false;
   const list = await call<{ incoming_phone_numbers?: { sid: string }[] }>(
     s,
@@ -148,7 +154,7 @@ export async function setIncomingWebhook(s: TwilioSecrets, number: string, url: 
   );
   const sid = list.incoming_phone_numbers?.[0]?.sid;
   if (!sid) return false;
-  await call(s, "POST", `/IncomingPhoneNumbers/${sid}.json`, { SmsUrl: url, SmsMethod: "POST" });
+  await call(s, "POST", `/IncomingPhoneNumbers/${sid}.json`, { SmsUrl: url, SmsMethod: "POST", VoiceUrl: voiceUrl, VoiceMethod: "POST" });
   return true;
 }
 
@@ -188,8 +194,19 @@ export function parseOfferReply(body: string): OfferReply | null {
   return { accept: YES.has(answer), code };
 }
 
+const escapeXml = (t: string) => t.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
+const xml = (inside: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${inside}</Response>`, { headers: { "Content-Type": "text/xml; charset=utf-8" } });
+
 export function twiml(message?: string): Response {
-  const escaped = message?.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
-  const body = `<?xml version="1.0" encoding="UTF-8"?><Response>${escaped ? `<Message>${escaped}</Message>` : ""}</Response>`;
-  return new Response(body, { headers: { "Content-Type": "text/xml; charset=utf-8" } });
+  return xml(message ? `<Message>${escapeXml(message)}</Message>` : "");
 }
+
+// What a call does next, in order. Words are always escaped here.
+export const say = (words: string) => `<Say voice="Polly.Amy-Neural" language="en-GB">${escapeXml(words)}</Say>`;
+export const pause = (seconds = 1) => `<Pause length="${seconds}"/>`;
+/** Says something and waits for one key; with `speech`, for a key or an answer in words. */
+export const ask = (action: string, words: string, opts: { speech?: boolean; seconds: number }) =>
+  `<Gather action="${escapeXml(action)}" method="POST" numDigits="1" timeout="${opts.seconds}"${opts.speech ? ' input="dtmf speech" language="en-GB" speechTimeout="3"' : ' input="dtmf"'}>${say(words)}</Gather>`;
+export const dial = (number: string, callerId: string, action: string) => `<Dial answerOnBridge="true" timeout="25" callerId="${escapeXml(callerId)}" action="${escapeXml(action)}" method="POST"><Number>${escapeXml(number)}</Number></Dial>`;
+export const redirectTo = (url: string) => `<Redirect method="POST">${escapeXml(url)}</Redirect>`;
+export const voice = (...steps: string[]) => xml(`${steps.join("")}<Hangup/>`);

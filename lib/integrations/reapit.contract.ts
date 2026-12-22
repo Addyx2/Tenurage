@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 
 import { prisma } from "@/lib/db";
 
-import { syncReapit } from "./reapit";
+import { syncReapit, syncStaleReapit } from "./reapit";
 import { saveIntegration } from "./store";
 
 // Reapit sync against a stand-in for Reapit Foundations: client-credentials
@@ -74,6 +74,15 @@ test("a second sync updates in place and keeps a STOP", async () => {
   assert.equal(await prisma.property.count({ where: { agencyId } }), 2);
   assert.equal((await prisma.property.findFirstOrThrow({ where: { agencyId, reapitId: "P1" } })).price, 1250);
   assert.ok((await prisma.applicant.findFirstOrThrow({ where: { agencyId } })).smsOptOutAt, "still opted out");
+});
+
+test("syncs by itself once a day", async () => {
+  await prisma.integration.updateMany({ where: { NOT: { agencyId } }, data: { updatedAt: new Date() } });
+  assert.equal(await syncStaleReapit(), 0, "synced just now");
+  rent = 1300;
+  await prisma.integration.updateMany({ where: { agencyId }, data: { updatedAt: new Date(Date.now() - 21 * 3_600_000) } });
+  assert.equal(await syncStaleReapit(new Date(), 5), 1);
+  assert.equal((await prisma.property.findFirstOrThrow({ where: { agencyId, reapitId: "P1" } })).price, 1300);
 });
 
 test("a bad secret leaves a plain error on the integration", async () => {

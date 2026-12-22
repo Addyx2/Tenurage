@@ -11,7 +11,7 @@ import { prisma } from "./db";
 export { SESSION_COOKIE };
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 
-function getSecret(): string {
+export function getSecret(): string {
   const secret = process.env.AUTH_SECRET;
   if (!secret || secret.length < 16) {
     if (process.env.NODE_ENV === "production") throw new Error("AUTH_SECRET must be set to a strong value in production");

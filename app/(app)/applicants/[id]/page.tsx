@@ -13,7 +13,7 @@ import { mismatch, money } from "@/lib/matching";
 import { STAGES, stageLabel, stageOf } from "@/lib/pipeline";
 import { cn } from "@/lib/utils";
 
-import { textApplicantAction } from "../../linkbot/actions";
+import { textApplicantAction } from "../../push/actions";
 import { setApplicantStageAction, setApplicantStatusAction } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +48,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
             <p className="mt-1 text-[15px] text-slate-500">{a.market === "SALE" ? "Buying" : "Renting"} · {a.minBedrooms}+ beds · up to {money(a.maxPrice, a.market)} · {a.areas.join(", ") || "anywhere"}</p>
           </div>
         </div>
-        <ContactButtons className="w-full md:w-auto" phone={a.phone} name={name} />
+        <div className="flex w-full flex-wrap gap-2 md:w-auto"><ContactButtons push={`applicant:${a.id}`} phone={a.phone} name={name} /><Link href={`/applicants/${a.id}/edit`} className={subtleButtonClass}>Edit</Link></div>
       </header>
 
       {/* Where they are: new → viewing booked → viewed → offer → let/sold. */}
@@ -88,7 +88,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                         <Link href={`/properties/${v.propertyId}`} className="font-medium hover:underline">{street(v.property.address)}</Link>
-                        <span className="text-xs text-slate-500">{v.status.toLowerCase().replace("_", " ")}{v.bookedVia === "linkbot" ? " · by Linkbot" : ""}</span>
+                        <span className="text-xs text-slate-500">{v.status.toLowerCase().replace("_", " ")}{v.bookedVia === "linkbot" ? " · by Swarmp Push" : ""}</span>
                       </p>
                       <p className="tabular text-sm text-slate-500">{when.format(v.startAt)}{v.interest ? ` · interest ${v.interest}/5` : ""}</p>
                       {v.feedback ? <p className="mt-1 font-serif text-[18px] leading-snug">“{v.feedback}”</p> : null}
@@ -101,8 +101,8 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
 
           <section className={panel}>
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className={h2}><Sparkles className="h-4 w-4 self-center text-ai-500" /> Linkbot conversation</h2>
-              <Link href={`/linkbot/texts/${a.id}`} className="text-sm font-medium text-slate-500 hover:text-slate-900">All texts</Link>
+              <h2 className={h2}><Sparkles className="h-4 w-4 self-center text-ai-500" /> Swarmp Push conversation</h2>
+              <Link href={`/push/texts/${a.id}`} className="text-sm font-medium text-slate-500 hover:text-slate-900">All texts</Link>
             </div>
             {texts.length === 0 ? <p className="mt-3 text-sm text-slate-500">No texts yet.</p> : (
               <div className="mt-4 space-y-2">
@@ -115,7 +115,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
             )}
             {error ? <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
             {sent ? <p role="status" className="mt-4 text-sm text-emerald-700">Sent.</p> : null}
-            {a.smsOptOutAt ? <p className="mt-4 text-sm text-slate-500">{a.firstName} texted STOP, so Linkbot won&apos;t text them until they text START.</p> : a.phone ? (
+            {a.smsOptOutAt ? <p className="mt-4 text-sm text-slate-500">{a.firstName} texted STOP, so Swarmp Push won&apos;t text them until they text START.</p> : a.phone ? (
               <form action={textApplicantAction} className="mt-4 flex gap-2 border-t border-slate-200 pt-4">
                 <input type="hidden" name="applicantId" value={a.id} />
                 <input type="hidden" name="back" value={`/applicants/${a.id}`} />
@@ -143,9 +143,9 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
               <ul className="mt-3 space-y-3">
                 {suits.map((p) => (
                   <li key={p.id}>
-                    <Link href={`/properties/${p.id}`} className="flex items-center gap-3">
+                    <Link href={`/properties/${p.id}?applicant=${a.id}#viewings`} className="flex items-center gap-3">
                       <PropertyMedia property={p} video={false} label={false} className="aspect-square w-12 shrink-0 rounded-lg" />
-                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{street(p.address)}</span><span className="tabular text-xs text-slate-500">{money(p.price, p.market)} · {p.bedrooms} bed</span></span>
+                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{street(p.address)}</span><span className="tabular text-xs text-slate-500">{money(p.price, p.market)} · {p.bedrooms} bed · book a viewing</span></span>
                     </Link>
                   </li>
                 ))}

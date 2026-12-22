@@ -180,7 +180,7 @@ export const buttonClass =
 export const subtleButtonClass =
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-900 transition duration-150 hover:border-slate-300 hover:bg-slate-50 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50";
 
-/** For what the AI does: Linkbot and Bot. */
+/** For what the AI does: Swarmp Push and Swarmp. */
 export const aiButtonClass =
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-slate-900 bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition duration-150 hover:bg-black active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50 [&>svg]:text-ai-500";
 

@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 
 import { prisma } from "@/lib/db";
+import { addDays, londonDay, londonTime } from "@/lib/time";
+import { bookSlot, cancelBooking, moveBooking } from "@/lib/viewings";
 
 import { startCampaign, tick } from "./campaign";
 import { inboundToLinkbot, inboundToShared } from "./inbound";
 
-// Linkbot end to end against a real database, with a stand-in for Twilio
+// Swarmp Push end to end against a real database, with a stand-in for Twilio
 // that records every text: invitations go out in waves to matched
 // applicants, a NO is recorded, the next wave goes when due, the first YES
 // gets a slot, everyone still holding an invitation hears when it's full,
@@ -27,6 +29,8 @@ const later = (work: () => Promise<unknown>) => void pending.push(work());
 const settle = async () => { await Promise.all(pending.splice(0)); };
 
 before(async () => {
+  // Swarmp Push starts conversations by day only, so these tests always run at noon yesterday (before any time the database stamps).
+  mock.timers.enable({ apis: ["Date"], now: londonTime(addDays(londonDay(), -1), "12:00")! });
   twilio = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
@@ -57,6 +61,7 @@ before(async () => {
 });
 
 after(async () => {
+  mock.timers.reset();
   await prisma.agency.delete({ where: { id: agencyId } });
   await prisma.$disconnect();
   twilio.close();
@@ -145,4 +150,70 @@ test("an office job held for a code runs once on YES, and a NO cancels another",
 test("texts from unknown numbers get no reply", async () => {
   assert.equal(await inboundToLinkbot(linkbotId, "+447700900777", "hello", "in9", later), null);
   assert.equal(await inboundToShared("+447700900778", "YES 1111", "in10", later), null);
+});
+
+const at = (time: string, days = 0) => londonTime(addDays(londonDay(), days), time)!;
+
+test("a bare YES books when there's one open invitation, and a text Twilio sends twice is dealt with once", async () => {
+  await prisma.viewingCampaign.updateMany({ where: { agencyId }, data: { status: "DONE" } });
+  await prisma.linkbot.update({ where: { id: linkbotId }, data: { waveSize: 1 } });
+  const p = await property(2);
+  const from = texts.length;
+  assert.ok((await startCampaign(agencyId, p.id, null)).ok);
+  const to = invites(from)[0]!.to;
+  assert.match((await inboundToLinkbot(linkbotId, to, "Yes", "in11", later))!, /^Booked:/);
+  assert.equal(await inboundToLinkbot(linkbotId, to, "Yes", "in11", later), null);
+  assert.equal(await prisma.viewing.count({ where: { propertyId: p.id, status: "BOOKED" } }), 1);
+});
+
+test("at night a campaign waits for the morning, and one whose property is let texts nobody else", async () => {
+  await prisma.viewingCampaign.updateMany({ where: { agencyId }, data: { status: "DONE" } });
+  const p = await property(2);
+  const from = texts.length;
+  const r = await startCampaign(agencyId, p.id, null, at("22:30"));
+  assert.ok(r.ok);
+  assert.equal(r.startsAt?.getTime(), at("08:00", 1).getTime());
+  await tick(at("23:30"));
+  assert.equal(texts.length, from, "nobody is texted at night");
+  await prisma.property.update({ where: { id: p.id }, data: { status: "LET_AGREED" } });
+  await tick(at("08:01", 1));
+  assert.equal(invites(from).filter((t) => t.body.includes(p.address)).length, 0);
+  assert.equal((await prisma.viewingCampaign.findFirstOrThrow({ where: { propertyId: p.id } })).status, "STOPPED");
+});
+
+test("when texting isn't available, filling says so and invites nobody", async () => {
+  const p = await property(1);
+  await prisma.linkbot.update({ where: { id: linkbotId }, data: { enabled: false } });
+  const r = await startCampaign(agencyId, p.id, null);
+  assert.equal(r.ok, false);
+  assert.equal(await prisma.viewingCampaign.count({ where: { propertyId: p.id } }), 0);
+  await prisma.linkbot.update({ where: { id: linkbotId }, data: { enabled: true } });
+});
+
+test("without AI, an applicant's message reaches the office and they're told so once", async () => {
+  const phone = phones[1]!;
+  const from = texts.length;
+  await inboundToLinkbot(linkbotId, phone, "I'd like to offer £1,350", "in12", later);
+  await settle();
+  await inboundToLinkbot(linkbotId, phone, "Are you there?", "in13", later);
+  await settle();
+  const messages = await prisma.enquiry.findMany({ where: { agencyId, source: "linkbot" }, orderBy: { createdAt: "asc" } });
+  assert.deepEqual(messages.map((m) => [m.message, m.kind, m.status]), [["I'd like to offer £1,350", "offer", "NEW"], ["Are you there?", "other", "NEW"]]);
+  assert.equal(texts.slice(from).filter((t) => /passed your message/.test(t.body)).length, 1);
+});
+
+test("the office books, moves and cancels; one slot never goes to two people, and a cancelled time opens again", async () => {
+  const p = await property(2);
+  const [one, two] = await prisma.viewing.findMany({ where: { propertyId: p.id }, orderBy: { startAt: "asc" } });
+  const [ann, bob] = await prisma.applicant.findMany({ where: { agencyId, market: "LET" }, take: 2 });
+  const race = await Promise.all([bookSlot(agencyId, one!.id, ann!.id), bookSlot(agencyId, one!.id, bob!.id)]);
+  assert.equal(race.filter((r) => r.ok).length, 1);
+  const moved = await moveBooking(agencyId, one!.id, two!.id);
+  assert.ok(moved.ok);
+  const open = await prisma.viewing.findMany({ where: { propertyId: p.id, status: "OPEN" } });
+  assert.deepEqual(open.map((v) => v.startAt.getTime()), [one!.startAt.getTime()], "the time they left is free again");
+  assert.equal(await cancelBooking(agencyId, two!.id), true);
+  assert.equal(await cancelBooking(agencyId, two!.id), false);
+  assert.equal(await prisma.viewing.count({ where: { propertyId: p.id, status: "OPEN" } }), 2);
+  assert.equal((await bookSlot("another-agency", open[0]!.id, ann!.id)).ok, false);
 });

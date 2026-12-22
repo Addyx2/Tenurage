@@ -5,12 +5,12 @@ import { PropertyMedia } from "@/components/media";
 import { PageTitle } from "@/components/PageTitle";
 import { ContactButtons } from "@/components/people";
 import { street } from "@/components/PropertyCard";
-import { Badge, EmptyState } from "@/components/ui";
+import { Badge, EmptyState, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { directionsUrl } from "@/lib/media";
 
-import { markViewingAction } from "./actions";
+import { cancelViewingAction, markViewingAction } from "./actions";
 
 export const metadata = { title: "Viewings" };
 export const dynamic = "force-dynamic";
@@ -20,8 +20,9 @@ const day = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "long", da
 const hm = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 const pill = "rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50";
 
-export default async function ViewingsPage() {
+export default async function ViewingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
   const user = await requireUser();
+  const { done, error } = await searchParams;
   const since = new Date(Date.now() - 2 * 86_400_000);
   const viewings = await prisma.viewing.findMany({ where: { agencyId: user.agencyId, status: { not: "OPEN" }, startAt: { gte: since } }, include: { property: true, applicant: true }, orderBy: { startAt: "asc" }, take: 200 });
   const now = new Date();
@@ -29,8 +30,10 @@ export default async function ViewingsPage() {
   for (const v of viewings) days.set(day.format(v.startAt), [...(days.get(day.format(v.startAt)) ?? []), v]);
   return (
     <>
-      <PageTitle title="Viewings." subtitle="From two days ago onwards." description="Mark how each one went; Linkbot asks for feedback after." />
-      {viewings.length === 0 ? <EmptyState icon={CalendarClock} title="No viewings booked" description="Open slots on a property and let Linkbot fill them." /> : (
+      <PageTitle title="Viewings." subtitle="From two days ago onwards." description="Mark how each one went; Swarmp Push asks for feedback after." actions={<Link href="/calendar?show=viewing" className={subtleButtonClass}>See them in Calendar</Link>} />
+      {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
+      {done ? <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{done}</p> : null}
+      {viewings.length === 0 ? <EmptyState icon={CalendarClock} title="No viewings booked" description="Open slots on a property and let Swarmp Push fill them." /> : (
         <div className="space-y-8">
           {[...days].map(([label, list]) => (
             <section key={label}>
@@ -47,7 +50,7 @@ export default async function ViewingsPage() {
                       <Link href={`/properties/${v.propertyId}`} className="block truncate text-sm font-medium hover:underline">{street(v.property.address)}</Link>
                       <p className="truncate text-sm text-slate-500">
                         {v.applicant ? <Link href={`/applicants/${v.applicant.id}`} className="hover:text-slate-900">{v.applicant.firstName} {v.applicant.lastName}</Link> : "—"}
-                        {v.bookedVia === "linkbot" ? <span className="text-ai-600"> · by Linkbot</span> : null}
+                        {v.bookedVia === "linkbot" ? <span className="text-ai-600"> · by Swarmp Push</span> : null}
                       </p>
                       {v.interest || v.feedback ? <p className="mt-1 text-sm text-slate-600">{v.interest ? `${v.interest}/5` : ""}{v.feedback ? <span className="font-serif text-base"> “{v.feedback.slice(0, 80)}”</span> : null}</p> : null}
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -56,7 +59,15 @@ export default async function ViewingsPage() {
                         ) : v.status === "BOOKED" ? (
                           <>
                             <ContactButtons compact phone={v.applicant?.phone ?? null} name={v.applicant?.firstName ?? "applicant"} directions={directionsUrl(v.property.address, v.property.postcode)} />
-                            <form action={markViewingAction} className="ml-auto"><input type="hidden" name="viewingId" value={v.id} /><button name="status" value="CANCELLED" className="text-xs text-slate-500 hover:text-red-600">Cancel</button></form>
+                            <details className="ml-auto text-xs">
+                              <summary className="cursor-pointer text-right text-slate-500 hover:text-slate-900">Change</summary>
+                              <form action={cancelViewingAction} className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                                <input type="hidden" name="viewingId" value={v.id} />
+                                <label className="flex items-center gap-1.5 text-slate-600"><input type="checkbox" name="text" defaultChecked={!!v.applicant?.phone} /> Text {v.applicant?.firstName ?? "them"}</label>
+                                <button className={`${pill} hover:text-red-700`}>Cancel viewing</button>
+                                <Link href={`/properties/${v.propertyId}#viewings`} className={pill}>Move</Link>
+                              </form>
+                            </details>
                           </>
                         ) : null}
                       </div>

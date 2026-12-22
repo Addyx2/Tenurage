@@ -4,7 +4,7 @@ import { Plus, Users } from "lucide-react";
 import { PageTitle } from "@/components/PageTitle";
 import { Avatar, ContactButtons } from "@/components/people";
 import { street } from "@/components/PropertyCard";
-import { EmptyState, buttonClass } from "@/components/ui";
+import { EmptyState, buttonClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { money } from "@/lib/matching";
@@ -16,9 +16,9 @@ export const dynamic = "force-dynamic";
 
 const slot = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-export default async function ApplicantsPage({ searchParams }: { searchParams: Promise<{ stage?: string }> }) {
+export default async function ApplicantsPage({ searchParams }: { searchParams: Promise<{ stage?: string; deleted?: string }> }) {
   const user = await requireUser();
-  const { stage: only } = await searchParams;
+  const { stage: only, deleted } = await searchParams;
   const now = new Date();
   const applicants = await prisma.applicant.findMany({
     where: { agencyId: user.agencyId, status: { not: "ARCHIVED" } },
@@ -34,10 +34,11 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
       <PageTitle
         title="Applicants."
         subtitle={`${applicants.length} looking, ${columns.get("BOOKED")!.length} with a viewing booked.`}
-        actions={<Link href="/applicants/new" className={buttonClass}><Plus className="h-4 w-4" /> Add an applicant</Link>}
+        actions={<><Link href="/import" className={subtleButtonClass}>Import</Link><Link href="/applicants/new" className={buttonClass}><Plus className="h-4 w-4" /> Add an applicant</Link></>}
       />
+      {deleted ? <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Deleted, with their texts.</p> : null}
       {applicants.length === 0 ? (
-        <EmptyState icon={Users} title="No applicants yet" description="Add one, or connect Reapit to bring yours in." action={<Link href="/applicants/new" className={buttonClass}>Add an applicant</Link>} />
+        <EmptyState icon={Users} title="No applicants yet" description="Add one, import a spreadsheet, or connect Reapit to bring yours in." action={<Link href="/applicants/new" className={buttonClass}>Add an applicant</Link>} />
       ) : (
         <>
           {/* Phones: one stage at a time. */}

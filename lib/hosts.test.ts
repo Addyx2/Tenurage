@@ -22,6 +22,6 @@ test("previews, localhost and an unset or non-app. APP_URL serve both", () => {
 });
 
 test("only the landing page, its images and the API stay on the marketing site", () => {
-  for (const p of ["/", "/api/webhooks/twilio/shared", "/landing/today-desktop.jpg"]) assert.equal(staysOnMarketing(p), true, p);
+  for (const p of ["/", "/privacy", "/terms", "/api/webhooks/twilio/shared", "/landing/today-desktop.jpg"]) assert.equal(staysOnMarketing(p), true, p);
   for (const p of ["/login", "/signup", "/today", "/properties/abc", "/launchpad"]) assert.equal(staysOnMarketing(p), false, p);
 });

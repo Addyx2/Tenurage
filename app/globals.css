@@ -5,9 +5,9 @@
 @theme {
   --breakpoint-md: 760px;
 
-  --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-display: var(--font-inter-tight), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-serif: var(--font-instrument), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter-tight-ext), var(--font-inter-tight), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: var(--font-inter-tight-ext), var(--font-inter-tight), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-serif: var(--font-instrument-ext), var(--font-instrument), ui-serif, Georgia, serif;
 
   /* Neutral greys (no blue cast): every page's slate-* reads as ink and paper. */
   --color-slate-50: #f7f7f7;
@@ -35,7 +35,7 @@
   --color-brand-900: #000000;
   --color-brand-950: #0d0d0d;
 
-  /* The AI's colour: Linkbot and Bot, and nothing else. */
+  /* The AI's colour: Swarmp Push and Swarmp, and nothing else. */
   --color-ai-50: #fdf2ed;
   --color-ai-100: #fbe2d6;
   --color-ai-200: #f6c2a9;

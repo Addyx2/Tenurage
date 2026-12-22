@@ -1,6 +1,8 @@
+import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 
 import { TenurageWordmark } from "@/components/Brand";
+import { legalVisible } from "@/lib/company";
 import { DEMO_MODE } from "@/lib/constants";
 
 import { LoginForm } from "./LoginForm";
@@ -16,7 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <span className="relative"><TenurageWordmark /></span>
         <div className="relative max-w-lg">
           <h1 className="headline text-5xl">Your agency, running itself between viewings. <span className="text-slate-900/45">You decide.</span></h1>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-slate-800">Linkbot texts applicants and books viewings. Bot works with your office. Docs drafts the paperwork.</p>
+          <p className="mt-5 max-w-md text-base leading-relaxed text-slate-800">Swarmp Push texts applicants and books viewings. {ASSISTANT} works with your office. Docs drafts the paperwork.</p>
         </div>
         <p className="relative text-xs text-slate-700">&copy; 2026 Aultrum Technologies Ltd.</p>
       </section>
@@ -27,6 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="mb-6 mt-1 text-sm text-slate-500">to your agency</p>
           <LoginForm next={next} demo={DEMO_MODE} />
           <p className="mt-6 text-center text-sm text-slate-500">New agency? <Link href="/signup" className="font-medium text-slate-900 underline">Create one</Link></p>
+          {legalVisible ? <p className="mt-3 flex justify-center gap-4 text-xs text-slate-500"><Link href="/privacy" className="hover:text-slate-900">Privacy</Link><Link href="/terms" className="hover:text-slate-900">Terms</Link></p> : null}
         </div>
       </section>
     </main>
