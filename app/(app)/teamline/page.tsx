@@ -7,6 +7,7 @@ import { Badge, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
+import { full } from "@/lib/plans/usage";
 import { TEAMLINE } from "@/lib/reception/triage";
 import { teamlinePulse } from "@/lib/teamline/pulse";
 
@@ -27,11 +28,12 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
   const { error } = await searchParams;
   const admin = user.role === "ADMIN";
   const now = new Date();
-  const [members, inbox, events, { free }] = await Promise.all([
+  const [members, inbox, events, { free }, noRoom] = await Promise.all([
     prisma.user.findMany({ where: { agencyId: user.agencyId, ...(admin ? {} : { deactivatedAt: null }) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
     prisma.inboxItem.groupBy({ by: ["userId"], where: { agencyId: user.agencyId, doneAt: null, userId: { not: null } }, _count: true }),
     prisma.calendarEvent.groupBy({ by: ["userId"], where: { agencyId: user.agencyId, userId: { not: null }, endAt: { gte: now }, startAt: { lt: new Date(now.getTime() + 7 * 86_400_000) } }, _count: true }),
     teamlinePulse(user.id, user.agencyId),
+    admin ? full(user.agencyId, "people") : null,
   ]);
   const active = members.filter((m) => !m.deactivatedAt);
   const former = members.filter((m) => m.deactivatedAt);
@@ -51,7 +53,7 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
 
       <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
         {active.map((m) => (
-          <li key={m.id} className={`${panel} flex flex-col`}>
+          <li key={m.id} className={`${panel} flex min-w-0 flex-col`}>
             <div className="flex items-start gap-3">
               <Avatar first={m.firstName} last={m.lastName} />
               <div className="min-w-0 flex-1">
@@ -92,7 +94,7 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
         <section className={`${panel} mt-6`}>
           <h2 className="text-lg font-semibold tracking-[-0.01em]">Add someone</h2>
           <p className="mb-4 text-sm text-slate-500">Admins manage settings, {TEAMLINE} and integrations. Negotiators do everything else.</p>
-          <AddMemberForm />
+          {noRoom ? <p className="text-sm">{noRoom} <Link href="/accounts/billing" className="font-medium underline">Change plan</Link></p> : <AddMemberForm />}
         </section>
       ) : null}
       {former.length ? (

@@ -1,3 +1,4 @@
+import { SWARMP_OFF } from "@/lib/assistant";
 import { prisma } from "@/lib/db";
 import { slotLabel } from "@/lib/linkbot/campaign";
 import { money } from "@/lib/matching";
@@ -77,7 +78,7 @@ export async function draftDocument(agencyId: string, userId: string | null, inp
     ].join("\n");
   } else {
     if (!input.brief?.trim()) return { ok: false, error: "Say what the letter should be about." };
-    if (!aiAvailable()) return { ok: false, error: "Letters are written by AI, which isn't set up on this deployment yet." };
+    if (!aiAvailable()) return { ok: false, error: `${SWARMP_OFF} You can write the letter yourself and upload it.` };
     const text = await aiTurn({
       system: `You draft short letters and emails for ${agency.name}, a UK estate and letting agency. Use only the facts in the brief and the property details given; where a fact is needed but missing, write [add …] instead of inventing it. Never give legal advice or draft tenancy agreements, notices or contracts: if asked, write one line saying to use the agency's solicitor or a recognised template. Plain UK English, no markdown. Sign off from ${agency.name}.`,
       messages: [{ role: "user", content: JSON.stringify({ brief: input.brief, property: property ? { address: property.address, postcode: property.postcode, price: money(property.price, property.market), bedrooms: property.bedrooms } : null }) }],

@@ -6,7 +6,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { street } from "@/components/PropertyCard";
 import { Badge, EmptyState, buttonClass, subtleButtonClass } from "@/components/ui";
 import { aiAvailable } from "@/lib/ai";
-import { ASSISTANT } from "@/lib/assistant";
+import { ASSISTANT, SWARMP_OFF } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { draftState } from "@/lib/reception/draft";
@@ -67,7 +67,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
       />
       <AutoSwarmp on={auto} ready={!!push && ai} setUp={!!push} waiting={waiting.length} />
       {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
-      {!ai ? <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{ASSISTANT} can&apos;t take enquiries until AI is set up for Tenurage, so everything goes to {TEAMLINE} for now.</p> : null}
+      {!ai ? <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{SWARMP_OFF} Until it is, everything goes to {TEAMLINE}.</p> : null}
 
       {show === "done" ? (
         done.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{done.map((e) => <EnquiryCard key={e.id} e={e} ai={ai} auto={auto} />)}</ul> : <EmptyState icon={ConciergeBell} title="Nothing done yet" description="Enquiries that were answered or closed are kept here." />

@@ -44,9 +44,11 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
     prisma.repair.findFirst({ where: { agencyId: user.agencyId, enquiryId: e.id }, select: { id: true } }),
     prisma.deal.findFirst({ where: { agencyId: user.agencyId, enquiryId: e.id }, select: { id: true } }),
   ]);
-  const next = repair ? { href: `/maintenance/${repair.id}`, label: "Open the repair" } : deal ? { href: `/disposition/${deal.id}`, label: "Open the offer" } : e.kind === "repair" ? { href: `/maintenance/new?enquiry=${e.id}`, label: "Log the repair" } : e.kind === "offer" ? { href: `/disposition/new?enquiry=${e.id}`, label: "Record the offer" } : null;
   // Who they are to the agency already: a tenant, a landlord, someone who has asked before.
   const known = (await directory(user.agencyId)).find((p) => p.held.some((h) => (e.applicantId ? h.type === "applicant" && h.id === e.applicantId : e.contactId ? h.type === "contact" && h.id === e.contactId : (!!e.phone && h.phone === e.phone) || (!!e.email && h.email?.toLowerCase() === e.email.toLowerCase()))));
+  // A tenant's message that triage couldn't place is often something to fix.
+  const tenant = !!known?.held.some((h) => h.type === "tenancy");
+  const next = repair ? { href: `/maintenance/${repair.id}`, label: "Open the repair" } : deal ? { href: `/disposition/${deal.id}`, label: "Open the offer" } : e.kind === "repair" || (e.kind === "other" && tenant) ? { href: `/maintenance/new?enquiry=${e.id}`, label: "Log the repair" } : e.kind === "offer" ? { href: `/disposition/new?enquiry=${e.id}`, label: "Record the offer" } : null;
   const ai = aiAvailable();
   const draft = draftState(e);
   const { pick, reason } = pickOf(e);

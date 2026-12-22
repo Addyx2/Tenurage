@@ -1,6 +1,7 @@
 import type { Enquiry } from "@prisma/client";
 
 import { aiAvailable } from "@/lib/ai";
+import { SWARMP_OFF } from "@/lib/assistant";
 import { prisma } from "@/lib/db";
 import { recognise } from "@/lib/directory/contacts";
 import { sendEmail } from "@/lib/email";
@@ -128,7 +129,7 @@ export async function emailOffice(agencyId: string, subject: string, text: strin
 /** Who should have it. Without AI, or a way to reply, that's always Teamline. */
 export function pickOf(e: { pick: string; pickReason: string; phone: string | null; email: string | null }): { pick: Pick; reason: string } {
   if (e.pick !== "AI") return { pick: "TEAM", reason: e.pickReason };
-  if (!aiAvailable()) return { pick: "TEAM", reason: "AI isn't set up yet" };
+  if (!aiAvailable()) return { pick: "TEAM", reason: SWARMP_OFF.slice(0, -1) };
   if (!e.phone && !e.email) return { pick: "TEAM", reason: "No number or email to reply to" };
   return { pick: "AI", reason: e.pickReason };
 }

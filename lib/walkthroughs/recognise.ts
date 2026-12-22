@@ -1,6 +1,7 @@
 import { aiAvailable, aiTurn, OutOfCredits, type Part, type Tool } from "@/lib/ai";
 import { sameThing } from "@/lib/assets/match";
 import { factsOf, notSeenYet } from "@/lib/assets/walkthroughs";
+import { SWARMP_OFF } from "@/lib/assistant";
 import { prisma } from "@/lib/db";
 import { readFile } from "@/lib/files/store";
 import { int, oneOf, optional, shape, str } from "@/lib/schema";
@@ -21,7 +22,7 @@ const MOST_CLOSE_UPS = 10;
 const place = (what: string) => int(`${what}, in thousandths of the photo`, 0, 1000);
 
 export async function recogniseRoom(agencyId: string, roomId: string): Promise<{ ok: true; found: number } | { ok: false; error: string }> {
-  if (!aiAvailable()) return { ok: false, error: "Swarmp needs an AI key before it can name things. You can still add items yourself." };
+  if (!aiAvailable()) return { ok: false, error: `${SWARMP_OFF} You can still add items yourself.` };
   const room = await prisma.walkthroughRoom.findFirst({ where: { id: roomId, doneAt: { not: null }, walkthrough: { agencyId, status: "OPEN" } }, include: { photos: { where: { matchedAt: { not: null } }, orderBy: { shot: "asc" } }, items: true } });
   if (!room) return { ok: false, error: "That room isn't finished, or the walkthrough is locked." };
   const plan = room.plan as unknown as Plan;

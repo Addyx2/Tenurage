@@ -54,13 +54,13 @@ export default async function NewPushPage({ searchParams }: { searchParams: Prom
       <h2 className="font-display text-lg font-bold text-slate-900">Who do you want to text or call?</h2>
       {error ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
       <div className="grid items-start gap-6 lg:grid-cols-3">
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h3 className={h2}>{TEAMLINE}</h3>
           {team.length === 0 ? <p className="mt-2 text-sm text-slate-500">Nobody else is in your team yet.</p> : (
             <ul className="mt-2">{team.map((u) => <Row key={u.id} href={u.mobile ? `/push/texts/user-${u.id}` : undefined} first={u.firstName} last={u.lastName} name={`${u.firstName} ${u.lastName}`} detail={u.mobile ? (u.role === "ADMIN" ? "Admin" : "Negotiator") : "No mobile: an admin adds it in Swarmp Push settings"} />)}</ul>
           )}
         </Card>
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h3 className={h2}>Directory</h3>
           <form className="mt-3 flex gap-2"><input name="q" defaultValue={q} placeholder="Name, number or role" aria-label="Search the Directory" className={inputClass} /><button className={subtleButtonClass}>Search</button></form>
           {people.length === 0 ? <p className="mt-3 text-sm text-slate-500">{q ? `Nobody matching "${q}" has a phone number here.` : "Nobody with a phone number yet."}</p> : (
@@ -75,7 +75,7 @@ export default async function NewPushPage({ searchParams }: { searchParams: Prom
             </ul>
           )}
         </Card>
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <h3 className={h2}>Someone else</h3>
           <form className="mt-3 space-y-3">
             <div><label htmlFor="name" className={labelClass}>Name</label><input id="name" name="name" maxLength={80} defaultValue={name} className={`mt-1 ${inputClass}`} /></div>
