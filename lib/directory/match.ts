@@ -29,6 +29,9 @@ export interface Held {
   reviewed: boolean;
   /** They've texted STOP, going by this record. */
   stopped: boolean;
+  /** When they agreed to marketing texts, and how. */
+  marketingAt: Date | null;
+  marketingHow: string;
 }
 
 export interface DirectoryPerson {
@@ -40,6 +43,8 @@ export interface DirectoryPerson {
   held: Held[];
   lastAt: Date;
   stopped: boolean;
+  /** When and how they agreed to marketing texts, or null if they haven't. */
+  marketing: { at: Date; how: string } | null;
   /** Nobody has been in touch with them, or checked them, for REVIEW_MONTHS. */
   due: boolean;
 }
@@ -81,6 +86,7 @@ export function joinUp(records: Held[], now = new Date()): DirectoryPerson[] {
     }
   }
   return people.map((held) => {
+    const agreed = held.find((h) => h.marketingAt);
     const lastAt = new Date(Math.max(...held.map((h) => h.lastAt.getTime())));
     return {
       key: keyOf(held[0]!),
@@ -90,6 +96,7 @@ export function joinUp(records: Held[], now = new Date()): DirectoryPerson[] {
       held,
       lastAt,
       stopped: held.some((h) => h.stopped),
+      marketing: agreed ? { at: agreed.marketingAt!, how: agreed.marketingHow } : null,
       due: held.every((h) => h.reviewed) && lastAt < cutoff,
     };
   });

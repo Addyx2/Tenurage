@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { mayMarketTo } from "@/lib/directory/marketing";
 import { displayPhone, isUkMobile, ukNumber } from "@/lib/integrations/phone";
 import { smsSender, stoppedTextsAt } from "@/lib/linkbot/sms";
 import { personByKey } from "@/lib/push/people";
@@ -34,6 +35,7 @@ export default async function ConversationPage({ params, searchParams }: { param
     smsSender(user.agencyId),
     p.phone && p.kind !== "team" ? stoppedTextsAt(user.agencyId, p.phone) : null,
   ]);
+  const agreed = p.kind !== "team" && (await mayMarketTo(user.agencyId, p.directory));
   const by = (id: string | null) => team.find((u) => u.id === id)?.firstName ?? null;
   const items = [...texts.map((t) => ({ at: t.createdAt, text: t, call: null })), ...calls.map((c) => ({ at: c.createdAt, text: null, call: c }))].sort((a, b) => a.at.getTime() - b.at.getTime());
   const ringing = calls.some((c) => !c.endedAt && c.status !== "FAILED" && Date.now() - c.createdAt.getTime() < 5 * 60_000);
@@ -65,7 +67,7 @@ export default async function ConversationPage({ params, searchParams }: { param
       {!p.phone ? <p className="text-sm text-slate-500">Add a phone number for {p.first} to text or call them.</p>
         : stopped ? <p className="text-sm text-slate-500">{p.name} asked for no more texts or calls. They can text START to change that.</p>
         : !sender ? <p className="text-sm text-slate-500">Swarmp Push can&apos;t text or call yet. <Link href="/push/settings" className="font-medium text-slate-900 underline">Check its settings</Link>.</p>
-        : <Composer key={mine} person={p.key} name={p.kind === "other" ? (p.first || name || "") : ""} first={p.first || "they"} draft={draft ?? ""} canText={p.kind !== "other" || isUkMobile(p.phone)} canCall={sender.from.startsWith("+") && !!ukNumber(p.phone)} />}
+        : <Composer key={mine} person={p.key} name={p.kind === "other" ? (p.first || name || "") : ""} first={p.first || "they"} draft={draft ?? ""} marketing={p.kind === "team" ? null : agreed} canText={p.kind !== "other" || isUkMobile(p.phone)} canCall={sender.from.startsWith("+") && !!ukNumber(p.phone)} />}
     </div>
   );
 }

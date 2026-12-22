@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { couldBeSame, joinUp, type Held } from "./match";
 
 const now = new Date("2026-12-22T12:00:00Z");
-const held = (h: Partial<Held>): Held => ({ type: "contact", id: "1", name: "", phone: null, email: null, role: "Enquirer", group: "enquiring", href: "", lastAt: now, reviewed: true, stopped: false, ...h });
+const held = (h: Partial<Held>): Held => ({ type: "contact", id: "1", name: "", phone: null, email: null, role: "Enquirer", group: "enquiring", href: "", lastAt: now, reviewed: true, stopped: false, marketingAt: null, marketingHow: "", ...h });
 
 test("names that fit each other", () => {
   assert.ok(couldBeSame("Grace", "Grace Lin and Owen Price"));

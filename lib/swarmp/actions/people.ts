@@ -3,6 +3,7 @@ import { saveApplicant } from "@/lib/applicants";
 import { prisma } from "@/lib/db";
 import { saveContact } from "@/lib/directory/contacts";
 import { CONTACT_KINDS } from "@/lib/directory/kinds";
+import { mayMarketTo, NOT_AGREED } from "@/lib/directory/marketing";
 import { directory, searchPeople } from "@/lib/directory/people";
 import { displayPhone } from "@/lib/integrations/phone";
 import { slotLabel } from "@/lib/linkbot/campaign";
@@ -104,7 +105,7 @@ export const peopleReads: Record<string, Tool<OfficeCtx>> = {
     input: shape({ query: str("Part of a name, phone number, email or role, e.g. 'landlord'", 80) }),
     run: async ({ query }, ctx) => {
       const found = searchPeople(await directory(ctx.agencyId), String(query));
-      return { total: found.length, people: found.slice(0, 30).map((p) => ({ person: p.key.replace("-", ":"), ...(p.held.some((h) => h.type === "contact") ? { contactId: p.held.find((h) => h.type === "contact")!.id } : {}), name: p.name || "No name yet", is: p.held.map((h) => h.role), phone: p.phone && displayPhone(p.phone), email: p.email, ...(p.stopped ? { askedForNoTexts: true } : {}) })) };
+      return { total: found.length, people: found.slice(0, 30).map((p) => ({ person: p.key.replace("-", ":"), ...(p.held.some((h) => h.type === "contact") ? { contactId: p.held.find((h) => h.type === "contact")!.id } : {}), name: p.name || "No name yet", is: p.held.map((h) => h.role), phone: p.phone && displayPhone(p.phone), email: p.email, agreedToMarketingTexts: !!p.marketing, ...(p.stopped ? { askedForNoTexts: true } : {}) })) };
     },
   },
   teamline: {
@@ -135,28 +136,30 @@ export const peopleReads: Record<string, Tool<OfficeCtx>> = {
 export const peopleChanges: Record<string, Change> = {
   text_person: {
     description: "Text one person from the agency, in the office's words: someone in Teamline, anyone in the Directory or a UK mobile number.",
-    input: shape({ person: str("Their `person` from find, or a UK mobile number the office gave", 80), message: str("The text", 400) }),
-    describe: async ({ person, message }, ctx) => {
+    input: shape({ person: str("Their `person` from find, or a UK mobile number the office gave", 80), message: str("The text", 400), marketing: bool("True if it promotes a home or the agency's services, such as a new listing or a free valuation. False for something they're already dealing with the agency about, such as their viewing, tenancy, rent or repair") }),
+    describe: async ({ person, message, marketing }, ctx) => {
       const p = await whoTo(ctx.agencyId, person);
-      return p ? `text ${whoLine(p)}: "${String(message)}"` : null;
+      return p ? `text ${whoLine(p)}${marketing && p.kind !== "team" ? " marketing" : ""}: "${String(message)}"` : null;
     },
-    run: async ({ person, message }, ctx) => {
+    run: async ({ person, message, marketing }, ctx) => {
       const p = await whoTo(ctx.agencyId, person);
       if (!p) return refused("They weren't found.");
+      if (marketing && p.kind !== "team" && !(await mayMarketTo(ctx.agencyId, p.directory))) return refused(`Not sent: ${p.name} ${NOT_AGREED}.`);
       const r = await textPerson(ctx.agencyId, p, String(message), sender(ctx.user));
       return r.sent ? done("Sent.", undefined, `/push/texts/${encodeURIComponent(p.key)}`) : refused(`Not sent: ${r.reason}.`);
     },
   },
   call_person: {
     description: "Ring one person and read them a message out loud, then take their answer: someone in Teamline, anyone in the Directory or a UK phone number. Only when the office asks for a call; not for marketing.",
-    input: shape({ person: str("Their `person` from find, or a UK phone number the office gave", 80), message: str("What to say, as a spoken sentence or two", 400) }),
-    describe: async ({ person, message }, ctx) => {
+    input: shape({ person: str("Their `person` from find, or a UK phone number the office gave", 80), message: str("What to say, as a spoken sentence or two", 400), marketing: bool("True if it promotes a home or the agency's services, such as a new listing or a free valuation. False for something they're already dealing with the agency about, such as their viewing, tenancy, rent or repair") }),
+    describe: async ({ person, message, marketing }, ctx) => {
       const p = await whoTo(ctx.agencyId, person);
-      return p ? `ring ${whoLine(p)} and say: "${String(message)}"` : null;
+      return p ? `ring ${whoLine(p)}${marketing && p.kind !== "team" ? " with marketing" : ""} and say: "${String(message)}"` : null;
     },
-    run: async ({ person, message }, ctx) => {
+    run: async ({ person, message, marketing }, ctx) => {
       const p = await whoTo(ctx.agencyId, person);
       if (!p) return refused("They weren't found.");
+      if (marketing && p.kind !== "team") return refused("Not rung: Swarmp Push doesn't ring people with marketing.");
       const r = await callPerson(ctx.agencyId, p, String(message), sender(ctx.user));
       return r.ok ? done(`Ringing ${p.name} now. What they say will be in Swarmp Push.`, r.callId, `/push/texts/${encodeURIComponent(p.key)}`) : refused(`Not rung: ${r.reason}.`);
     },
@@ -227,7 +230,7 @@ export const peopleChanges: Record<string, Change> = {
     run: async ({ contactId, ...i }, ctx) => {
       const c = await prisma.contact.findFirst({ where: { id: String(contactId), agencyId: ctx.agencyId } });
       if (!c) return refused("They aren't in the Directory any more.");
-      const now = { recordId: c.id, name: c.name, kind: c.kind, phone: c.phone ?? "", email: c.email ?? "", source: c.source, notes: c.notes, marketing: c.marketingAt ? "on" : "", marketingHow: c.marketingHow };
+      const now = { recordId: c.id, name: c.name, kind: c.kind, phone: c.phone ?? "", email: c.email ?? "", source: c.source, notes: c.notes };
       return from(await saveContact(ctx.user, over(now, i)), "Changed.", (x) => `/directory/contact-${x}`);
     },
   },

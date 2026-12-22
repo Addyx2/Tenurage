@@ -8,6 +8,7 @@ import { street } from "@/components/PropertyCard";
 import { Badge, buttonClass, inputClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { mayMarketTo } from "@/lib/directory/marketing";
 import { displayPhone } from "@/lib/integrations/phone";
 import { interestedIn } from "@/lib/listing-applicants";
 import { mismatch, money } from "@/lib/matching";
@@ -37,6 +38,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
   const interest = await interestedIn(user.agencyId, listings.map((p) => p.id));
   const on = listings.flatMap((p) => interest.get(p.id)!.filter((i) => i.applicantId === id).map((i) => ({ property: p, how: i.how })));
   const more = available.filter((p) => !on.some((o) => o.property.id === p.id));
+  const agreed = await mayMarketTo(user.agencyId, `applicant-${a.id}`);
   const suits = available.filter((p) => mismatch(p, a) === null);
   const stage = stageOf(a);
   const name = `${a.firstName} ${a.lastName}`;
@@ -121,11 +123,12 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
             {error ? <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
             {sent ? <p role="status" className="mt-4 text-sm text-emerald-700">Sent.</p> : null}
             {a.smsOptOutAt ? <p className="mt-4 text-sm text-slate-500">{a.firstName} texted STOP, so Swarmp Push won&apos;t text them until they text START.</p> : a.phone ? (
-              <form action={textApplicantAction} className="mt-4 flex gap-2 border-t border-slate-200 pt-4">
+              <form action={textApplicantAction} className="mt-4 flex flex-wrap gap-2 border-t border-slate-200 pt-4">
                 <input type="hidden" name="applicantId" value={a.id} />
                 <input type="hidden" name="back" value={`/applicants/${a.id}`} />
-                <input name="body" required maxLength={600} placeholder={`Text ${a.firstName} from the office…`} aria-label={`Text ${a.firstName}`} className={inputClass} />
+                <input name="body" required maxLength={600} placeholder={`Text ${a.firstName} from the office…`} aria-label={`Text ${a.firstName}`} className={`${inputClass} min-w-0 flex-1`} />
                 <button className={buttonClass}>Send</button>
+                {agreed ? null : <label className="flex w-full items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="notMarketing" required /> This isn&apos;t marketing. {a.firstName} hasn&apos;t agreed to that.</label>}
               </form>
             ) : null}
           </section>
@@ -157,6 +160,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
               {a.status === "PAUSED" ? <Badge tone="slate">Paused</Badge> : null}
               {a.smsOptOutAt ? <Badge tone="slate">Texted STOP</Badge> : null}
             </div>
+            <p className="mt-3 text-sm text-slate-500">{agreed ? "Agreed to marketing texts" : "Hasn't agreed to marketing texts"}. <Link href={`/directory/applicant-${a.id}`} className="font-medium text-slate-900 underline">Change it</Link></p>
             {a.notes ? <p className="mt-3 text-sm text-slate-500">{a.notes}</p> : null}
           </section>
           <section className={panel}>

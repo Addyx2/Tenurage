@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { after, before, mock, test } from "node:test";
 
 import { prisma } from "@/lib/db";
+import { setMarketing } from "@/lib/directory/marketing";
 import { inboundToLinkbot } from "@/lib/linkbot/inbound";
 import { CHANGES, READS, runChange } from "@/lib/office";
 import { giveToTeam, receiveEnquiry } from "@/lib/reception/enquiries";
@@ -175,12 +176,27 @@ test("Swarmp finds Teamline by name, shows the whole message for approval, and r
   const ctx = { agencyId, user: { id: debo.id, email: "debo@push.test", agencyId, firstName: "Debo", lastName: "Smith", role: "ADMIN" } };
   const found = (await READS.find!.run({ query: "Anna Smith" }, ctx)) as { teamline: { person: string }[] };
   assert.equal(found.teamline[0]?.person, `user:${anna.id}`);
-  const input = { person: found.teamline[0]!.person, message: "Please bring the keys to 14 Cotham Grove." };
+  const input = { person: found.teamline[0]!.person, message: "Please bring the keys to 14 Cotham Grove.", marketing: false };
   assert.equal(await CHANGES.call_person!.describe(input, ctx), 'ring Anna Smith and say: "Please bring the keys to 14 Cotham Grove."');
   const from = calls.length;
   assert.match((await runChange("call_person", input, ctx)).message, /^Ringing Anna Smith/);
   assert.equal(calls.length, from + 1);
-  assert.equal(await CHANGES.text_person!.describe({ person: "user:nobody", message: "Hi" }, ctx), null);
+  assert.equal(await CHANGES.text_person!.describe({ person: "user:nobody", message: "Hi", marketing: false }, ctx), null);
+});
+
+test("Swarmp sends marketing only to someone who agreed to it, and never rings with it", async () => {
+  const ctx = { agencyId, user: { id: debo.id, email: "debo@push.test", agencyId, firstName: "Debo", lastName: "Smith", role: "ADMIN" } };
+  const input = { person: `applicant:${applicantId}`, message: "A new two bed in Clifton is just in.", marketing: true };
+  const from = [texts.length, calls.length];
+  assert.match(String(await CHANGES.text_person!.describe(input, ctx)), /marketing: "A new two bed/);
+  assert.match((await runChange("text_person", input, ctx)).message, /hasn't agreed to marketing texts/);
+  assert.match((await runChange("call_person", input, ctx)).message, /doesn't ring people with marketing/);
+  assert.deepEqual([texts.length, calls.length], from);
+  assert.ok((await runChange("text_person", { ...input, marketing: false, message: "Your viewing is at 3pm." }, ctx)).ok);
+  assert.ok((await setMarketing(ctx.user, `applicant-${applicantId}`, "Website form")).ok);
+  assert.ok((await runChange("text_person", input, ctx)).ok);
+  assert.ok(!(await runChange("call_person", input, ctx)).ok);
+  assert.equal(texts.length, from[0]! + 2);
 });
 
 test("an enquiry given to someone in Teamline is texted to them", async () => {

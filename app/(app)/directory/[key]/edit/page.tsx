@@ -22,7 +22,7 @@ export default async function EditContactPage({ params }: { params: Promise<{ ke
     <>
       <PageTitle title={c.name ? `Edit ${c.name}` : "Edit contact"} actions={<Link href={`/directory/${key}`} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Back</Link>} />
       <Card className="max-w-2xl p-6">
-        <ContactForm id={c.id} initial={{ name: c.name, kind: c.kind, phone: c.phone ? displayPhone(c.phone) : "", email: c.email ?? "", source: c.source, notes: c.notes, marketing: c.marketingAt ? "on" : "", marketingHow: c.marketingHow }} />
+        <ContactForm id={c.id} initial={{ name: c.name, kind: c.kind, phone: c.phone ? displayPhone(c.phone) : "", email: c.email ?? "", source: c.source, notes: c.notes }} />
       </Card>
     </>
   );

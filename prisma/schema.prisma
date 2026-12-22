@@ -157,32 +157,35 @@ model Property {
 
 /// Someone looking to buy or rent.
 model Applicant {
-  id          String    @id @default(cuid())
-  agencyId    String
-  firstName   String
-  lastName    String
-  phone       String?
-  email       String?
+  id           String    @id @default(cuid())
+  agencyId     String
+  firstName    String
+  lastName     String
+  phone        String?
+  email        String?
   /// SALE | LET
-  market      String
-  minBedrooms Int       @default(0)
+  market       String
+  minBedrooms  Int       @default(0)
   /// Most they'll pay (sale) or monthly rent (let), in pounds.
-  maxPrice    Int
+  maxPrice     Int
   /// Postcode districts or towns they want, e.g. ["BS6", "BS7"].
-  areas       String[]  @default([])
+  areas        String[]  @default([])
   /// ACTIVE | PAUSED | ARCHIVED
-  status      String    @default("ACTIVE")
-  notes       String    @default("")
+  status       String    @default("ACTIVE")
+  notes        String    @default("")
   /// Set by the office once things go past viewings: OFFER | AGREED.
   /// Before that, the pipeline stage comes from their viewings.
-  offerStage  String?
+  offerStage   String?
   /// They texted STOP: no texts until START.
-  smsOptOutAt DateTime?
-  reapitId    String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  smsOptOutAt  DateTime?
+  reapitId     String?
+  /// When they agreed to marketing texts, and how. Null means they haven't. Set through lib/directory/marketing.ts.
+  marketingAt  DateTime?
+  marketingHow String    @default("")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  agency      Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency      Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   viewings    Viewing[]
   smsMessages SmsMessage[]
   enquiries   Enquiry[]
@@ -210,7 +213,7 @@ model Contact {
   notes        String    @default("")
   /// Where their details came from: "Text", "Phone call", or the office's words.
   source       String    @default("")
-  /// When they agreed to marketing, and how. Null means they haven't.
+  /// When they agreed to marketing texts, and how. Null means they haven't.
   marketingAt  DateTime?
   marketingHow String    @default("")
   /// Null when Reception added them by itself.
@@ -903,26 +906,29 @@ model ComplianceRecord {
 /// A person or firm outside the agency that it works with. Its own people are
 /// Users (Teamline). The kinds are in lib/partners.ts.
 model Partner {
-  id         String    @id @default(cuid())
-  agencyId   String
+  id           String    @id @default(cuid())
+  agencyId     String
   /// The firm, or the person if they work alone.
-  name       String
+  name         String
   /// contractor | solicitor | referencing | inventory | mortgage | photographer | other
-  kind       String    @default("contractor")
+  kind         String    @default("contractor")
   /// What they do, in the office's words: "Gas engineer", "Landlord's solicitor".
-  trade      String    @default("")
+  trade        String    @default("")
   /// Who to ask for.
-  contact    String    @default("")
-  phone      String?
-  email      String?
-  website    String?
+  contact      String    @default("")
+  phone        String?
+  email        String?
+  website      String?
   /// Postcode districts or towns they cover. Empty means anywhere.
-  areas      String[]  @default([])
-  notes      String    @default("")
+  areas        String[]  @default([])
+  notes        String    @default("")
   /// No longer used: hidden from lists and pickers, kept for what refers to it.
-  archivedAt DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  archivedAt   DateTime?
+  /// When they agreed to marketing texts, and how. Null means they haven't. Set through lib/directory/marketing.ts.
+  marketingAt  DateTime?
+  marketingHow String    @default("")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   agency  Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   events  CalendarEvent[]
@@ -1089,6 +1095,9 @@ model Tenancy {
   link             String?
   notes            String    @default("")
   createdById      String?
+  /// When they agreed to marketing texts, and how. Null means they haven't. Set through lib/directory/marketing.ts.
+  marketingAt      DateTime?
+  marketingHow     String    @default("")
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -1164,6 +1173,9 @@ model Landlord {
   notes         String    @default("")
   archivedAt    DateTime?
   createdById   String?
+  /// When they agreed to marketing texts, and how. Null means they haven't. Set through lib/directory/marketing.ts.
+  marketingAt   DateTime?
+  marketingHow  String    @default("")
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

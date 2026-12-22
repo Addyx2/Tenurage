@@ -42,7 +42,7 @@ export const viewingReads: Record<string, Tool<OfficeCtx>> = {
 
 export const viewingChanges: Record<string, Change> = {
   fill_viewings: {
-    description: "Have Swarmp Push text matched applicants about a property's open viewing slots until they're booked.",
+    description: "Have Swarmp Push text matched applicants about a property's open viewing slots until they're booked. Only those who asked about that home or agreed to marketing texts.",
     input: shape({ propertyId: id("Property id") }),
     describe: async ({ propertyId }, ctx) => {
       const address = await addressOf(ctx.agencyId, propertyId);

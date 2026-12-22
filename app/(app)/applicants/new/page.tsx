@@ -25,7 +25,7 @@ export default async function NewApplicantPage({ searchParams }: { searchParams:
   const initial = {
     ...(chosen ? { listingId: chosen.id, minBedrooms: String(chosen.bedrooms) } : {}),
     ...(e ? { firstName, lastName: rest.join(" "), phone: e.phone ? displayPhone(e.phone) : "", email: e.email ?? "", notes: `Enquired: ${e.message}`.slice(0, 1000) } : {}),
-    ...(c ? { firstName, lastName: rest.join(" "), phone: c.phone ? displayPhone(c.phone) : "", email: c.email ?? "", notes: c.notes.slice(0, 1000) } : {}),
+    ...(c ? { firstName, lastName: rest.join(" "), phone: c.phone ? displayPhone(c.phone) : "", email: c.email ?? "", notes: c.notes.slice(0, 1000), marketing: c.marketingAt ? "on" : "", marketingHow: c.marketingHow } : {}),
   };
   return (
     <>

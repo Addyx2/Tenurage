@@ -47,11 +47,11 @@ async function main() {
   for (const p of props) created.push(await prisma.property.create({ data: { agencyId: agency.id, ...p } }));
 
   const applicants = [
-    { firstName: "Jordan", lastName: "Reid", phone: "+447700900101", market: "LET", minBedrooms: 2, maxPrice: 1600, areas: ["BS6", "BS7"] },
-    { firstName: "Priya", lastName: "Shah", phone: "+447700900102", market: "LET", minBedrooms: 2, maxPrice: 2000, areas: ["Bristol"] },
+    { firstName: "Jordan", lastName: "Reid", phone: "+447700900101", market: "LET", minBedrooms: 2, maxPrice: 1600, areas: ["BS6", "BS7"], marketingAt: new Date(), marketingHow: "Ticked the box for texts when registering" },
+    { firstName: "Priya", lastName: "Shah", phone: "+447700900102", market: "LET", minBedrooms: 2, maxPrice: 2000, areas: ["Bristol"], marketingAt: new Date(), marketingHow: "Ticked the box for texts when registering" },
     { firstName: "Tom", lastName: "Hughes", phone: "+447700900103", market: "LET", minBedrooms: 3, maxPrice: 1900, areas: ["BS7"] },
     { firstName: "Ellie", lastName: "Watts", phone: null, market: "LET", minBedrooms: 1, maxPrice: 1500, areas: ["BS6"] },
-    { firstName: "Marcus", lastName: "Bell", phone: "+447700900105", market: "SALE", minBedrooms: 1, maxPrice: 260000, areas: ["BS7"] },
+    { firstName: "Marcus", lastName: "Bell", phone: "+447700900105", market: "SALE", minBedrooms: 1, maxPrice: 260000, areas: ["BS7"], marketingAt: new Date(), marketingHow: "Ticked the box for texts when registering" },
   ];
   const apps = [];
   for (const a of applicants) apps.push(await prisma.applicant.create({ data: { agencyId: agency.id, ...a } }));
