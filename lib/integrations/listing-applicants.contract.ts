@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { saveApplicant } from "@/lib/applicants";
 import { prisma } from "@/lib/db";
-import { couldSuit, interestedIn, setOnListing } from "@/lib/listing-applicants";
+import { couldSuit, interestedIn, onAListing, setOnListing } from "@/lib/listing-applicants";
 import type { Actor } from "@/lib/swarmp/action";
 import { addDays, londonDay, londonTime } from "@/lib/time";
 
@@ -30,14 +30,14 @@ before(async () => {
   const property = (address: string, market: string) => prisma.property.create({ data: { agencyId, address, postcode: "BS6 6AL", market, bedrooms: 2, price: market === "LET" ? 1400 : 300_000 } });
   flat = (await property("1 Test Street, Bristol", "LET")).id;
   house = (await property("2 Test Street, Bristol", "SALE")).id;
-  for (const [i, first] of ["Offers", "Books", "Views", "Enquires", "Texted", "Matches", "Archived"].entries()) {
+  for (const [i, first] of ["Offers", "Books", "Views", "Enquires", "Texted", "Matches", "Archived", "Cancels"].entries()) {
     people[first] = (await prisma.applicant.create({ data: { agencyId, firstName: first, lastName: "Person", market: "LET", minBedrooms: 1, maxPrice: 1500, phone: `+44770090080${i}`, ...(first === "Archived" ? { status: "ARCHIVED" } : {}) } })).id;
   }
   const viewing = (who: string, days: number, status: string) => prisma.viewing.create({ data: { agencyId, propertyId: flat, applicantId: people[who]!, startAt: new Date(Date.now() + days * DAY), endAt: new Date(Date.now() + days * DAY + 1_200_000), status } });
   await viewing("Offers", -3, "DONE");
   await viewing("Views", -2, "DONE");
   await viewing("Archived", -2, "DONE");
-  await viewing("Matches", 2, "CANCELLED");
+  await viewing("Cancels", 2, "CANCELLED");
   await prisma.viewing.create({ data: { agencyId, propertyId: flat, applicantId: people.Books!, startAt: londonTime(addDays(londonDay(), 3), "10:00")!, endAt: londonTime(addDays(londonDay(), 3), "10:20")!, status: "BOOKED" } });
   await prisma.deal.create({ data: { agencyId, propertyId: flat, applicantId: people.Offers!, market: "LET", name: "Offers Person", amount: 1400, offeredOn: new Date() } });
   await prisma.deal.create({ data: { agencyId, propertyId: flat, market: "LET", name: "Someone", amount: 1300, stage: "DECLINED", offeredOn: new Date() } });
@@ -59,7 +59,7 @@ after(async () => {
 test("a listing has everyone who offered, viewed or enquired, once each, keenest first", async () => {
   const rows = await on(flat);
   assert.deepEqual(rows.slice(0, 3).map((r) => r.name), ["Offers Person", "Books Person", "Views Person"]);
-  assert.deepEqual(rows.slice(3).map((r) => r.name).sort(), ["Enquires Person", "New Caller"]);
+  assert.deepEqual(rows.slice(3).map((r) => r.name).sort(), ["Cancels Person", "Enquires Person", "New Caller"]);
   assert.deepEqual(rows.slice(0, 3).map((r) => r.how), ["Offered £1,400 pcm", rows[1]!.how, "Viewed"]);
   assert.match(rows[1]!.how, /^Viewing .* 10:00$/);
   const caller = rows.find((r) => r.name === "New Caller")!;
@@ -81,6 +81,10 @@ test("the office can put someone on and take them off, but not someone who's the
   const row = (await on(flat)).filter((r) => r.name === "Matches Person");
   assert.equal(row.length, 1);
   assert.ok(row[0]!.byHand);
+  const refused = await setOnListing(by, flat, people.Matches!, false);
+  assert.ok(!refused.ok && /only listing/.test(refused.error), "nobody is left without a listing");
+  const second = await prisma.property.create({ data: { agencyId: by.agencyId, address: "3 Test Street", postcode: "BS6 6AL", market: "LET", bedrooms: 1, price: 900 } });
+  assert.ok((await setOnListing(by, second.id, people.Matches!, true)).ok);
   assert.ok((await setOnListing(by, flat, people.Matches!, false)).ok);
   assert.ok(!(await on(flat)).some((r) => r.name === "Matches Person"));
   assert.ok(!(await setOnListing(by, flat, people.Views!, false)).ok);
@@ -94,7 +98,15 @@ test("someone added from a listing goes on it, if they want that kind of place",
   const values = { firstName: "Fresh", lastName: "Face", phone: "07700 900811", minBedrooms: "1", maxPrice: "1600", listingId: flat };
   assert.ok(!(await saveApplicant(by, { ...values, market: "SALE" })).ok);
   assert.ok((await saveApplicant(by, { ...values, market: "LET" })).ok);
-  assert.equal((await on(flat)).find((r) => r.name === "Fresh Face")?.how, "Added by the office");
-  assert.ok((await saveApplicant(other, { ...values, market: "LET" })).ok);
-  assert.ok(!(await interestedIn(by.agencyId, [flat])).get(flat)!.some((r) => r.applicantId === null && r.name === "Fresh Face"));
+  assert.equal((await on(flat)).find((r) => r.name === "Fresh Face")?.how, "Interested");
+  assert.ok(!(await saveApplicant(other, { ...values, market: "LET" })).ok, "another agency's listing");
+  const { listingId: _l, ...none } = values;
+  assert.ok(!(await saveApplicant(by, { ...none, phone: "07700 900812" })).ok, "no listing");
+  const caller = await prisma.enquiry.findFirstOrThrow({ where: { agencyId: by.agencyId, name: "New Caller" } });
+  assert.ok((await saveApplicant(by, { ...none, phone: "07700 900899", enquiryId: caller.id })).ok, "the listing they enquired about");
+});
+
+test("only people who came in without a listing have none", async () => {
+  const names = async (where: object) => (await prisma.applicant.findMany({ where: { agencyId: by.agencyId, ...where }, orderBy: { firstName: "asc" } })).map((a) => a.firstName);
+  assert.deepEqual(await names({ NOT: onAListing }), ["Texted"]);
 });

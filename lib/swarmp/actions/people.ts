@@ -144,11 +144,15 @@ export const peopleChanges: Record<string, Change> = {
     },
   },
   add_applicant: {
-    description: "Add someone looking to buy or rent. They need a mobile or an email. Give enquiryId when they came from an enquiry in Reception.",
-    input: shape({ firstName: str("First name", 60), lastName: str("Last name", 60), market: oneOf(markets, "To buy (SALE) or rent (LET)"), maxPrice: int("Most they'll pay in pounds: the price, or the monthly rent", 1, 100_000_000), ...applicantFields, enquiryId: optional(id("The enquiry they came from")) }),
+    description: "Add someone as an applicant for a listing. They need a mobile or an email. Give the listing's propertyId, or the enquiryId of an enquiry in Reception that's about it.",
+    input: shape({ firstName: str("First name", 60), lastName: str("Last name", 60), market: oneOf(markets, "To buy (SALE) or rent (LET)"), maxPrice: int("Most they'll pay in pounds: the price, or the monthly rent", 1, 100_000_000), ...applicantFields, propertyId: optional(id("The listing they're interested in. Ask if you don't know")), enquiryId: optional(id("The enquiry they came from")) }),
     logged: true,
-    describe: async (i) => `add ${i.firstName} ${i.lastName} as an applicant looking to ${i.market === "SALE" ? "buy" : "rent"} (${details(i, ["firstName", "lastName", "market"])})`,
-    run: async (i, ctx) => from(await saveApplicant(ctx.user, { minBedrooms: "0", ...asValues(i) }), `Added ${i.firstName} ${i.lastName}.`, (x) => `/applicants/${x}`),
+    describe: async (i, ctx) => {
+      const about = i.propertyId ?? (i.enquiryId ? (await prisma.enquiry.findFirst({ where: { id: String(i.enquiryId), agencyId: ctx.agencyId }, select: { propertyId: true } }))?.propertyId : null);
+      const listing = await addressOf(ctx.agencyId, about);
+      return listing && `add ${i.firstName} ${i.lastName} as an applicant for ${listing}, looking to ${i.market === "SALE" ? "buy" : "rent"} (${details(i, ["firstName", "lastName", "market"])})`;
+    },
+    run: async ({ propertyId, ...i }, ctx) => from(await saveApplicant(ctx.user, { minBedrooms: "0", ...asValues(i), ...(propertyId ? { listingId: String(propertyId) } : {}) }), `Added ${i.firstName} ${i.lastName}.`, (x) => `/applicants/${x}`),
   },
   update_applicant: {
     description: "Change an applicant's details or what they're looking for. Give only what changes.",

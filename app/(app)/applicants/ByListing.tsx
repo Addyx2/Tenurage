@@ -3,9 +3,13 @@ import Link from "next/link";
 import { PropertyMedia } from "@/components/media";
 import { Avatar } from "@/components/people";
 import { street } from "@/components/PropertyCard";
+import { Badge, inputClass, subtleButtonClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
 import { interestedIn } from "@/lib/listing-applicants";
 import { money } from "@/lib/matching";
+import { STATUS_TONE, statusLabel } from "@/lib/status";
+
+import { setOnListingAction } from "./actions";
 
 interface Looking {
   id: string;
@@ -26,14 +30,17 @@ export function Initials({ name }: { name: string }) {
   return <Avatar first={words[0]!} last={words.length > 1 ? words.at(-1)! : ""} />;
 }
 
-/** Each published listing with the people interested in it, then everyone who isn't on one. */
+/** Each listing with the people interested in it: published ones first, then any others with applicants. */
 export async function ByListing({ agencyId, applicants }: { agencyId: string; applicants: Looking[] }) {
-  const listings = await prisma.property.findMany({ where: { agencyId, status: "AVAILABLE" }, orderBy: { updatedAt: "desc" } });
-  const interested = await interestedIn(agencyId, listings.map((p) => p.id));
+  const all = await prisma.property.findMany({ where: { agencyId }, orderBy: { updatedAt: "desc" } });
+  const interested = await interestedIn(agencyId, all.map((p) => p.id));
   const on = new Set([...interested.values()].flat().map((i) => i.applicantId));
-  const others = applicants.filter((a) => !on.has(a.id));
+  // Imported without one. Nobody can be added like that by hand.
+  const without = applicants.filter((a) => !on.has(a.id));
+  const published = all.filter((p) => p.status === "AVAILABLE");
   // The busiest first.
-  const sorted = [...listings].sort((x, y) => interested.get(y.id)!.length - interested.get(x.id)!.length);
+  const busiest = (list: typeof all) => [...list].sort((x, y) => interested.get(y.id)!.length - interested.get(x.id)!.length);
+  const sorted = [...busiest(published), ...busiest(all.filter((p) => p.status !== "AVAILABLE" && interested.get(p.id)!.some((i) => i.applicantId)))];
   return (
     <div className="space-y-4">
       {sorted.map((p) => {
@@ -45,6 +52,7 @@ export async function ByListing({ agencyId, applicants }: { agencyId: string; ap
               <div className="min-w-0 flex-1">
                 <h2 className="truncate text-base font-semibold"><Link href={`/listings/${p.id}/applicants`} className="hover:underline">{street(p.address)}</Link></h2>
                 <p className="tabular text-sm text-slate-500">{money(p.price, p.market)} {p.market === "SALE" ? "for sale" : "to let"} · {p.bedrooms} bed</p>
+                {p.status !== "AVAILABLE" ? <Badge tone={STATUS_TONE[p.status] ?? "slate"} className="mt-1">{statusLabel(p.status)}</Badge> : null}
               </div>
               <Link href={`/listings/${p.id}/applicants`} className="tabular shrink-0 text-sm font-medium text-slate-500 hover:text-slate-900">{people.length ? `${people.length} applicant${people.length === 1 ? "" : "s"}` : "Find people"}</Link>
             </div>
@@ -59,14 +67,26 @@ export async function ByListing({ agencyId, applicants }: { agencyId: string; ap
           </section>
         );
       })}
-      {others.length ? (
-        <section aria-label="Not on a published listing" className="rounded-card border border-line bg-white p-4 md:p-5">
-          <h2 className="text-base font-semibold">Not on a published listing <span className="tabular text-[13px] font-normal text-slate-500">{others.length}</span></h2>
-          <p className="text-sm text-slate-500">Still looking, or interested in one that isn&apos;t on the market now.</p>
-          <ul className={`mt-3 border-t border-slate-200 pt-2 ${grid}`}>
-            {others.map((a) => (
-              <li key={a.id} className="min-w-0"><Link href={`/applicants/${a.id}`} className={person}><Avatar first={a.firstName} last={a.lastName} /><span className="min-w-0"><span className="block truncate text-sm font-medium">{a.firstName} {a.lastName}</span><span className="tabular block truncate text-xs text-slate-500">{a.market === "SALE" ? "Buy" : "Rent"} · {a.minBedrooms}+ bed · {money(a.maxPrice, a.market)}</span></span></Link></li>
-            ))}
+      {without.length ? (
+        <section aria-label="Needs a listing" className="rounded-card border border-amber-200 bg-white p-4 md:p-5">
+          <h2 className="text-base font-semibold">Needs a listing <span className="tabular text-[13px] font-normal text-slate-500">{without.length}</span></h2>
+          <p className="text-sm text-slate-500">They came in without one, from an import or Reapit. Choose the listing they&apos;re interested in.</p>
+          <ul className="mt-3 divide-y divide-slate-200 border-t border-slate-200">
+            {without.map((a) => {
+              const fits = published.filter((p) => p.market === a.market);
+              return (
+                <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 sm:flex-nowrap">
+                  <Link href={`/applicants/${a.id}`} className={`${person} min-w-0 flex-1`}><Avatar first={a.firstName} last={a.lastName} /><span className="min-w-0"><span className="block truncate text-sm font-medium">{a.firstName} {a.lastName}</span><span className="tabular block truncate text-xs text-slate-500">{a.market === "SALE" ? "Buy" : "Rent"} · {a.minBedrooms}+ bed · {money(a.maxPrice, a.market)}</span></span></Link>
+                  {fits.length ? (
+                    <form action={setOnListingAction} className="flex w-full gap-2 sm:w-80">
+                      <input type="hidden" name="applicantId" value={a.id} /><input type="hidden" name="on" value="yes" /><input type="hidden" name="back" value="applicants" />
+                      <select name="propertyId" required defaultValue="" aria-label={`Listing for ${a.firstName} ${a.lastName}`} className={inputClass}><option value="" disabled>Choose a listing</option>{fits.map((p) => <option key={p.id} value={p.id}>{street(p.address)}</option>)}</select>
+                      <button className={subtleButtonClass}>Add</button>
+                    </form>
+                  ) : <span className="text-sm text-slate-500">Nothing {a.market === "SALE" ? "for sale" : "to let"} right now</span>}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}

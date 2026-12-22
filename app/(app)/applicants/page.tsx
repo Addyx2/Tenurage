@@ -18,9 +18,9 @@ export const dynamic = "force-dynamic";
 
 const slot = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-export default async function ApplicantsPage({ searchParams }: { searchParams: Promise<{ stage?: string; view?: string; deleted?: string }> }) {
+export default async function ApplicantsPage({ searchParams }: { searchParams: Promise<{ stage?: string; view?: string; deleted?: string; error?: string }> }) {
   const user = await requireUser();
-  const { stage: only, view, deleted } = await searchParams;
+  const { stage: only, view, deleted, error } = await searchParams;
   const now = new Date();
   const applicants = await prisma.applicant.findMany({
     where: { agencyId: user.agencyId, status: { not: "ARCHIVED" } },
@@ -40,6 +40,7 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
         actions={<><Link href="/import" className={subtleButtonClass}>Import</Link><Link href="/applicants/new" className={buttonClass}><Plus className="h-4 w-4" /> Add an applicant</Link></>}
       />
       {deleted ? <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Deleted, with their texts.</p> : null}
+      {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
       {applicants.length === 0 ? (
         <EmptyState icon={Users} title="No applicants yet" description="Add one, import a spreadsheet, or connect Reapit to bring yours in." action={<Link href="/applicants/new" className={buttonClass}>Add an applicant</Link>} />
       ) : (
