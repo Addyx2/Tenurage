@@ -45,6 +45,10 @@ model Agency {
   repairs      Repair[]
   tenancies    Tenancy[]
   notices      LegalNotice[]
+  landlords    Landlord[]
+  ownerships   Ownership[]
+  agreements   Agreement[]
+  legalMatters LegalMatter[]
   deals        Deal[]
   inbox        InboxItem[]
   chats        Chat[]
@@ -122,6 +126,9 @@ model Property {
   repairs    Repair[]
   tenancies  Tenancy[]
   deals      Deal[]
+  ownership  Ownership?
+  agreements Agreement[]
+  matters    LegalMatter[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -720,6 +727,156 @@ model LegalNotice {
 
   @@index([agencyId, status])
   @@index([tenancyId])
+}
+
+/// Someone who owns a property on the agency's books: a landlord, or the
+/// seller of one for sale. What's due on them comes from lib/legals/owners.ts.
+/// They're archived, never deleted, so what was paid or agreed still reads.
+model Landlord {
+  id            String    @id @default(cuid())
+  agencyId      String
+  /// PERSON | COMPANY
+  kind          String    @default("PERSON")
+  /// As it is on the title.
+  name          String
+  /// COMPANY: its number at Companies House, and who to ask for.
+  companyNumber String?
+  contact       String    @default("")
+  /// "+44…", the way Tenurage texts it.
+  phone         String?
+  email         String?
+  /// Where their post goes.
+  address       String    @default("")
+  /// They usually live outside the UK, so rent may have tax taken off it.
+  abroad        Boolean   @default(false)
+  /// The reference on HMRC's approval to pay them without taking tax off.
+  taxApproval   String    @default("")
+  /// When their identity was checked, against the sanctions list too.
+  identityOn    DateTime? @db.Date
+  notes         String    @default("")
+  archivedAt    DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  agency     Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  shares     OwnershipShare[]
+  agreements Agreement[]
+  matters    LegalMatter[]
+
+  @@index([agencyId, archivedAt])
+}
+
+/// Who owns a property now, and how it's held.
+model Ownership {
+  id                String    @id @default(cuid())
+  agencyId          String
+  propertyId        String    @unique
+  /// FREEHOLD | LEASEHOLD | SHARE | COMMONHOLD; null when nobody has said.
+  tenure            String?
+  /// SOLE | JOINT (joint tenants) | COMMON (tenants in common)
+  held              String    @default("SOLE")
+  titleNumber       String    @default("")
+  /// When the agency saw proof they own it.
+  provedOn          DateTime? @db.Date
+  /// LEASEHOLD and SHARE.
+  leaseEndsOn       DateTime? @db.Date
+  /// The freeholder or managing agent, to ask about the building.
+  freeholder        String    @default("")
+  /// NONE (not needed) | ASKED | GIVEN; null when nobody has said. To let it.
+  lenderConsent     String?
+  freeholderConsent String?
+  /// Where the agency keeps the title documents (https).
+  link              String?
+  notes             String    @default("")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  agency   Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  owners   OwnershipShare[]
+
+  @@index([agencyId])
+}
+
+model OwnershipShare {
+  ownershipId String
+  landlordId  String
+  /// Hundredths of a percent. A property's shares always add up to 10000.
+  shareBp     Int
+
+  ownership Ownership @relation(fields: [ownershipId], references: [id], onDelete: Cascade)
+  landlord  Landlord  @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+
+  @@id([ownershipId, landlordId])
+  @@index([landlordId])
+}
+
+/// The agency's terms with a landlord or seller, for one property.
+model Agreement {
+  id               String    @id @default(cuid())
+  agencyId         String
+  propertyId       String
+  /// Whoever signed it.
+  landlordId       String
+  /// LET_ONLY | RENT_COLLECTION | MANAGED | SOLE_AGENCY | MULTI_AGENCY
+  kind             String
+  /// Null until it's signed.
+  signedOn         DateTime? @db.Date
+  /// Signed away from the office or online, so they may have 14 days to cancel.
+  signedAway       Boolean   @default(false)
+  startOn          DateTime  @db.Date
+  /// The last day of any fixed period. It carries on after that until ended.
+  fixedUntil       DateTime? @db.Date
+  noticeDays       Int?
+  endedOn          DateTime? @db.Date
+  /// Of the rent or the sale price, in hundredths of a percent, including VAT.
+  feeBp            Int?
+  /// A fixed fee, including VAT.
+  feePence         Int?
+  /// MANAGED: what the agency can spend on a repair without asking.
+  repairLimitPence Int?
+  link             String?
+  notes            String    @default("")
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  landlord Landlord @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, endedOn])
+  @@index([propertyId])
+  @@index([landlordId])
+}
+
+/// Any other legal thing with a date or a paper trail: a dispute, a court
+/// claim, a power of attorney.
+model LegalMatter {
+  id          String    @id @default(cuid())
+  agencyId    String
+  /// The kinds are in lib/legals/owners.ts.
+  kind        String    @default("other")
+  title       String
+  propertyId  String?
+  landlordId  String?
+  /// The next date that matters, and what happens then.
+  nextOn      DateTime? @db.Date
+  nextWhat    String    @default("")
+  reference   String    @default("")
+  link        String?
+  notes       String    @default("")
+  closedOn    DateTime? @db.Date
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  landlord Landlord? @relation(fields: [landlordId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, closedOn])
 }
 
 /// Something for a person in Teamline to handle, sent by Reception, Swarmp,
