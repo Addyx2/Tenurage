@@ -248,6 +248,8 @@ model Linkbot {
   waveGapMins   Int      @default(30)
   /// Hours before a viewing to text a reminder.
   reminderHours Int      @default(24)
+  /// New enquiries: "auto" (Swarmp answers and books) or "approve" (it drafts, a person sends).
+  reception     String   @default("auto")
   number        String?
   numberSid     String?
   /// none | buying | active | failed
@@ -432,6 +434,13 @@ model Enquiry {
   draft       String?
   draftStatus String?
   draftAt     DateTime?
+  /// Swarmp talks to them itself while status is AI, and has done if it's anything else.
+  auto        Boolean   @default(false)
+  /// When Swarmp should next answer them. Null while it waits for them.
+  nextAt      DateTime?
+  /// What Swarmp booked, e.g. "Viewing at 14 Cotham Grove, Sat 2 Jan 10:20", and where it is.
+  outcome     String?
+  outcomeHref String?
   reply       String?
   repliedAt   DateTime?
   routedAt    DateTime?
@@ -447,6 +456,7 @@ model Enquiry {
   @@unique([agencyId, source, externalId])
   @@index([agencyId, status, createdAt])
   @@index([agencyId, phone])
+  @@index([nextAt])
 }
 
 /// One certificate, licence, test or membership. Renewing adds a record and

@@ -53,7 +53,7 @@ export async function claimForDraft(agencyId: string, id: string, now = new Date
   if (!aiAvailable()) return false;
   const claimed = await prisma.enquiry.updateMany({
     where: { id, agencyId, status: { not: "DONE" }, OR: [{ draftStatus: null }, { draftStatus: { not: "DRAFTING" } }, { draftAt: { lt: new Date(now.getTime() - STUCK_MS) } }] },
-    data: { status: "AI", assigneeId: null, routedAt: now, draftStatus: "DRAFTING", draftAt: now },
+    data: { status: "AI", auto: false, nextAt: null, assigneeId: null, routedAt: now, draftStatus: "DRAFTING", draftAt: now },
   });
   return claimed.count > 0;
 }

@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 
-// Bookings the office makes, moves and cancels itself. Taking a slot is
+// Bookings the office makes, moves and cancels itself, and those Swarmp makes in Reception. Taking a slot is
 // atomic, as it is for Swarmp Push, so the two can't give one slot to two people.
 // A cancelled booking stays in the applicant's history, and its time opens
 // again as a new slot.
@@ -11,10 +11,10 @@ export type Taken = { ok: true; viewingId: string } | { ok: false; error: string
 
 const GONE = "That slot isn't free any more. Choose another.";
 
-async function take(tx: Prisma.TransactionClient, agencyId: string, viewingId: string, applicantId: string): Promise<boolean> {
+async function take(tx: Prisma.TransactionClient, agencyId: string, viewingId: string, applicantId: string, via: "office" | "linkbot" = "office"): Promise<boolean> {
   const took = await tx.viewing.updateMany({
     where: { id: viewingId, agencyId, status: "OPEN", startAt: { gt: new Date() } },
-    data: { status: "BOOKED", applicantId, bookedVia: "office", bookedAt: new Date(), reminderAt: null },
+    data: { status: "BOOKED", applicantId, bookedVia: via, bookedAt: new Date(), reminderAt: null },
   });
   return took.count === 1;
 }
@@ -29,13 +29,13 @@ async function release(tx: Prisma.TransactionClient, agencyId: string, viewingId
   return true;
 }
 
-export async function bookSlot(agencyId: string, viewingId: string, applicantId: string): Promise<Taken> {
+export async function bookSlot(agencyId: string, viewingId: string, applicantId: string, via?: "office" | "linkbot"): Promise<Taken> {
   const applicant = await prisma.applicant.findFirst({ where: { id: applicantId, agencyId, status: { not: "ARCHIVED" } }, select: { id: true } });
   if (!applicant) return { ok: false, error: "Choose who's viewing." };
   const slot = await prisma.viewing.findFirst({ where: { id: viewingId, agencyId }, select: { propertyId: true } });
   if (!slot) return { ok: false, error: GONE };
   if (await prisma.viewing.findFirst({ where: { propertyId: slot.propertyId, applicantId, status: "BOOKED", startAt: { gt: new Date() } }, select: { id: true } })) return { ok: false, error: "They already have a viewing booked here. Move that one instead." };
-  if (!(await take(prisma, agencyId, viewingId, applicantId))) return { ok: false, error: GONE };
+  if (!(await take(prisma, agencyId, viewingId, applicantId, via))) return { ok: false, error: GONE };
   // Swarmp Push may have invited them too: that invitation is answered.
   await prisma.viewingInvite.updateMany({ where: { applicantId, status: "SENT", campaign: { agencyId, propertyId: slot.propertyId } }, data: { status: "BOOKED", viewingId, answeredAt: new Date() } });
   return { ok: true, viewingId };
