@@ -1,8 +1,13 @@
+import type { Agreement } from "@prisma/client";
+
 import type { Tool } from "@/lib/ai";
 import { AGENCY_KINDS, KINDS, PROPERTY_KINDS, REGIONS } from "@/lib/compliance";
 import { saveRecord, setRegion } from "@/lib/compliance-save";
 import { complianceItems, day, hrefFor } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
+import { idFromHref } from "@/lib/files/types";
+import { agreementItems, agreementLabel, landlordItems, matterStatus, ownershipItems, percent, type OwnerItem } from "@/lib/legals/owners";
+import { agreementFacts, collectsFor, landlordFacts, liveOn, matterFacts, ownerItems, ownershipFacts, rentFrom } from "@/lib/legals/owners-store";
 import { closeNotice, endTenancy, recordPaperwork, saveNotice, saveTenancy } from "@/lib/legals/save";
 import { GROUNDS, NOTICE_KINDS, noticeStatus, tenancyItems } from "@/lib/legals/rules";
 import { legalItems, noticeFacts, tenancyFacts } from "@/lib/legals/store";
@@ -23,6 +28,13 @@ const line = async (agencyId: string, tenancyId: unknown) => {
   const t = await prisma.tenancy.findFirst({ where: { id: String(tenancyId), agencyId }, include: { property: { select: { address: true } } } });
   return t && `${t.tenants}'s tenancy at ${t.property.address}`;
 };
+/** A document's link, and its fileId when it's kept in Docs. */
+const document = (link: string | null) => ({ link, fileId: idFromHref(link) });
+const checks = (items: OwnerItem[]) => items.map((i) => ({ what: i.label, state: i.status.state, status: i.status.label }));
+const agreementOf = (a: Agreement & { landlord: { name: string; kind: string } }, today: string) => {
+  const f = agreementFacts(a);
+  return { agreementId: a.id, title: `${agreementLabel(a.kind)} agreement`, kind: a.kind, with: a.landlord.name, landlordId: a.landlordId, status: f.endedOn && f.endedOn < today ? "ended" : f.startOn > today ? "coming" : "current", signedOn: f.signedOn, startOn: f.startOn, fixedUntil: f.fixedUntil, endedOn: f.endedOn, noticeDays: a.noticeDays, feeIncludingVat: { percent: a.feeBp === null ? null : percent(a.feeBp), fixed: a.feePence === null ? null : poundsLabel(a.feePence) }, repairLimit: a.repairLimitPence === null ? null : poundsLabel(a.repairLimitPence), ...document(a.link), notes: a.notes, checks: checks(agreementItems(f, today)) };
+};
 const notice = (agencyId: string, noticeId: unknown) => prisma.legalNotice.findFirst({ where: { id: String(noticeId), agencyId }, include: { tenancy: { select: { id: true, tenants: true } } } });
 
 const tenancyFields = {
@@ -42,16 +54,18 @@ const tenancyFields = {
 
 export const legalReads: Record<string, Tool<OfficeCtx>> = {
   due: {
-    description: "What's overdue, due soon or missing across Compliance (certificates, licences, memberships) and Legals (tenancy paperwork and notices), most urgent first.",
+    description: "What's overdue, due soon or missing across Compliance (certificates, licences, memberships) and Legals (tenancy paperwork, notices, landlords, ownerships, agreements and other legal records), most urgent first.",
     input: shape({ area: optional(oneOf(["compliance", "legals"] as const, "Only one of them")) }),
     run: async ({ area }, ctx) => {
-      const [c, l] = await Promise.all([area === "legals" ? [] : complianceItems(ctx.agencyId), area === "compliance" ? [] : legalItems(ctx.agencyId)]);
+      const [c, l, o] = await Promise.all([area === "legals" ? [] : complianceItems(ctx.agencyId), area === "compliance" ? [] : legalItems(ctx.agencyId), area === "compliance" ? [] : ownerItems(ctx.agencyId)]);
       const need = <T extends { status: { state: string } }>(items: T[]) => items.filter((i) => ["overdue", "soon", "missing"].includes(i.status.state));
       const cs = need(c);
       const ls = need(l);
+      const os = need(o);
       return {
         compliance: { total: cs.length, items: cs.slice(0, 40).map((i) => ({ what: KINDS[i.kind].label, kind: i.kind, propertyId: i.property?.id, where: i.property?.address ?? "The agency", state: i.status.state, status: i.status.label })) },
         legals: { total: ls.length, items: ls.slice(0, 40).map((i) => ({ what: i.label, tenancyId: i.tenancyId, tenants: i.tenants, where: i.address, state: i.status.state, status: i.status.label })) },
+        owners: { total: os.length, items: os.slice(0, 40).map((i) => ({ what: i.label, about: i.about, detail: i.detail, page: i.href, state: i.status.state, status: i.status.label })) },
       };
     },
   },
@@ -66,13 +80,63 @@ export const legalReads: Record<string, Tool<OfficeCtx>> = {
     },
   },
   tenancy: {
-    description: "One tenancy in full: rent, deposit, paperwork and what's due, and any notices.",
+    description: "One tenancy in full: rent, deposit and its protection, paperwork and what's due, notices, who owns the property, and its agreements: the tenancy agreement, and the agency's own with the landlord. A fileId is the copy in Docs. Tenurage doesn't record when a tenancy agreement was signed, so never say when.",
     input: shape({ tenancyId: id("Tenancy id") }),
     run: async ({ tenancyId }, ctx) => {
-      const t = await prisma.tenancy.findFirst({ where: { id: String(tenancyId), agencyId: ctx.agencyId }, include: { property: { select: { id: true, address: true } }, notices: { orderBy: { createdAt: "desc" } } } });
+      const t = await prisma.tenancy.findFirst({ where: { id: String(tenancyId), agencyId: ctx.agencyId }, include: { property: { select: { id: true, address: true, ownership: { include: { owners: { include: { landlord: { select: { name: true } } } } } }, agreements: { include: { landlord: { select: { name: true, kind: true } } }, orderBy: { startOn: "desc" } } } }, notices: { orderBy: { createdAt: "desc" } } } });
       if (!t) return { error: "Not found" };
       const f = tenancyFacts(t);
-      return { tenants: t.tenants, phone: t.phone, email: t.email, propertyId: t.property.id, address: t.property.address, ...f, depositPence: undefined, deposit: t.depositPence === null ? null : poundsLabel(t.depositPence), depositScheme: t.depositScheme, notes: t.notes, paperwork: tenancyItems(f, londonDay()).map((i) => ({ item: i.key, what: i.label, state: i.status.state, status: i.status.label })), notices: t.notices.map((n) => ({ noticeId: n.id, kind: n.kind, grounds: n.grounds, newRent: n.newRent, given: day(n.servedOn), takesEffect: day(n.effectiveOn), status: noticeStatus(noticeFacts(n), londonDay()).label })) };
+      const today = londonDay();
+      // The landlord's agreements that ran during this tenancy, not ones from before or after it.
+      const during = t.property.agreements.filter((a) => (!t.endOn || a.startOn <= t.endOn) && (!a.endedOn || a.endedOn >= t.startOn));
+      const agreements = [{ title: "Tenancy agreement", kind: "TENANCY", with: t.tenants, status: f.endOn && f.endOn < today ? "ended" : f.startOn > today ? "coming" : "current", startOn: f.startOn, endedOn: f.endOn, ...document(t.link) }, ...during.map((a) => agreementOf(a, today))];
+      return { agreements, landlords: t.property.ownership?.owners.map((o) => ({ landlordId: o.landlordId, name: o.landlord.name, share: percent(o.shareBp) })) ?? [], tenants: t.tenants, phone: t.phone, email: t.email, propertyId: t.property.id, address: t.property.address, ...f, depositPence: undefined, deposit: t.depositPence === null ? null : poundsLabel(t.depositPence), depositScheme: t.depositScheme, notes: t.notes, paperwork: tenancyItems(f, londonDay()).map((i) => ({ item: i.key, what: i.label, state: i.status.state, status: i.status.label })), notices: t.notices.map((n) => ({ noticeId: n.id, kind: n.kind, grounds: n.grounds, newRent: n.newRent, given: day(n.servedOn), takesEffect: day(n.effectiveOn), status: noticeStatus(noticeFacts(n), londonDay()).label })) };
+    },
+  },
+  landlords: {
+    description: "Landlords and sellers the agency acts for, by name, contact or phone; or all of them.",
+    input: shape({ search: optional(str("Part of a name, contact, email or phone number", 80)) }),
+    run: async ({ search }, ctx) => {
+      const has = { contains: String(search ?? ""), mode: "insensitive" as const };
+      const digits = String(search ?? "").replace(/\D/g, "").replace(/^0/, "");
+      const where = { agencyId: ctx.agencyId, archivedAt: null, ...(search ? { OR: [{ name: has }, { contact: has }, { email: has }, ...(digits.length > 4 ? [{ phone: { contains: digits } }] : [])] } : {}) };
+      const [total, rows] = await Promise.all([prisma.landlord.count({ where }), prisma.landlord.findMany({ where, include: { shares: { select: { ownership: { select: { property: { select: { address: true } } } } } } }, orderBy: { name: "asc" }, take: 60 })]);
+      return { total, landlords: rows.map((l) => ({ landlordId: l.id, name: l.name, contact: l.contact, phone: l.phone, email: l.email, owns: l.shares.map((s) => s.ownership.property.address) })) };
+    },
+  },
+  landlord: {
+    description: "One landlord or seller in full: how to reach them, checks, what they own, their agreements and other legal records.",
+    input: shape({ landlordId: id("Landlord id") }),
+    run: async ({ landlordId }, ctx) => {
+      const where = { id: String(landlordId), agencyId: ctx.agencyId };
+      const today = londonDay();
+      const [l, rent] = await Promise.all([
+        prisma.landlord.findFirst({ where, include: { shares: { include: { ownership: { include: { property: { select: { id: true, address: true } } } } } }, agreements: { include: { landlord: { select: { name: true, kind: true } }, property: { select: { address: true } } }, orderBy: { startOn: "desc" } }, matters: true } }),
+        prisma.landlord.findFirst({ where, include: rentFrom(today) }),
+      ]);
+      if (!l || !rent) return { error: "Not found" };
+      return {
+        name: l.name, kind: l.kind, companyNumber: l.companyNumber, contact: l.contact, phone: l.phone, email: l.email, address: l.address, livesAbroad: l.abroad, archived: !!l.archivedAt, notes: l.notes,
+        checks: checks(landlordItems(landlordFacts(l), collectsFor(rent))),
+        owns: l.shares.map((s) => ({ propertyId: s.ownership.property.id, address: s.ownership.property.address, share: percent(s.shareBp) })),
+        agreements: l.agreements.map((a) => ({ address: a.property.address, ...agreementOf(a, today) })),
+        otherRecords: l.matters.map((m) => ({ title: m.title, next: m.nextWhat, status: matterStatus(matterFacts(m), today).label })),
+      };
+    },
+  },
+  ownership: {
+    description: "Who owns one property and how: owners and shares, tenure, title, lease, consents to let, and the agency's agreement on it now.",
+    input: shape({ propertyId: id("Property id") }),
+    run: async ({ propertyId }, ctx) => {
+      const today = londonDay();
+      const p = await prisma.property.findFirst({ where: { id: String(propertyId), agencyId: ctx.agencyId }, include: { ownership: { include: { owners: { include: { landlord: true } } } }, agreements: { where: liveOn(today), include: { landlord: { select: { name: true, kind: true } } } } } });
+      if (!p) return { error: "Not found" };
+      const o = p.ownership;
+      return {
+        address: p.address,
+        ownership: o ? { owners: o.owners.map((x) => ({ landlordId: x.landlordId, name: x.landlord.name, phone: x.landlord.phone, email: x.landlord.email, share: percent(x.shareBp) })), held: o.held, tenure: o.tenure, titleNumber: o.titleNumber, leaseEndsOn: day(o.leaseEndsOn), freeholder: o.freeholder, ...document(o.link), notes: o.notes, checks: checks(ownershipItems(ownershipFacts(o, p.market))) } : null,
+        agreements: p.agreements.map((a) => agreementOf(a, today)),
+      };
     },
   },
 };
