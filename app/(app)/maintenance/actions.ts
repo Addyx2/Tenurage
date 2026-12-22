@@ -13,6 +13,7 @@ import { toE164 } from "@/lib/integrations/phone";
 import { isUrgency, urgencyOf } from "@/lib/maintenance/rules";
 import { poundsLabel, toPence } from "@/lib/pounds";
 import { londonTime } from "@/lib/time";
+import { closeInbox, repairKey, sendToInbox, withdrawInbox } from "@/lib/teamline/inbox";
 
 const repairSchema = z.object({
   propertyId: z.string().min(1, "Choose the property"),
@@ -88,6 +89,8 @@ export async function arrangeAction(form: FormData): Promise<void> {
   if (changes.length) {
     await prisma.repair.update({ where: { id: r.id }, data: { partnerId: partner?.id ?? null, assigneeId: assignee?.id ?? null, visitAt } });
     await note(user, r.id, changes.join(" "));
+    if (assignee && assignee.id !== r.assigneeId) await sendToInbox(user.agencyId, { from: "office", kind: "repair", title: `${r.title} at ${street(r.property.address)}`, body: visitAt ? `Visit booked for ${when.format(visitAt)}.` : "Yours to look after.", href: `/maintenance/${r.id}`, urgent: r.urgency === "EMERGENCY", userId: assignee.id, sentById: user.id, repairId: r.id });
+    else if (!assignee && r.assigneeId) await withdrawInbox(user.agencyId, repairKey(r.id));
     await recordAudit(user, { action: "repair.arrange", summary: `${street(r.property.address)}: ${changes.join(" ")}`, targetType: "repair", targetId: r.id });
   }
   back(r.id);
@@ -112,6 +115,7 @@ export async function closeRepairAction(form: FormData): Promise<void> {
   if (!fixed && !v.body) back(r.id, "Say why it isn't needed.");
   const { count } = await prisma.repair.updateMany({ where: { id: r.id, status: "OPEN" }, data: { status: fixed ? "DONE" : "CANCELLED", doneAt: new Date(), costPence } });
   if (count) {
+    await closeInbox(user.agencyId, repairKey(r.id), user.id);
     await note(user, r.id, [fixed ? "Fixed." : "Not needed.", costPence !== null ? `Cost ${poundsLabel(costPence)}.` : null, v.body || null].filter(Boolean).join(" "));
     await recordAudit(user, { action: "repair.close", summary: `${fixed ? "Finished" : "Closed"} a repair at ${r.property.address}`, targetType: "repair", targetId: r.id });
   }
