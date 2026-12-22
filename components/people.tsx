@@ -1,5 +1,6 @@
 import { ASSISTANT } from "@/lib/assistant";
-import { MessageSquare, Navigation, Phone } from "lucide-react";
+import Link from "next/link";
+import { MessageSquare, Navigation, Phone, Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -15,9 +16,10 @@ const pill = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap 
 
 /**
  * Call and text a person from their phone, and directions to a property.
+ * `push` (who, as /push/new takes it: "user:<id>") adds a button to have Swarmp Push do it.
  * `compact` shows round icon buttons; otherwise labelled pills that share the row.
  */
-export function ContactButtons({ phone, name, directions, compact = false, className }: { phone: string | null; name: string; directions?: string; compact?: boolean; className?: string }) {
+export function ContactButtons({ phone, name, directions, push, compact = false, className }: { phone: string | null; name: string; directions?: string; push?: string; compact?: boolean; className?: string }) {
   if (compact) {
     return (
       <div className={cn("flex shrink-0 gap-1.5", className)}>
@@ -25,6 +27,7 @@ export function ContactButtons({ phone, name, directions, compact = false, class
           <>
             <a href={`tel:${phone}`} aria-label={`Call ${name}`} className={cn(pill, "h-9 w-9")}><Phone className="h-4 w-4" /></a>
             <a href={`sms:${phone}`} aria-label={`Text ${name}`} className={cn(pill, "h-9 w-9")}><MessageSquare className="h-4 w-4" /></a>
+            {push ? <Link href={`/push/new?to=${encodeURIComponent(push)}`} title="Text or call with Swarmp Push" aria-label={`Text or call ${name} with Swarmp Push`} className={cn(pill, "h-9 w-9")}><Sparkles className="h-4 w-4 text-ai-500" /></Link> : null}
           </>
         ) : null}
         {directions ? <a href={directions} target="_blank" rel="noreferrer" aria-label="Directions" className={cn(pill, "h-9 w-9")}><Navigation className="h-4 w-4" /></a> : null}
@@ -37,6 +40,7 @@ export function ContactButtons({ phone, name, directions, compact = false, class
         <>
           <a href={`tel:${phone}`} aria-label={`Call ${name}`} className={cn(pill, "flex-1 px-4 py-2.5 sm:flex-none")}><Phone className="h-4 w-4" /> Call</a>
           <a href={`sms:${phone}`} aria-label={`Text ${name}`} className={cn(pill, "flex-1 px-4 py-2.5 sm:flex-none")}><MessageSquare className="h-4 w-4" /> Text</a>
+          {push ? <Link href={`/push/new?to=${encodeURIComponent(push)}`} className={cn(pill, "flex-1 px-4 py-2.5 sm:flex-none")}><Sparkles className="h-4 w-4 text-ai-500" /> Swarmp Push</Link> : null}
         </>
       ) : (
         <span className="py-2 text-sm text-slate-500">No mobile number</span>

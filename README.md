@@ -2,9 +2,14 @@
 
 The AI-run estate and letting agency, part of Aultrum.
 
-- **Launchpad**: the day at a glance, and what needs you.
-- **Properties, Applicants, Viewings**: the agency's books.
-- **Reception**: where enquiries land. Texts from people the agency doesn't know and anything Swarmp Push passes on arrive by themselves; calls, emails and portal enquiries are added by hand. Each is triaged by plain rules (`lib/reception/triage.ts`) and sent to Swarmp, which drafts a reply for someone to check, or to Teamline, the agency's own people. A new source only has to call `receiveEnquiry`.
+- **Today**: the day at a glance, and what needs you.
+- **Platform**: what everything else works from.
+  - **Properties**: every property on the books. **Listings**: the ones on the market, and what each advert still lacks. Nothing is sent to the portals yet.
+  - **Teamline**: the agency's own staff, what each has on, and (for admins) who can sign in.
+  - **Partners**: people outside the agency: contractors, solicitors, referencing firms.
+  - **Calendar**: viewings, appointments and compliance dates in one month view. A feature with dates of its own adds a source in `lib/calendar.ts`. `/viewings`, where viewings are marked, opens from it.
+- **Applicants**: who's looking, and how far along they are.
+- **Reception**: where enquiries land. Texts from people the agency doesn't know and anything Swarmp Push passes on arrive by themselves; calls, emails and portal enquiries are added by hand. Each is triaged by plain rules (`lib/reception/triage.ts`) and sent to Swarmp, which drafts a reply for someone to check, or to Teamline. A new source only has to call `receiveEnquiry`.
 - **Swarmp Push** (once Linkbot; the code still says `linkbot`): texts and calls people for the office: Teamline, applicants, partners or any UK number (`lib/push`). A call says it's automated, waits for 1, reads the office's message, and takes an answer in words or puts them through to the office phone. A colleague's answer goes back to whoever asked; anyone else's lands in Reception. It also texts matched applicants about viewings in waves, books the first to reply YES, sends reminders and asks how it went. The office can text it too; anything that changes something waits for YES and a code.
 - **Swarmp**: ask about the agency in plain English; changes it proposes wait for your approval.
 - **Docs**: drafts particulars, viewing confirmations and letters. What Tenurage doesn't hold is left as `[add …]`, never guessed. No tenancy agreements or legal notices.

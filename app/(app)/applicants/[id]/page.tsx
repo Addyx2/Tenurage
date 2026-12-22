@@ -48,7 +48,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
             <p className="mt-1 text-[15px] text-slate-500">{a.market === "SALE" ? "Buying" : "Renting"} · {a.minBedrooms}+ beds · up to {money(a.maxPrice, a.market)} · {a.areas.join(", ") || "anywhere"}</p>
           </div>
         </div>
-        <div className="flex w-full flex-wrap gap-2 md:w-auto"><ContactButtons phone={a.phone} name={name} /><Link href={`/applicants/${a.id}/edit`} className={subtleButtonClass}>Edit</Link></div>
+        <div className="flex w-full flex-wrap gap-2 md:w-auto"><ContactButtons push={`applicant:${a.id}`} phone={a.phone} name={name} /><Link href={`/applicants/${a.id}/edit`} className={subtleButtonClass}>Edit</Link></div>
       </header>
 
       {/* Where they are: new → viewing booked → viewed → offer → let/sold. */}

@@ -55,7 +55,7 @@ export default async function NewPushPage({ searchParams }: { searchParams: Prom
         <Card className="p-5">
           <h3 className={h2}>{TEAMLINE}</h3>
           {team.length === 0 ? <p className="mt-2 text-sm text-slate-500">Nobody else is in your team yet.</p> : (
-            <ul className="mt-2">{team.map((u) => <Row key={u.id} href={u.mobile ? `/push/texts/user-${u.id}` : undefined} first={u.firstName} last={u.lastName} name={`${u.firstName} ${u.lastName}`} detail={u.mobile ? (u.role === "ADMIN" ? "Admin" : "Negotiator") : "No mobile: an admin adds it in Settings"} />)}</ul>
+            <ul className="mt-2">{team.map((u) => <Row key={u.id} href={u.mobile ? `/push/texts/user-${u.id}` : undefined} first={u.firstName} last={u.lastName} name={`${u.firstName} ${u.lastName}`} detail={u.mobile ? (u.role === "ADMIN" ? "Admin" : "Negotiator") : "No mobile: an admin adds it in Swarmp Push settings"} />)}</ul>
           )}
         </Card>
         <Card className="p-5">

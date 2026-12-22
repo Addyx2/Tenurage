@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 
 import { receiveEnquiry } from "../lib/reception/enquiries";
 
-import { addDays, londonDay } from "../lib/time";
+import { addDays, londonDay, londonTime } from "../lib/time";
 
 const prisma = new PrismaClient();
 
@@ -76,6 +76,25 @@ async function main() {
       { propertyId: whiteladies!.id, kind: "gas", notNeeded: true, notes: "All electric, no gas supply." },
       { propertyId: null, kind: "redress", issuedOn: on(-320), expiresOn: on(45) },
     ].map((r) => ({ agencyId: agency.id, ...r })),
+  });
+
+  const partners = [];
+  for (const p of [
+    { name: "Harbour Heating", kind: "contractor", trade: "Gas engineer", contact: "Rosa Lind", phone: "+447700900301", email: "rosa@harbour.example", areas: ["BS6", "BS7", "BS8"], notes: "Call-out £60. Weekends for emergencies only." },
+    { name: "Bright Spark Electrical", kind: "contractor", trade: "Electrician", contact: "Imran Aziz", phone: "+447700900302" },
+    { name: "Fenwick & Rowe", kind: "solicitor", trade: "Landlords' solicitor", contact: "Grace Fenwick", phone: "+441174960101", email: "grace@fenwickrowe.example" },
+    { name: "CheckRight", kind: "referencing", email: "refs@checkright.example" },
+    { name: "Clear Inventories", kind: "inventory", contact: "Joe Marsh", phone: "+447700900304", areas: ["Bristol"] },
+    { name: "Old Town Plumbing", kind: "contractor", trade: "Plumber", archivedAt: new Date() },
+  ]) partners.push(await prisma.partner.create({ data: { agencyId: agency.id, ...p } }));
+  const sam = await prisma.user.findUniqueOrThrow({ where: { email: "sam@tenurage.demo" } });
+  const day = (n: number) => addDays(londonDay(), n);
+  await prisma.calendarEvent.createMany({
+    data: [
+      { title: "Boiler check", startAt: londonTime(day(1), "09:30")!, endAt: londonTime(day(1), "10:30")!, propertyId: cotham!.id, partnerId: partners[0]!.id },
+      { title: "Valuation in Redland", startAt: londonTime(day(2), "14:00")!, endAt: londonTime(day(2), "14:45")!, userId: sam.id },
+      { title: "Move-in day", startAt: londonTime(day(5))!, endAt: londonTime(day(6))!, allDay: true, propertyId: whiteladies!.id },
+    ].map((e) => ({ agencyId: agency.id, ...e })),
   });
 
   await prisma.linkbot.create({ data: { agencyId: agency.id } });
