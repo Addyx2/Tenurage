@@ -17,13 +17,19 @@ enum Role {
 }
 
 model Agency {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  phone     String?
-  email     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  phone       String?
+  email       String?
+  /// solo | mega | ultra | enterprise: what each comes with is in lib/plans/plans.ts.
+  plan        String   @default("solo")
+  /// The most its meter may reach in a month past its included credits, in pounds. Null until an admin says.
+  meterLimit  Int?
+  /// The last warning about credits its admins had, "2027-01:2". See lib/plans/usage.ts.
+  creditsTold String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   users        User[]
   properties   Property[]
@@ -68,6 +74,22 @@ model Agency {
   walkthroughs Walkthrough[]
   signOffs     WalkthroughSignOff[]
   comparisons  WalkthroughComparison[]
+  creditUse    CreditUse[]
+}
+
+/// Swarmp credits an agency used in a day, by what for. See lib/plans/usage.ts.
+model CreditUse {
+  agencyId String
+  day      DateTime @db.Date
+  /// swarmp | reception | docs | walkthroughs | texts | calls
+  kind     String
+  /// Millionths of a pound, at the prices agencies pay.
+  amount   Int
+  times    Int
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@id([agencyId, day, kind])
 }
 
 model User {
@@ -427,6 +449,8 @@ model LiveCall {
   handled    String[]  @default([])
   /// OFFICE: put them through next. THROUGH: the office answered.
   next       String?
+  /// When Swarmp left the call for the office to take it.
+  handedAt   DateTime?
   /// Why a person has to follow it up, when one does.
   followUp   String?
   summary    String?

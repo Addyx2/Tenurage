@@ -8,6 +8,7 @@ import { syncStaleReapit } from "@/lib/integrations/reapit";
 import { INTEREST } from "@/lib/reception/triage";
 import { mismatch, money } from "@/lib/matching";
 import { tickPayments } from "@/lib/payments/bank";
+import { spent } from "@/lib/plans/usage";
 import { nextTextingTime, textingHours } from "@/lib/time";
 
 import { retryWaitingNumbers } from "./number";
@@ -62,6 +63,8 @@ export async function startCampaign(agencyId: string, propertyId: string, starte
   const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { waveSize: true, waveGapMins: true } });
   if (!bot) return { ok: false, error: "Set up Swarmp Push first, in its Settings." };
   if (!(await smsSender(agencyId))) return { ok: false, error: "Swarmp Push can't text yet. See its Settings." };
+  const out = await spent(agencyId);
+  if (out) return { ok: false, error: out };
   const pool = await candidates(agencyId, propertyId);
   const unasked = pool.skipped.filter((s) => s.reason === NOT_AGREED).length;
   if (!pool.ranked.length && unasked) return { ok: false, error: `${unasked === 1 ? "The one person who matches hasn't" : `The ${unasked} people who match haven't`} agreed to marketing texts. Record it on their page in the Directory once they have.` };
@@ -85,8 +88,8 @@ async function openSlots(propertyId: string) {
 /** Texts the next few applicants. Only texts that went out count as invited; `failed` is why one didn't. */
 async function runWave(campaign: ViewingCampaign, now: Date): Promise<{ invited: number; failed?: string }> {
   const later = () => prisma.viewingCampaign.update({ where: { id: campaign.id }, data: { nextWaveAt: new Date(now.getTime() + campaign.waveGapMins * 60_000) } });
-  // Texting switched off, or its number not ready: wait, rather than use up people's invitations.
-  if (!(await smsSender(campaign.agencyId))) {
+  // Texting switched off, its number not ready or the month's credits used up: wait, rather than use up people's invitations.
+  if (!(await smsSender(campaign.agencyId)) || (await spent(campaign.agencyId))) {
     await later();
     return { invited: 0 };
   }

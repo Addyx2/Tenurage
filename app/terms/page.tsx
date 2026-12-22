@@ -15,7 +15,7 @@ export default function TermsPage() {
       intro={<p>These terms are the agreement between your agency (&ldquo;you&rdquo;) and {COMPANY.name} (&ldquo;we&rdquo;) for using Tenurage. By creating an agency, you accept them for the business and confirm that you&apos;re allowed to.</p>}
     >
       <Section title="1. Who Tenurage is for">
-        <p>Tenurage is for businesses, not consumers. You must be an estate or letting agency, or a similar property business, in the UK.</p>
+        <p>Tenurage is for businesses, not consumers. You must be an estate or letting agency, a landlord who lets property as a business, or a similar property business, in the UK. Where these terms say your agency, they mean your business, whichever it is.</p>
       </Section>
 
       <Section title="2. Your account">
@@ -27,7 +27,14 @@ export default function TermsPage() {
       </Section>
 
       <Section title="3. Charges">
-        <p>There is no charge for Tenurage at present. If we introduce charges, we&apos;ll tell you at least 30 days before. You won&apos;t be charged unless you agree, and you can close your account instead.</p>
+        <p>There is no charge for Tenurage at present, whichever plan you&apos;re on. Before we start charging, we&apos;ll tell you at least 30 days before. You won&apos;t be charged unless you agree, and you can close your account instead.</p>
+        <p>Our <Link href="/pricing" className={link}>pricing page</Link> says what each plan includes and what it will cost once we charge. These parts apply from then:</p>
+        <ul>
+          <li><strong>Credits.</strong> Each plan includes credits for a calendar month, which pay for AI, texts and calls at the prices shown in Billing. What you don&apos;t use isn&apos;t carried over or refunded.</li>
+          <li><strong>Your meter.</strong> Once your credits run out, further use is added to your bill at the same prices, up to the monthly limit an admin sets in Billing. If you set none, the limit is the price of your plan again. Work already under way when you reach the limit is finished, and messages people are waiting for, such as booking confirmations, still go out, so your meter can pass the limit by a small amount.</li>
+          <li><strong>Changing plan.</strong> An admin can move to another plan at any time, as long as what you have fits inside it.</li>
+          <li><strong>Changing prices.</strong> We&apos;ll tell your admins at least 30 days before any price goes up.</li>
+        </ul>
       </Section>
 
       <Section title="4. Texting people">
@@ -65,6 +72,7 @@ export default function TermsPage() {
       <Section id="data" title="9. Personal information we handle for you">
         <p>For the people in your records, you are the controller and we are your processor under UK data protection law. This section is our contract about that.</p>
         <p><strong>What it covers.</strong> We store, organise, match, text and delete information so that you can manage properties, applicants and viewings, for as long as you have an account and until we delete it afterwards. It is about applicants and others you deal with: names, contact details, what they&apos;re looking for, budgets, notes, viewings, feedback and messages. Don&apos;t put sensitive details, such as someone&apos;s health, in Tenurage.</p>
+        <p><strong>Your clients stay yours.</strong> We don&apos;t market to the landlords, tenants, applicants or anyone else you add to Tenurage, or pass their details to anyone who would.</p>
         <p><strong>Your part.</strong> You make sure the law allows you to hold the information and give it to us, and that your instructions are lawful. You keep your rights and duties as controller.</p>
         <p><strong>Our part.</strong> We will:</p>
         <ul>

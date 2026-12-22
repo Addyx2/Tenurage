@@ -10,6 +10,7 @@ import { TeamlinePulse } from "@/components/TeamlinePulse";
 import { modelChoices } from "@/lib/ai";
 import { requireUser } from "@/lib/auth";
 import { maybeTick } from "@/lib/linkbot/campaign";
+import { hasFeature } from "@/lib/plans/usage";
 import { skillLine, skillsOn } from "@/lib/skills/store";
 import { teamlinePulse } from "@/lib/teamline/pulse";
 
@@ -17,7 +18,7 @@ import { logoutAction } from "../login/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [pulse, skills] = await Promise.all([teamlinePulse(user.id, user.agencyId), skillsOn(user.agencyId)]);
+  const [pulse, skills, ownSkills] = await Promise.all([teamlinePulse(user.id, user.agencyId), skillsOn(user.agencyId), hasFeature(user.agencyId, "skills")]);
   const waiting = { "/teamline/inbox": pulse.waiting };
   // Swarmp Push moves on (next waves, reminders, feedback) whenever the office is using Tenurage.
   after(() => maybeTick());
@@ -27,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     </form>
   );
   return (
-    <Copilot name={user.firstName} admin={user.role === "ADMIN"} skills={skills.map(skillLine)} models={modelChoices().map(({ key, name, note }) => ({ key, name, note }))} className="min-h-screen lg:pl-60">
+    <Copilot name={user.firstName} admin={user.role === "ADMIN"} ownSkills={ownSkills} skills={skills.map(skillLine)} models={modelChoices().map(({ key, name, note }) => ({ key, name, note }))} className="min-h-screen lg:pl-60">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-white lg:flex">
         <Link href="/today" aria-label="Tenurage, today" className="px-6 pb-6 pt-6"><TenurageWordmark /></Link>
         <SideNav admin={user.role === "ADMIN"} waiting={waiting} />

@@ -237,12 +237,12 @@ async function listen(call: Call, me: string, startedAt: number, first: boolean)
 
 /** Takes Swarmp off the call, so the phone network rings the office. False when the call is already over. */
 async function toTheOffice(call: Call): Promise<boolean> {
-  await prisma.liveCall.updateMany({ where: { id: call.id, status: "TALKING" }, data: { next: "OFFICE" } });
+  await prisma.liveCall.updateMany({ where: { id: call.id, status: "TALKING" }, data: { next: "OFFICE", handedAt: new Date() } });
   try {
     await hangUp(call.sessionId!);
     return true;
   } catch {
-    await prisma.liveCall.updateMany({ where: { id: call.id, next: "OFFICE" }, data: { next: null } });
+    await prisma.liveCall.updateMany({ where: { id: call.id, next: "OFFICE" }, data: { next: null, handedAt: null } });
     return false;
   }
 }

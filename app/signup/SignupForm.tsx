@@ -13,10 +13,11 @@ const FIELDS = [
   { name: "email", label: "Work email", type: "email", auto: "username" },
 ];
 
-export function SignupForm() {
+export function SignupForm({ plan }: { plan?: string }) {
   const [state, action, pending] = useActionState<SignupState, FormData>(signupAction, {});
   return (
     <form action={action} className="space-y-4">
+      {plan ? <input type="hidden" name="plan" value={plan} /> : null}
       {FIELDS.map((f) => (
         <div key={f.name}>
           <label htmlFor={f.name} className={labelClass}>{f.label}</label>

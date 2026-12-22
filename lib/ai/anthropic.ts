@@ -19,8 +19,8 @@ export const anthropic: Provider = {
   company: "Anthropic",
   available: () => Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
   models: () => [
-    { id: "claude-opus-5-5", name: "Claude Opus 5.5", note: "Best for longer jobs" },
-    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", note: "Quicker" },
+    { id: "claude-opus-5-5", name: "Claude Opus 5.5", note: "Best for longer jobs", price: { input: 4, output: 20, read: 0.2, write: 5 } },
+    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", note: "Quicker", price: { input: 2, output: 10, read: 0.1, write: 2.5 } },
   ],
   start(ask: Ask): Turn {
     const client = new Anthropic({ maxRetries: 2, timeout: ask.onText ? 120_000 : 30_000 });
@@ -46,6 +46,7 @@ export const anthropic: Provider = {
           text: message.content.flatMap((b) => (b.type === "text" && b.text.trim() ? [b.text.trim()] : [])).join(" "),
           calls: message.content.flatMap((b) => (b.type === "tool_use" ? [{ id: b.id, name: b.name, input: b.input }] : [])),
           stop: message.stop_reason === "refusal" ? "refused" : message.stop_reason === "max_tokens" ? "cut" : "done",
+          tokens: { input: message.usage.input_tokens, output: message.usage.output_tokens, read: message.usage.cache_read_input_tokens ?? 0, write: message.usage.cache_creation_input_tokens ?? 0 },
         };
       },
     };

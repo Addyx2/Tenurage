@@ -4,6 +4,7 @@ import { recordAudit } from "@/lib/audit";
 import { hashPassword } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { full } from "@/lib/plans/usage";
 import { INVITE_HOURS, resetLink } from "@/lib/reset";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 import { memberSchema } from "@/lib/validation";
@@ -15,6 +16,8 @@ export async function addMember(by: Actor, values: Record<string, string>): Prom
   const parsed = memberSchema.safeParse(values);
   if (!parsed.success) return wrong(parsed.error.issues[0]?.message ?? "Check the details");
   if (await prisma.user.findUnique({ where: { email: parsed.data.email } })) return wrong("Someone already has an account with that email.");
+  const no = await full(by.agencyId, "people");
+  if (no) return wrong(no);
   const member = await prisma.user.create({ data: { ...parsed.data, agencyId: by.agencyId, passwordHash: await hashPassword(randomBytes(32).toString("base64url")) }, include: { agency: { select: { name: true } } } });
   await recordAudit(by, { action: "team.add", summary: `Added ${member.email} as ${member.role.toLowerCase()}`, targetType: "user", targetId: member.id });
   const link = await resetLink(member, INVITE_HOURS);
@@ -30,8 +33,11 @@ export async function setAccess(by: Actor, id: string, op: string): Promise<Save
   if (!member) return wrong("They aren't in Teamline.");
   if (member.id === by.id) return wrong("You can't change your own access. Ask another admin.");
   if (op === "deactivate") await prisma.user.update({ where: { id }, data: { deactivatedAt: new Date(), sessionVersion: { increment: 1 } } });
-  else if (op === "reactivate") await prisma.user.update({ where: { id }, data: { deactivatedAt: null } });
-  else if (op === "ADMIN" || op === "NEGOTIATOR") await prisma.user.update({ where: { id }, data: { role: op, sessionVersion: { increment: 1 } } });
+  else if (op === "reactivate") {
+    const no = member.deactivatedAt ? await full(by.agencyId, "people") : null;
+    if (no) return wrong(no);
+    await prisma.user.update({ where: { id }, data: { deactivatedAt: null } });
+  } else if (op === "ADMIN" || op === "NEGOTIATOR") await prisma.user.update({ where: { id }, data: { role: op, sessionVersion: { increment: 1 } } });
   else return wrong("Choose what to change.");
   await recordAudit(by, { action: "team.update", summary: `${op === "deactivate" ? "Deactivated" : op === "reactivate" ? "Reactivated" : `Made ${op.toLowerCase()}`} ${member.email}`, targetType: "user", targetId: id });
   return { ok: true, id };

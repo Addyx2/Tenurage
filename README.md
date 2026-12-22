@@ -22,6 +22,7 @@ The AI-run estate and letting agency, part of Aultrum.
 - **Maintenance**: repairs, from the report to fixed, each with a history. Opened by hand or from a repair in Reception, then given to a partner or someone in Teamline and booked in. The targets (1, 7 and 28 days) are Tenurage's own, in `lib/maintenance/rules.ts`, not the law.
 - **Legals**: tenancies in England and what each still needs: right to rent, written terms, the deposit, and the dates on rent increases, notices to leave and tenants' notices. Its own pages: **Landlords** (and sellers), **Ownerships** (who owns each property, their shares and the consents to let), **Agreements** (tenancies, and the agency's terms and fees with landlords, one at a time on a property), **Notices** and **Other** (disputes, court cases and anything else with a date). It keeps dates and refuses ones that are too soon; it doesn't write notices or give advice. The rules and their GOV.UK sources are in `lib/legals/rules.ts` and `lib/legals/owners.ts`.
 - **Payments**: the rent each tenancy in Legals owes, and whether it has come in. It reads the agency's bank account through Yapily, or statements uploaded as CSV, keeps only money coming in, and never moves any. Swarmp matches a payment by itself when the amount and something else fit one tenancy (`lib/payments/match.ts`) and leaves the rest to a person. It writes texts to late tenants, and to landlords from the second one, which wait for approval unless an admin switches that off. Rent is never called late until the bank has been read past the day it was due. The rules are in `lib/payments/rules.ts`.
+- **Accounts**: the agency's plan, credits and meter, under Billing, for admins. See Plans below.
 - **Import**: properties, applicants and certificate expiry dates from a CSV file.
 - **Integrations**: Reapit (imports properties and applicants), Gateway in Aultrum Elements, Aultrum ID (next).
 
@@ -34,6 +35,14 @@ Swarmp Push invites and reminds people, and rings anyone outside Teamline, betwe
 `lib/live` lets Swarmp answer an agency's Swarmp Push number, and talk to people outside Teamline after Swarmp Push has read them a message. An admin chooses who answers in Swarmp Push settings; it starts as the office. Twilio says who's speaking and that it's an AI, then connects the call to OpenAI's GPT-Live, which does the talking. When something has to be looked up or booked, OpenAI asks Tenurage, and Claude works it out with the same bookings Reception uses. Each call is an enquiry in Reception, with what was said; anything left to do goes to Teamline. If OpenAI doesn't pick up, the office is rung as before.
 
 To switch it on: give the OpenAI project access to GPT-Live over SIP, add a webhook in its settings for `live.transport.incoming` to `<APP_URL>/api/webhooks/openai`, and set the project's id and the webhook's secret above. A server listens in for the whole call. Vercel's Hobby plan stops a function after five minutes, so it hands over to a fresh one before then.
+
+### Plans
+
+Cornerstone Solo, Mega, Ultra and Enterprise, at `/pricing` and in Accounts, Billing. What each costs and includes is in `lib/plans/plans.ts`, and nowhere else. Each has limits on people, properties and storage, and some Swarmp credits. Sold and withdrawn properties don't count. Agencies here before plans are on Ultra; new ones start on Solo, or the one they chose. Enterprise is set on an agency by hand (`plan` = `enterprise`).
+
+Credits pay for AI, texts, calls and price searches, at twice what each costs us. The costs and where they came from are in `lib/plans/rates.ts`; check them now and then, and when adding an AI model (its price goes beside it in `lib/ai`). Anything new that spends money calls `spend()` in `lib/plans/usage.ts`, and asks `spent()` first; `aiTurn` does both. Past its credits an agency's use goes on its meter, up to a monthly limit an admin sets. At the limit, Swarmp stops starting things, Reception gives enquiries to Teamline, and confirmations, reminders and safety texts still go.
+
+Nobody is charged yet. Until `CHARGE_AGENCIES` is `1`, any plan can be chosen for nothing, every plan stops at £10 of credits and 5 GB, and the meter stays at nothing. Before setting it: build taking payment (`choosePlan` in `lib/plans/change.ts` refuses until then), give everyone the 30 days' notice the terms promise, and move Vercel to a paid plan, because the free one is for non-commercial use.
 
 ## Run it locally
 
@@ -62,16 +71,19 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:contract`
 | `AI_CALL_MODEL` | Optional: who does the thinking on calls. Otherwise Claude Sonnet, or whichever AI has a key. |
 | `LIVE_CALLS_PER_DAY` | Optional: calls Swarmp talks on for one agency in a day. 50 unless set. |
 | `AI_COMPATIBLE_URL`, `AI_COMPATIBLE_KEY`, `AI_COMPATIBLE_MODEL`, `AI_COMPATIBLE_NAME` | Optional: any other AI with an OpenAI-style "chat completions" address. |
+| `AI_COMPATIBLE_PRICE` | Optional: what that AI costs, in dollars per million tokens read and written, e.g. `2/10`. Without it, it's counted as dearly as the dearest. |
 | `AI_MODEL` | Optional: the usual model, e.g. `openai:gpt-6.3-astra`. Otherwise it's the first with a key. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | People connecting their own Gmail and Google Calendar. From a Google Cloud OAuth client (web application) with the Gmail and Calendar APIs on, and `APP_URL` + `/api/apps/google/callback` as a redirect address. Google has to verify the app before people outside its test list can use it freely. |
 | `GOOGLE_READ_MAIL` | Set to `1` to let Swarmp read Gmail too, once Google has approved the app for it, which takes a security assessment. Until then it sends, but doesn't read. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | The same for Outlook. From an app registration in Microsoft Entra, for any organisation and personal accounts, with `APP_URL` + `/api/apps/microsoft/callback` as a web redirect address. An agency's Microsoft admin may have to allow it. |
 | `BLOB_READ_WRITE_TOKEN` | Files in Docs. Vercel adds it when a **private** Blob store is connected to the project. Without it, uploads are off in production; in development, files go in `.files` (or `FILES_DIR`). |
 | `SERPAPI_KEY` | Optional. Searches Google Shopping for the price of things in a walkthrough, through [SerpApi](https://serpapi.com/pricing). Without it, people paste a shop's page for Tenurage to check. |
-| `FILES_LIMIT_GB` | Optional: the most all agencies' files can take up together. It's 0.9 unless set, because Vercel's free plan locks every file for 30 days past 1 GB. Raise it on a paid plan. Each agency can have 5 GB. |
+| `FILES_LIMIT_GB` | Optional: the most all agencies' files can take up together. It's 0.9 unless set, because Vercel's free plan locks every file for 30 days past 1 GB. Raise it on a paid plan. How much each agency can have is in its plan, and one Solo plan alone comes with 5 GB. |
 | `YAPILY_APP_ID`, `YAPILY_APP_SECRET` | Linking agencies' banks in Payments, from the application in the Yapily Console. Without them, agencies upload statements. |
 | `CRON_SECRET` | Runs `/api/cron/linkbot` on the schedule in `vercel.json`: once a day, the most Vercel's Hobby plan allows. On Pro, change it to `*/5 * * * *`, so waves and reminders go out on time when nobody has Tenurage open. The same run does the daily Reapit sync and reads linked banks. |
 | `LINKBOT_NUMBERS_PER_DAY` | Optional: the most phone numbers bought in a day, across all agencies (20). |
+| `CHARGE_AGENCIES` | Leave unset. `1` starts plans' own credits and the meter. See Plans above. |
+| `SALES_EMAIL` | Optional: where the pricing page and Billing send Enterprise enquiries, in place of the address in `lib/company.ts`. |
 | `PUSH_PER_DAY` | Optional: the most calls an agency can have made in a day, and the most texts to people who aren't in Teamline or applicants (50 each). |
 | `PREVIEW_MIGRATIONS` | Previews never migrate the database, because Vercel gives them the production one. Set to `true` only once previews have a database of their own. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Password links by email, and emailing the office when an applicant asks for them. Without them, an admin copies a password link from Settings, and messages show on Today. |

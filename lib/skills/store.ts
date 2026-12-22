@@ -2,6 +2,7 @@ import type { Skill as Row } from "@prisma/client";
 
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { hasFeature, locked } from "@/lib/plans/usage";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 
 import { isSkillPage, READY_MADE, SKILL_LIMITS } from "./ready-made";
@@ -44,7 +45,11 @@ export async function allSkills(agencyId: string): Promise<Skill[]> {
   ];
 }
 
-export const skillsOn = async (agencyId: string): Promise<Skill[]> => (await allSkills(agencyId)).filter((s) => s.on);
+/** The ones Swarmp may use. An agency's own rest, but are kept, while its plan doesn't have them. */
+export async function skillsOn(agencyId: string): Promise<Skill[]> {
+  const [skills, own] = await Promise.all([allSkills(agencyId), hasFeature(agencyId, "skills")]);
+  return skills.filter((s) => s.on && (s.ready || own));
+}
 export const skillLine = ({ key, name, about, pages }: Skill): SkillLine => ({ key, name, about, pages });
 
 /** By key, or by name as someone would say it. */
@@ -72,6 +77,9 @@ export async function saveSkill(by: Actor, input: { key?: string; name: string; 
   if (input.key && !old) return wrong("That skill isn't there any more.");
   if (all.some((s) => s.key !== old?.key && s.name.toLowerCase() === name.toLowerCase())) return wrong("There's already a skill with that name.");
   if (!old && all.length >= MOST_SKILLS) return wrong(`An agency can have ${MOST_SKILLS} skills. Delete one you don't use first.`);
+  // Changing a ready-made one is open to every plan.
+  const no = old?.ready ? null : await locked(by.agencyId, "skills");
+  if (no) return wrong(no);
   const data = { name, about, steps, pages: [...new Set(input.pages)].filter(isSkillPage) };
   if (old?.ready) await prisma.skill.upsert({ where: { agencyId_ready: { agencyId: by.agencyId, ready: old.key } }, create: { agencyId: by.agencyId, ready: old.key, ...data }, update: data });
   const id = old?.ready ? old.key : old ? (await prisma.skill.update({ where: { id: old.key }, data })).id : (await prisma.skill.create({ data: { agencyId: by.agencyId, ...data } })).id;

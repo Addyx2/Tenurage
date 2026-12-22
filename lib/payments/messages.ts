@@ -1,5 +1,6 @@
 import { day, toDate } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
+import { spent } from "@/lib/plans/usage";
 import { textPhone, type From } from "@/lib/push/push";
 import { closeInbox, sendToInbox } from "@/lib/teamline/inbox";
 import { addDays, londonDay, textingHours } from "@/lib/time";
@@ -97,6 +98,8 @@ export async function sendAutomatic(agencyId: string): Promise<number> {
   const settings = await settingsOf(agencyId);
   const who = [...(settings?.autoTenants ? ["TENANT"] : []), ...(settings?.autoLandlords ? ["LANDLORD"] : [])];
   if (!who.length || !textingHours()) return 0;
+  // They stay waiting, and go once there are credits again.
+  if (await spent(agencyId)) return 0;
   // One that failed waits for a person, so nobody is tried again and again.
   const ready = await prisma.rentMessage.findMany({ where: { agencyId, status: "READY", audience: { in: who }, phone: { not: null }, error: null }, orderBy: { createdAt: "asc" }, take: 40 });
   let sent = 0;

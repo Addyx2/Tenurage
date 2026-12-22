@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { after, before, beforeEach, test } from "node:test";
 
+import { prisma } from "@/lib/db";
+import { creditsUsed } from "@/lib/plans/usage";
 import { id, optional, shape, str } from "@/lib/schema";
 
-import { aiAvailable, aiTurn, modelChoices, type AiMessage, type Tool } from "./index";
+import { aiAvailable, aiTurn, modelChoices, OutOfCredits, type AiMessage, type Tool } from "./index";
 
 // The same turn on every provider, against stand-ins that answer in each one's
 // own format: it streams, runs a tool, sends the result back with whatever has
@@ -16,6 +18,7 @@ let server: Server;
 const asked: { path: string; body: Body }[] = [];
 let down = new Set<string>();
 let refuse = false;
+let pays: { agencyId: string; on: "swarmp" };
 
 const sse = (events: unknown[]) => events.map((e) => `event: ${(e as { type?: string }).type ?? "message"}\ndata: ${JSON.stringify(e)}\n\n`).join("");
 const usage = { input_tokens: 1, output_tokens: 1 };
@@ -55,6 +58,7 @@ const KEYS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "GE
 const SECOND = /tool_result|function_call_output|functionResponse|tool_call_id/;
 
 before(async () => {
+  pays = { agencyId: (await prisma.agency.create({ data: { name: "Asker", slug: `ai-${Date.now()}` } })).id, on: "swarmp" };
   server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
@@ -78,7 +82,11 @@ beforeEach(() => {
   down = new Set();
   refuse = false;
 });
-after(() => server.close());
+after(async () => {
+  server.close();
+  await prisma.agency.delete({ where: { id: pays.agencyId } });
+  await prisma.$disconnect();
+});
 
 const setUp: Record<string, () => void> = {
   anthropic: () => void (process.env.ANTHROPIC_API_KEY = "test"),
@@ -112,7 +120,7 @@ for (const who of Object.keys(setUp)) {
     looked.length = 0;
     const pieces: string[] = [];
     const used: string[] = [];
-    const said = await aiTurn({ system: "You help.", messages: question, tools, ctx: null, onText: (t) => pieces.push(t), onTool: (n) => used.push(n) });
+    const said = await aiTurn({ system: "You help.", messages: question, tools, ctx: null, pays, onText: (t) => pieces.push(t), onTool: (n) => used.push(n) });
     assert.equal(said, "It's free.");
     assert.equal(pieces.join(""), "It's free.");
     assert.ok(pieces.length > 1, "it streams");
@@ -132,7 +140,7 @@ for (const who of Object.keys(setUp)) {
   test(`${who}: a refusal gives back nothing`, async () => {
     setUp[who]!();
     refuse = true;
-    assert.equal(await aiTurn({ system: "", messages: question, tools, ctx: null, onText: () => {} }), null);
+    assert.equal(await aiTurn({ system: "", messages: question, tools, ctx: null, pays, onText: () => {} }), null);
   });
 }
 
@@ -151,7 +159,7 @@ test("the model picked is the one asked, and another provider answers when it's 
   setUp.anthropic!();
   setUp.openai!();
   setUp.google!();
-  const ask = (model?: string) => aiTurn({ system: "", messages: question, tools, ctx: null, model, onText: () => {} });
+  const ask = (model?: string) => aiTurn({ system: "", messages: question, tools, ctx: null, pays, model, onText: () => {} });
   assert.equal(await ask("google:gemini-3.8-flash"), "It's free.");
   assert.deepEqual([...new Set(asked.map((a) => a.path))], ["google"]);
   asked.length = 0;
@@ -160,4 +168,21 @@ test("the model picked is the one asked, and another provider answers when it's 
   assert.deepEqual([...new Set(asked.map((a) => a.path))], ["google", "anthropic", "openai"]);
   down = new Set(["google", "anthropic", "openai"]);
   await assert.rejects(ask());
+});
+
+test("each answer is counted once, however many steps, and nobody is asked once the credits are gone", async () => {
+  setUp.anthropic!();
+  const where = { agencyId: pays.agencyId };
+  await prisma.creditUse.deleteMany({ where });
+  await aiTurn({ system: "", messages: question, tools, ctx: null, pays, onText: () => {} });
+  assert.equal(asked.length, 2, "two steps");
+  // Each step reads 1 token at $4 a million and writes 1 at $20: 24 millionths of a dollar, at 80p and twice over, rounded up.
+  assert.deepEqual((await prisma.creditUse.findMany({ where })).map((c) => [c.kind, c.amount, c.times]), [["swarmp", 78, 1]]);
+  await prisma.creditUse.updateMany({ where, data: { amount: 10_000_000 } });
+  asked.length = 0;
+  await assert.rejects(aiTurn({ system: "", messages: question, tools, ctx: null, pays }), OutOfCredits);
+  assert.equal(asked.length, 0);
+  // A caller on the line isn't left in silence.
+  assert.equal(await aiTurn({ system: "", messages: question, tools, ctx: null, pays: { ...pays, anyway: true }, onText: () => {} }), "It's free.");
+  assert.ok((await creditsUsed(pays.agencyId)).used > 10);
 });

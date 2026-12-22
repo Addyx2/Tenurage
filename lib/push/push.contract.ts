@@ -108,7 +108,10 @@ test("a call waits for 1, reads the message, and a colleague's spoken answer goe
   await step(id, "reply", { SpeechResult: "That's fine." });
   await settle();
   assert.deepEqual(texts.slice(from), [{ to: DEBO, body: 'Anna answered on the phone: "That\'s fine."' }]);
-  await step(id, "status", { CallStatus: "completed" });
+  await step(id, "status", { CallStatus: "completed", CallDuration: "61" });
+  await step(id, "status", { CallStatus: "completed", CallDuration: "61" });
+  // Two minutes on the line and the voice, once however often Twilio says it.
+  assert.deepEqual(await prisma.creditUse.findMany({ where: { agencyId, kind: "calls" }, select: { amount: true, times: true } }), [{ amount: 177_600, times: 1 }]);
   const row = await callRow(id);
   assert.deepEqual([row.status, row.reply, !!row.endedAt], ["HEARD", "That's fine.", true]);
 });

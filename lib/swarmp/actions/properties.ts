@@ -3,6 +3,7 @@ import { complianceItems } from "@/lib/compliance-store";
 import { KINDS } from "@/lib/compliance";
 import { prisma } from "@/lib/db";
 import { setPropertyStatus, slotLabel } from "@/lib/linkbot/campaign";
+import { noRoomBack } from "@/lib/plans/usage";
 import { listingGaps } from "@/lib/listings";
 import { matches, money } from "@/lib/matching";
 import { saveProperty } from "@/lib/properties";
@@ -73,7 +74,11 @@ export const propertyChanges: Record<string, Change> = {
       const address = await addressOf(ctx.agencyId, propertyId);
       return address && `mark ${address} as ${String(status).toLowerCase().replace("_", " ")}`;
     },
-    run: async ({ propertyId, status }, ctx) => ((await setPropertyStatus(ctx.agencyId, String(propertyId), String(status))) ? done("Done.", String(propertyId), `/properties/${propertyId}`) : refused("That property wasn't found.")),
+    run: async ({ propertyId, status }, ctx) => {
+      const no = await noRoomBack(ctx.agencyId, String(propertyId), String(status));
+      if (no) return refused(no);
+      return (await setPropertyStatus(ctx.agencyId, String(propertyId), String(status))) ? done("Done.", String(propertyId), `/properties/${propertyId}`) : refused("That property wasn't found.");
+    },
   },
   add_property: {
     description: "Add a property to the books, for sale or to let.",

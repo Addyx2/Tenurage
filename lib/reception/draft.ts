@@ -76,6 +76,7 @@ export async function writeDraft(agencyId: string, id: string): Promise<void> {
     messages: [{ role: "user", content: `The enquiry:\n\n${e.message}` }],
     tools: PUBLIC_TOOLS,
     ctx: { agencyId },
+    pays: { agencyId, on: "reception" },
   }).catch((error) => {
     console.error(JSON.stringify({ event: "reception_draft_failed", enquiryId: id, error: String(error) }));
     return null;

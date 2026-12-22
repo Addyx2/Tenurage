@@ -7,6 +7,7 @@ import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { setPropertyStatus } from "@/lib/linkbot/campaign";
+import { noRoomBack } from "@/lib/plans/usage";
 import { openSlots, saveMedia, saveProperty } from "@/lib/properties";
 
 export interface FormState {
@@ -29,6 +30,8 @@ export async function setPropertyStatusAction(form: FormData): Promise<void> {
   const id = String(form.get("propertyId") ?? "");
   const status = String(form.get("status") ?? "");
   if (!["AVAILABLE", "UNDER_OFFER", "LET_AGREED", "SOLD", "LET", "WITHDRAWN"].includes(status)) return;
+  const no = await noRoomBack(user.agencyId, id, status);
+  if (no) redirect(`/properties/${id}?error=${encodeURIComponent(no)}`);
   if (await setPropertyStatus(user.agencyId, id, status)) await recordAudit(user, { action: "property.status", summary: `Marked a property ${status.toLowerCase().replace("_", " ")}`, targetType: "property", targetId: id });
   revalidatePath("/properties", "layout");
   revalidatePath("/listings");
