@@ -158,3 +158,15 @@ test("stopping keeps what was written, and with no AI it says so", async () => {
   assert.match((await talk(sam, { text: "Hello" })).answer[0]!.body, /no AI is set up/);
   process.env.AI_COMPATIBLE_MODEL = model;
 });
+
+test("a skill's steps are read when it's opened, and the conversation remembers which one", async () => {
+  script = [{ call: [["use_skill", { skill: "Landlord update" }]] }, { say: "Which property?" }];
+  const first = await talk(sam, { text: "Use the “Landlord update” skill." });
+  assert.ok(heard[0]!.includes("- landlord-update: Landlord update."));
+  assert.ok(heard[1]!.includes("no more than 200 words"));
+  assert.ok(!heard[0]!.includes("The last skill you opened"));
+  heard.length = 0;
+  script = [{ say: "Right." }];
+  await talk(sam, { chatId: first.chatId, text: "Cotham Grove" });
+  assert.ok(heard[0]!.includes("The last skill you opened here was landlord-update"));
+});
