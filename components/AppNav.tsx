@@ -3,40 +3,56 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, Home, Sparkles, Users } from "lucide-react";
+import { CalendarDays, Eye, FileText, Home, MessageSquare, Plug, Settings, ShieldCheck, Sparkles, Upload, Users } from "lucide-react";
 
+import { CATEGORIES } from "@/lib/compliance";
 import { cn } from "@/lib/utils";
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`) || (href === "/today" && pathname.startsWith("/launchpad"));
 
-const TOP = [
-  { href: "/today", label: "Today" },
-  { href: "/properties", label: "Properties" },
-  { href: "/applicants", label: "Applicants" },
-  { href: "/viewings", label: "Viewings" },
-  { href: "/swarm", label: ASSISTANT },
-  { href: "/linkbot", label: "Linkbot" },
-  { href: "/docs", label: "Docs" },
+const FEATURES = [
+  { href: "/today", label: "Today", icon: CalendarDays },
+  { href: "/properties", label: "Properties", icon: Home },
+  { href: "/applicants", label: "Applicants", icon: Users },
+  { href: "/viewings", label: "Viewings", icon: Eye },
+  { href: "/compliance", label: "Compliance", icon: ShieldCheck },
+  { href: "/swarm", label: ASSISTANT, icon: Sparkles },
+  { href: "/linkbot", label: "Linkbot", icon: MessageSquare },
+  { href: "/docs", label: "Docs", icon: FileText },
 ];
+const SETUP = [
+  { href: "/import", label: "Import", icon: Upload },
+  { href: "/integrations", label: "Integrations", icon: Plug },
+  { href: "/settings", label: "Settings", icon: Settings, adminOnly: true },
+];
+const COMPLIANCE = [{ href: "/compliance", label: "Due" }, ...CATEGORIES.map((c) => ({ href: `/compliance/${c.slug}`, label: c.label }))];
 
-/** Desktop and tablet: pills across the top. */
-export function TopNav() {
+/** Wide screens: every feature down the left, with Compliance's pages under it while you're there. */
+export function SideNav({ admin }: { admin: boolean }) {
   const pathname = usePathname();
+  const line = (l: { href: string; label: string; icon: typeof Home }) => {
+    const on = isActive(pathname, l.href);
+    return (
+      <li key={l.href}>
+        <Link href={l.href} aria-current={pathname === l.href ? "page" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition", on ? "bg-slate-100 font-medium text-slate-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900")}>
+          <l.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={on ? 2 : 1.7} />
+          {l.label}
+        </Link>
+        {l.href === "/compliance" && on ? (
+          <ul className="my-1 ml-[21px] border-l border-slate-200 pl-3">
+            {COMPLIANCE.map((c) => {
+              const here = c.href === "/compliance" ? pathname === c.href : isActive(pathname, c.href);
+              return <li key={c.href}><Link href={c.href} aria-current={here ? "page" : undefined} className={cn("block rounded-lg px-2.5 py-1.5 text-[13px] transition", here ? "font-medium text-slate-900" : "text-slate-500 hover:text-slate-900")}>{c.label}</Link></li>;
+            })}
+          </ul>
+        ) : null}
+      </li>
+    );
+  };
   return (
-    <nav aria-label="Tenurage" className="hidden items-center gap-0.5 md:flex">
-      {TOP.map((l) => {
-        const on = isActive(pathname, l.href);
-        return (
-          <Link
-            key={l.href}
-            href={l.href}
-            aria-current={on ? "page" : undefined}
-            className={cn("rounded-full px-3 py-2 text-sm transition lg:px-3.5", on ? "bg-slate-100 text-slate-900" : "text-slate-500 hover:text-slate-900")}
-          >
-            {l.label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Tenurage" className="flex-1 overflow-y-auto px-3 pb-6">
+      <ul className="space-y-0.5">{FEATURES.map(line)}</ul>
+      <ul className="mt-4 space-y-0.5 border-t border-slate-100 pt-4">{SETUP.filter((l) => admin || !l.adminOnly).map(line)}</ul>
     </nav>
   );
 }
@@ -48,11 +64,11 @@ const TABS = [
   { href: "/swarm", label: ASSISTANT, icon: Sparkles, ai: true },
 ];
 
-/** Phones (under 760px): four tabs along the bottom. */
+/** Phones and tablets: four tabs along the bottom. */
 export function TabBar() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Tenurage" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white/85 px-2 pt-2 backdrop-blur-xl md:hidden" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+    <nav aria-label="Tenurage" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white/85 px-2 pt-2 backdrop-blur-xl lg:hidden" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
       {TABS.map((t) => {
         const on = isActive(pathname, t.href);
         return (
@@ -67,12 +83,13 @@ export function TabBar() {
 }
 
 const MORE = [
-  { href: "/viewings", label: "Viewings", phoneOnly: true },
-  { href: "/linkbot", label: "Linkbot", phoneOnly: true },
-  { href: "/docs", label: "Docs", phoneOnly: true },
-  { href: "/import", label: "Import" },
-  { href: "/integrations", label: "Integrations" },
-  { href: "/settings", label: "Settings", adminOnly: true },
+  { href: "/compliance", label: "Compliance", inSidebar: true },
+  { href: "/viewings", label: "Viewings", inSidebar: true },
+  { href: "/linkbot", label: "Linkbot", inSidebar: true },
+  { href: "/docs", label: "Docs", inSidebar: true },
+  { href: "/import", label: "Import", inSidebar: true },
+  { href: "/integrations", label: "Integrations", inSidebar: true },
+  { href: "/settings", label: "Settings", adminOnly: true, inSidebar: true },
   { href: "/account", label: "Your account" },
 ];
 
@@ -91,7 +108,7 @@ export function AccountMenu({ initials, name, agency, admin, signOut }: { initia
         </div>
         <ul className="border-t border-slate-100 pt-1">
           {MORE.filter((m) => admin || !m.adminOnly).map((m) => (
-            <li key={m.href} className={m.phoneOnly ? "md:hidden" : undefined}>
+            <li key={m.href} className={m.inSidebar ? "lg:hidden" : undefined}>
               <Link href={m.href} className={cn("block rounded-lg px-3 py-2 text-sm hover:bg-slate-50", isActive(pathname, m.href) ? "text-slate-900" : "text-slate-600")}>{m.label}</Link>
             </li>
           ))}

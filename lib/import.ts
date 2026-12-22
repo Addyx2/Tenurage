@@ -40,9 +40,9 @@ const PROPERTY_COLUMNS: Record<string, string[]> = {
   features: ["features", "key features"],
 };
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-function readRows(text: string, columns: Record<string, string[]>): { rows: { line: number; cells: Record<string, string> }[]; found: Set<string> } | { error: string } {
+export function readRows(text: string, columns: Record<string, string[]>): { rows: { line: number; cells: Record<string, string> }[]; found: Set<string> } | { error: string } {
   const [header, ...body] = parseCsv(text);
   if (!header || body.length === 0) return { error: "That file has no rows under its headings." };
   if (body.length > MAX_ROWS) return { error: `That file has ${body.length.toLocaleString("en-GB")} rows. Import up to ${MAX_ROWS.toLocaleString("en-GB")} at a time.` };

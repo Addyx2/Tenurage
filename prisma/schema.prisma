@@ -37,6 +37,7 @@ model Agency {
   integrations Integration[]
   auditEvents  AuditEvent[]
   botMessages  BotMessage[]
+  compliance   ComplianceRecord[]
 }
 
 model User {
@@ -89,13 +90,16 @@ model Property {
   videoUrl  String?
   /// Where the property came from in Reapit, if it was synced.
   reapitId  String?
+  /// Region of England, e.g. "south-west": sets the rental register's deadline.
+  region    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  agency    Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  viewings  Viewing[]
-  campaigns ViewingCampaign[]
-  documents Document[]
+  agency     Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  viewings   Viewing[]
+  campaigns  ViewingCampaign[]
+  documents  Document[]
+  compliance ComplianceRecord[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -344,6 +348,39 @@ model BotMessage {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+/// One certificate, licence, test or membership. Renewing adds a record and
+/// keeps the old one, so the agency can show what it held and when. The rules
+/// are in lib/compliance.ts.
+model ComplianceRecord {
+  id          String    @id @default(cuid())
+  agencyId    String
+  /// None for the agency's own memberships.
+  propertyId  String?
+  /// gas | electrical | epc | alarms | licence | register | cmp | redress
+  kind        String
+  /// Nothing to track, and `notes` says why: no gas, or the landlord handles it.
+  notNeeded   Boolean   @default(false)
+  /// Unknown when only an expiry date was imported.
+  issuedOn    DateTime? @db.Date
+  expiresOn   DateTime? @db.Date
+  /// EPC band, A to G.
+  rating      String?
+  /// EPC below E: the registered exemption's last day.
+  exemptUntil DateTime? @db.Date
+  reference   String    @default("")
+  /// Where the agency keeps the document (https).
+  link        String?
+  notes       String    @default("")
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, kind])
+  @@index([propertyId])
 }
 
 model AuditEvent {

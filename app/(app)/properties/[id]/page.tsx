@@ -7,6 +7,8 @@ import { Avatar } from "@/components/people";
 import { street } from "@/components/PropertyCard";
 import { Badge, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { KINDS, STATE_TONE } from "@/lib/compliance";
+import { complianceItems } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { candidates, slotLabel } from "@/lib/linkbot/campaign";
 import { money } from "@/lib/matching";
@@ -48,6 +50,7 @@ export default async function PropertyPage({ params, searchParams }: { params: P
       ])
     : [[], []];
   const others = await prisma.applicant.findMany({ where: { agencyId: user.agencyId, status: "ACTIVE", market: p.market, id: { notIn: pool.ranked.map((a) => a.id) } }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], take: 500, select: { id: true, firstName: true, lastName: true } });
+  const compliance = p.market === "LET" ? await complianceItems(user.agencyId, p.id) : [];
   const hasMedia = p.photos.length > 0 || !!p.videoUrl;
   const now = new Date();
   const upcoming = p.viewings.filter((v) => v.startAt > now);
@@ -104,8 +107,8 @@ export default async function PropertyPage({ params, searchParams }: { params: P
         {media ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Photos and video saved.</p> : null}
       </div>
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-3 lg:gap-6">
-        <div className="space-y-4 lg:col-span-2 lg:space-y-6">
+      <div className="mt-4 grid items-start gap-4 xl:grid-cols-3 xl:gap-6">
+        <div className="space-y-4 xl:col-span-2 xl:space-y-6">
           <section id="viewings" className={panel}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h2 className={h2}>Viewings <span className="text-[13px] font-normal text-slate-500">{open} open, {bookedAhead} booked ahead</span></h2>
@@ -215,7 +218,20 @@ export default async function PropertyPage({ params, searchParams }: { params: P
           </section>
         </div>
 
-        <div className="space-y-4 lg:space-y-6">
+        <div className="space-y-4 xl:space-y-6">
+          {compliance.length ? (
+            <section id="compliance" className={panel}>
+              <h2 className={h2}>Compliance</h2>
+              <ul className="mt-2">
+                {compliance.map((c) => (
+                  <li key={c.kind} className="border-t border-slate-200 first:border-t-0">
+                    <Link href={c.href} className="group flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"><span className="font-medium group-hover:underline">{KINDS[c.kind].label}</span><Badge tone={STATE_TONE[c.status.state]} className="tabular">{c.status.label}</Badge></Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           <section className={panel}>
             <h2 className={h2}>Who Linkbot would ask</h2>
             <p className="text-sm text-slate-500">Active applicants who match, best first.</p>

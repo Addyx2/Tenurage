@@ -1,12 +1,13 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, Flame, Home, MessageSquare, Plug, Sparkles, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Flame, Home, MessageSquare, Plug, ShieldCheck, Sparkles, Users } from "lucide-react";
 
 import { AskBot } from "@/components/AskBot";
 import { Avatar, ContactButtons, Source } from "@/components/people";
 import { PropertyCard, street } from "@/components/PropertyCard";
 import { PropertyMedia } from "@/components/media";
 import { requireUser } from "@/lib/auth";
+import { complianceItems, countStates } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { candidates, maybeTick } from "@/lib/linkbot/campaign";
 import { OFFICE_MESSAGE } from "@/lib/linkbot/inbound";
@@ -133,6 +134,8 @@ export default async function TodayPage() {
     const what = kind === "offer" ? "made an offer" : kind === "question" ? "asked a question" : kind === "complaint" ? "has a complaint" : kind === "cancellation" ? "cancelled a viewing" : "texted";
     needs.push({ key: `msg-${m.id}`, messageId: m.id, hot: kind === "offer" || kind === "complaint", title: `${name} ${what}`, detail: `“${m.summary.slice(0, 160)}”`, href: `/linkbot/texts/${m.targetId}`, action: "Done", icon: MessageSquare });
   }
+  const overdue = countStates(await complianceItems(agencyId)).overdue;
+  if (overdue) needs.push({ key: "compliance", hot: true, title: `${cap(count(overdue, "compliance item"))} overdue`, detail: "Certificates, licences or registrations past their date", href: "/compliance", action: "See", icon: ShieldCheck });
   if (failedTexts) needs.push({ key: "failed-texts", title: `${cap(count(failedTexts, "text"))} didn't go through today`, detail: "They show in red in the conversation", href: "/linkbot/texts", action: "See texts", icon: MessageSquare });
   for (const v of hot) {
     if (!v.applicant) continue;
@@ -183,9 +186,9 @@ export default async function TodayPage() {
 
   return (
     <div>
-      <section className="grid items-center gap-6 pb-8 pt-4 md:pt-10 lg:grid-cols-[1fr_1.4fr] lg:gap-12 lg:pb-16 lg:pt-14">
+      <section className="grid items-center gap-6 pb-8 pt-4 md:pt-10 xl:grid-cols-[1fr_1.4fr] xl:gap-12 xl:pb-16 xl:pt-14">
         <div>
-          <p className="mb-3 text-[13px] text-slate-500 lg:mb-[18px]">{longDay.format(now)} · {user.agency.name}</p>
+          <p className="mb-3 text-[13px] text-slate-500 xl:mb-[18px]">{longDay.format(now)} · {user.agency.name}</p>
           <h1 className="headline text-[30px] sm:text-5xl xl:text-[62px]">
             {greeting} <span className="text-slate-400">{summary}</span>
           </h1>
@@ -275,7 +278,7 @@ export default async function TodayPage() {
         </section>
       ) : null}
 
-      <section className="grid items-start gap-4 lg:grid-cols-[1.2fr_1fr] lg:gap-6">
+      <section className="grid items-start gap-4 xl:grid-cols-[1.2fr_1fr] xl:gap-6">
         <div className="rounded-card border border-line bg-white p-5 md:p-7">
           <h2 className="mb-4 flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">Recent activity <span className="text-[13px] font-normal text-slate-500">Linkbot, {ASSISTANT} and the office</span></h2>
           {activity.length === 0 ? (

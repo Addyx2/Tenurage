@@ -7,7 +7,8 @@ The AI-run estate and letting agency, part of Aultrum.
 - **Linkbot**: texts matched applicants about viewings in waves, books the first to reply YES, sends reminders and asks how it went. The office can text it too; anything that changes something waits for YES and a code.
 - **Swarm**: ask about the agency in plain English; changes it proposes wait for your approval.
 - **Docs**: drafts particulars, viewing confirmations and letters. What Tenurage doesn't hold is left as `[add …]`, never guessed. No tenancy agreements or legal notices.
-- **Import**: properties and applicants from a CSV file.
+- **Compliance**: for properties to let in England: gas, electrical, EPC, alarms, licences, the rental register, and the agency's own memberships. Opens on what's due. The rules and their GOV.UK and HSE sources are in `lib/compliance.ts`; a date or rule that changes is changed there. It doesn't cover anything that belongs to a tenancy (right to rent, deposits, notices).
+- **Import**: properties, applicants and certificate expiry dates from a CSV file.
 - **Integrations**: Reapit (imports properties and applicants), Gateway in Aultrum Elements, Aultrum ID (next).
 
 Linkbot starts conversations between 8am and 8pm UK time only; it answers people who text it at any time. Days and times are always UK time (`lib/time.ts`).

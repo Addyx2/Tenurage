@@ -3,6 +3,8 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { addDays, londonDay } from "../lib/time";
+
 const prisma = new PrismaClient();
 
 if (process.env.VERCEL_ENV === "production" || (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "true")) {
@@ -55,6 +57,24 @@ async function main() {
   }
   await prisma.viewing.create({ data: { agencyId: agency.id, propertyId: ashley!.id, applicantId: apps[2]!.id, status: "BOOKED", bookedVia: "office", bookedAt: new Date(), startAt: at(0, 18), endAt: at(0, 18, 20) } });
   await prisma.viewing.create({ data: { agencyId: agency.id, propertyId: ashley!.id, applicantId: apps[1]!.id, status: "DONE", startAt: at(-2, 11), endAt: at(-2, 11, 20), interest: 5, feedback: "Loved the garden, would like to apply." } });
+
+  // Compliance: one overdue, one coming up, one below E, some in date, and gaps.
+  const [, , , whiteladies] = created;
+  const on = (days: number) => new Date(`${addDays(londonDay(), days)}T00:00:00Z`);
+  await prisma.property.update({ where: { id: ashley!.id }, data: { status: "LET", region: "west-midlands" } });
+  await prisma.complianceRecord.createMany({
+    data: [
+      { propertyId: cotham!.id, kind: "gas", issuedOn: on(-377), expiresOn: on(-12), reference: "GS-1041" },
+      { propertyId: cotham!.id, kind: "electrical", issuedOn: on(-400), expiresOn: on(1426), reference: "EICR-220" },
+      { propertyId: cotham!.id, kind: "epc", issuedOn: on(-900), expiresOn: on(2752), rating: "C" },
+      { propertyId: ashley!.id, kind: "gas", issuedOn: on(-700), expiresOn: on(-335), reference: "GS-0877" },
+      { propertyId: ashley!.id, kind: "gas", issuedOn: on(-340), expiresOn: on(30), reference: "GS-1102" },
+      { propertyId: ashley!.id, kind: "epc", issuedOn: on(-2000), expiresOn: on(1652), rating: "F" },
+      { propertyId: ashley!.id, kind: "alarms", issuedOn: on(-60) },
+      { propertyId: whiteladies!.id, kind: "gas", notNeeded: true, notes: "All electric, no gas supply." },
+      { propertyId: null, kind: "redress", issuedOn: on(-320), expiresOn: on(45) },
+    ].map((r) => ({ agencyId: agency.id, ...r })),
+  });
 
   await prisma.linkbot.create({ data: { agencyId: agency.id } });
   console.log(`Seeded ${agency.name}: sign in as admin@tenurage.demo / tenurage123`);
