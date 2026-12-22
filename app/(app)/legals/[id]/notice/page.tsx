@@ -28,7 +28,7 @@ export default async function NoticePage({ params }: { params: Promise<{ id: str
   return (
     <>
       <PageTitle title="Record a notice" description={`For ${t.tenants} at ${street(t.property.address)}. Tenurage works out the earliest date the notice can take effect.`} actions={<Link href={`/legals/${id}`} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> The tenancy</Link>} />
-      <Card className="max-w-2xl p-6"><NoticeForm tenancyId={id} facts={facts} today={today} unprotected={unprotected} /></Card>
+      <Card className="max-w-2xl p-6"><NoticeForm tenancyId={id} propertyId={t.propertyId} facts={facts} today={today} unprotected={unprotected} /></Card>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { dayLabel, isDay } from "@/lib/compliance";
 import { toDate } from "@/lib/compliance-store";
+import { isFileHref } from "@/lib/files/types";
 import { toE164 } from "@/lib/integrations/phone";
 import { toPence, toPounds } from "@/lib/pounds";
 
@@ -10,7 +11,7 @@ const HTTPS = /^https:\/\/[^\s]+\.[^\s]+$/i;
 
 function readLink(v: Values): { link: string | null } | { error: string } {
   const link = v.link ?? "";
-  return !link || (HTTPS.test(link) && link.length <= 1000) ? { link: link || null } : { error: "The document link must start with https://" };
+  return !link || isFileHref(link) || (HTTPS.test(link) && link.length <= 1000) ? { link: link || null } : { error: "The document link must start with https://" };
 }
 
 /** Checks the tenancy form. */

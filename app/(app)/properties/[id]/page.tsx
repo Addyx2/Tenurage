@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
+import { PropertyMediaEditor } from "@/components/files/PropertyMediaEditor";
 import { PropertyMedia } from "@/components/media";
 import { PropertyFeatures } from "@/components/PropertyFeatures";
 import { Avatar } from "@/components/people";
@@ -11,6 +12,7 @@ import { requireUser } from "@/lib/auth";
 import { KINDS, STATE_TONE } from "@/lib/compliance";
 import { complianceItems } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
+import { filesReady } from "@/lib/files/store";
 import { candidates, slotLabel } from "@/lib/linkbot/campaign";
 import { money } from "@/lib/matching";
 import { directionsUrl } from "@/lib/media";
@@ -21,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { draftAction } from "../../docs/actions";
 import { fillViewingsAction, stopFillingAction } from "../../push/actions";
 import { bookViewingAction, cancelViewingAction, moveViewingAction } from "../../viewings/actions";
-import { addSlotsAction, removeSlotAction, setPropertyMediaAction, setPropertyStatusAction } from "../actions";
+import { addSlotsAction, removeSlotAction, setPropertyStatusAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -30,10 +32,10 @@ const INVITE: Record<string, string> = { SENT: "Invited, no reply yet", FAILED: 
 const panel = "rounded-card border border-line bg-white p-5 md:p-7";
 const h2 = "flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]";
 
-export default async function PropertyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; filling?: string; slots?: string; media?: string; mediaError?: string; done?: string; applicant?: string }> }) {
+export default async function PropertyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; filling?: string; slots?: string; done?: string; applicant?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
-  const { error, filling, slots, media, mediaError, done, applicant: chosen } = await searchParams;
+  const { error, filling, slots, done, applicant: chosen } = await searchParams;
   const p = await prisma.property.findFirst({ where: { id, agencyId: user.agencyId }, include: { viewings: { where: { startAt: { gte: new Date(Date.now() - 7 * 86_400_000) } }, include: { applicant: true }, orderBy: { startAt: "asc" } } } });
   if (!p) notFound();
   const [campaign, pool, lastCampaigns] = await Promise.all([
@@ -105,7 +107,6 @@ export default async function PropertyPage({ params, searchParams }: { params: P
         {filling ? <p role="status" className="rounded-xl bg-ai-50 px-4 py-3 text-sm text-ai-700">Swarmp Push is on it: {filling === "later" ? "it starts texting at 8am." : `${filling} applicant${filling === "1" ? "" : "s"} invited.`}</p> : null}
         {done ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{done}</p> : null}
         {slots ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{slots} slot{slots === "1" ? "" : "s"} opened.</p> : null}
-        {media ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Photos and video saved.</p> : null}
       </div>
 
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-3 xl:gap-6">
@@ -249,14 +250,8 @@ export default async function PropertyPage({ params, searchParams }: { params: P
 
           <section id="media" className={panel}>
             <h2 className={h2}>Photos and video</h2>
-            <p className="text-sm text-slate-500">Links to where you already keep them. The first photo is the cover; the video tour plays muted on cards.</p>
-            {mediaError ? <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{mediaError}</p> : null}
-            <form action={setPropertyMediaAction} className="mt-4 space-y-3">
-              <input type="hidden" name="propertyId" value={p.id} />
-              <div><label className={labelClass} htmlFor="photos">Photo links, one per line</label><textarea id="photos" name="photos" rows={4} defaultValue={p.photos.join("\n")} placeholder="https://…/front.jpg" className={`mt-1 ${inputClass}`} /></div>
-              <div><label className={labelClass} htmlFor="videoUrl">Video tour link (.mp4, .webm or .mov)</label><input id="videoUrl" name="videoUrl" type="url" defaultValue={p.videoUrl ?? ""} placeholder="https://…/tour.mp4" className={`mt-1 ${inputClass}`} /></div>
-              <button className={subtleButtonClass}>Save</button>
-            </form>
+            <p className="text-sm text-slate-500">The first photo is the cover; the video tour plays muted on cards. Uploads are kept in <Link href={`/docs?property=${p.id}`} className="underline hover:text-slate-900">Docs</Link>.</p>
+            <PropertyMediaEditor propertyId={p.id} photos={p.photos} videoUrl={p.videoUrl} canUpload={filesReady()} />
           </section>
         </div>
       </div>
