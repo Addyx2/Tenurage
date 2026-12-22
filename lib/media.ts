@@ -1,12 +1,14 @@
-// Property photos and video tours are links (https) to where the agency
-// already keeps them: their website, Reapit, or a file host. Tenurage shows
-// them; it doesn't store the files.
+import { idFromSrc } from "@/lib/files/types";
+
+// Property photos and video tours are files kept in Docs, or links (https) to
+// where the agency already has them: their website, Reapit, or a file host.
 
 const MAX_PHOTOS = 20;
 
 function httpsUrl(raw: string): string | null {
   const text = raw.trim();
   if (!text) return null;
+  if (idFromSrc(text)) return text;
   try {
     const url = new URL(text);
     if (url.protocol !== "https:" || !url.hostname.includes(".")) return null;
@@ -32,6 +34,7 @@ export function parsePhotoUrls(raw: string): { photos: string[] } | { error: str
 export function parseVideoUrl(raw: string): { videoUrl: string | null } | { error: string } {
   if (!raw.trim()) return { videoUrl: null };
   const url = httpsUrl(raw);
+  if (url && idFromSrc(url)) return { videoUrl: url };
   if (!url || !/\.(mp4|webm|mov|m4v)$/i.test(new URL(url).pathname)) {
     return { error: "Link straight to the video file (an https link ending .mp4, .webm or .mov)" };
   }

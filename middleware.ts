@@ -25,6 +25,7 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except Next's own files; the API is let through above.
-  matcher: ["/((?!_next/|favicon.ico).*)"],
+  // Everything except Next's own files, and files kept in Docs: those check who's
+  // asking themselves, and Next cuts uploads short when they pass through here.
+  matcher: ["/((?!_next/|favicon.ico|api/files).*)"],
 };

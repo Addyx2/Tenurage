@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { idFromSrc } from "@/lib/files/types";
 import { parsePhotoUrls, parseVideoUrl } from "@/lib/media";
 import { setPropertyStatus } from "@/lib/linkbot/campaign";
 import { openSlots, saveProperty } from "@/lib/properties";
@@ -55,18 +56,22 @@ export async function removeSlotAction(form: FormData): Promise<void> {
   revalidatePath(`/properties/${v?.propertyId ?? ""}`);
 }
 
-/** Photos (https links, first is the cover) and a video tour link. */
-export async function setPropertyMediaAction(form: FormData): Promise<void> {
+/** Photos (first is the cover) and a video tour: files from Docs, or https links. */
+export async function savePropertyMediaAction(propertyId: string, photoLines: string, video: string): Promise<{ error?: string }> {
   const user = await requireUser();
-  const id = String(form.get("propertyId") ?? "");
-  const property = await prisma.property.findFirst({ where: { id, agencyId: user.agencyId } });
-  if (!property) return;
-  const photos = parsePhotoUrls(String(form.get("photos") ?? ""));
-  const video = parseVideoUrl(String(form.get("videoUrl") ?? ""));
-  const error = "error" in photos ? photos.error : "error" in video ? video.error : null;
-  if (error || "error" in photos || "error" in video) redirect(`/properties/${id}?mediaError=${encodeURIComponent(error ?? "Check the links")}#media`);
-  await prisma.property.update({ where: { id }, data: { photos: photos.photos, videoUrl: video.videoUrl } });
-  await recordAudit(user, { action: "property.media", summary: `Updated photos and video for ${property.address}`, targetType: "property", targetId: id });
-  revalidatePath(`/properties/${id}`);
-  redirect(`/properties/${id}?media=1`);
+  const property = await prisma.property.findFirst({ where: { id: String(propertyId), agencyId: user.agencyId } });
+  if (!property) return { error: "That property isn't there any more." };
+  const photos = parsePhotoUrls(String(photoLines));
+  if ("error" in photos) return photos;
+  const tour = parseVideoUrl(String(video));
+  if ("error" in tour) return tour;
+  // Files from Docs have to be the agency's own, and the right kind.
+  const wanted = [...photos.photos.map((src) => ({ id: idFromSrc(src), kind: "photo" })), { id: idFromSrc(tour.videoUrl ?? ""), kind: "video" }].filter((w) => w.id);
+  const files = await prisma.file.findMany({ where: { agencyId: user.agencyId, status: "READY", id: { in: wanted.map((w) => w.id!) } }, select: { id: true, kind: true } });
+  if (wanted.some((w) => !files.some((f) => f.id === w.id && f.kind === w.kind))) return { error: "One of those files isn't in Docs any more. Reload the page and try again." };
+  await prisma.property.update({ where: { id: property.id }, data: { photos: photos.photos, videoUrl: tour.videoUrl } });
+  await recordAudit(user, { action: "property.media", summary: `Updated photos and video for ${property.address}`, targetType: "property", targetId: property.id });
+  revalidatePath(`/properties/${property.id}`);
+  revalidatePath("/listings");
+  return {};
 }

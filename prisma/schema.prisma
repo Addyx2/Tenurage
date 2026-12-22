@@ -35,6 +35,7 @@ model Agency {
   smsMessages  SmsMessage[]
   pushCalls    PushCall[]
   documents    Document[]
+  files        File[]
   integrations Integration[]
   auditEvents  AuditEvent[]
   botMessages  BotMessage[]
@@ -116,6 +117,7 @@ model Property {
   viewings   Viewing[]
   campaigns  ViewingCampaign[]
   documents  Document[]
+  files      File[]
   compliance ComplianceRecord[]
   enquiries  Enquiry[]
   events     CalendarEvent[]
@@ -370,6 +372,36 @@ model Document {
   property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
 
   @@index([agencyId, createdAt])
+}
+
+/// A file kept in Docs: a photo, tour video, certificate or anything else
+/// someone uploaded or Swarmp made. The bytes are in file storage, at `path`:
+/// see lib/files/store.ts.
+model File {
+  id          String   @id @default(cuid())
+  agencyId    String
+  propertyId  String?
+  name        String
+  /// Its MIME type, from the list in lib/files/types.ts.
+  type        String
+  /// photo | video | pdf | document
+  kind        String
+  /// Bytes. At most 500 MB, so it fits an INTEGER.
+  size        Int
+  path        String   @unique
+  /// upload | swarmp | teamline | compliance | legals | property
+  source      String   @default("upload")
+  /// UPLOADING until the browser has sent it all, then READY.
+  status      String   @default("UPLOADING")
+  /// Nobody when Swarmp made it.
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, status, createdAt])
+  @@index([propertyId])
 }
 
 /// A connection to another system: reapit, elements (Gateway), aultrum.
