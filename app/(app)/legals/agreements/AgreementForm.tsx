@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 
+import { DocumentField } from "@/components/files/DocumentField";
 import { buttonClass, inputClass, labelClass } from "@/components/ui";
 import type { FormState } from "@/lib/form-state";
 import { AGREEMENT_KINDS } from "@/lib/legals/owners";
@@ -20,7 +21,7 @@ export interface AgreementProperty {
 /** Adds an agreement with a landlord or seller, or edits one, whose property stays as it is. */
 export function AgreementForm({ agreementId, properties, landlords, initial, today }: { agreementId?: string; properties: AgreementProperty[]; landlords: { id: string; name: string; kind: string }[]; initial: Record<string, string>; today: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveAgreementAction, {});
-  const { field, select, area, on } = fieldsFor(state, initial);
+  const { field, select, area, on, v } = fieldsFor(state, initial);
   const [propertyId, setPropertyId] = useState(initial.propertyId ?? "");
   const [landlordId, setLandlordId] = useState(initial.landlordId ?? "");
   const [kind, setKind] = useState(initial.kind ?? "");
@@ -53,7 +54,7 @@ export function AgreementForm({ agreementId, properties, landlords, initial, tod
       {field("feeFixed", "Fixed fee (if there is one)", { inputMode: "decimal", placeholder: "£350" })}
       {kind === "MANAGED" ? field("repairLimit", "Repairs you can approve without asking", { inputMode: "decimal", placeholder: "£250" }) : null}
 
-      <div className="col-span-full border-t border-slate-200 pt-5">{field("link", "Link to the agreement (optional)", { type: "url", placeholder: "https://…" })}</div>
+      <div className="col-span-full border-t border-slate-200 pt-5"><DocumentField label="The agreement (optional)" initial={v("link")} source="legals" propertyId={propertyId || undefined} /></div>
       {area("notes", "Notes (optional)")}
       <FormEnd error={state.error} pending={pending} label={agreementId ? "Save" : "Add the agreement"} button={buttonClass} />
     </form>

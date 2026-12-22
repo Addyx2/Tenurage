@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Plus, X } from "lucide-react";
 
+import { DocumentField } from "@/components/files/DocumentField";
 import { buttonClass, inputClass, labelClass } from "@/components/ui";
 import type { FormState } from "@/lib/form-state";
 import { CONSENTS, HELD, isLeasehold, MOST_OWNERS, TENURES } from "@/lib/legals/owners";
@@ -18,7 +19,7 @@ export interface OwnerRow {
 /** Who owns a property and how. Shares are asked for once there's more than one owner. */
 export function OwnershipForm({ propertyId, market, landlords, owners, initial, today }: { propertyId: string; market: string; landlords: { id: string; name: string }[]; owners: OwnerRow[]; initial: Record<string, string>; today: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveOwnershipAction, {});
-  const { field, select, area } = fieldsFor(state, initial);
+  const { field, select, area, v } = fieldsFor(state, initial);
   const [rows, setRows] = useState(owners.map((o, key) => ({ ...o, key })));
   const [held, setHeld] = useState(initial.held === "COMMON" ? "COMMON" : "JOINT");
   const [tenure, setTenure] = useState(initial.tenure ?? "");
@@ -58,7 +59,7 @@ export function OwnershipForm({ propertyId, market, landlords, owners, initial, 
         </>
       ) : null}
 
-      <div className="col-span-full border-t border-slate-200 pt-5">{field("link", "Link to the title documents (optional)", { type: "url", placeholder: "https://…" })}</div>
+      <div className="col-span-full border-t border-slate-200 pt-5"><DocumentField label="The title documents (optional)" initial={v("link")} source="legals" propertyId={propertyId} /></div>
       {area("notes", "Notes (optional)")}
       <FormEnd error={state.error} pending={pending} label="Save" button={buttonClass} />
     </form>

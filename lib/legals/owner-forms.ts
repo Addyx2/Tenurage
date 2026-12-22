@@ -1,5 +1,6 @@
 import { isDay } from "@/lib/compliance";
 import { toDate } from "@/lib/compliance-store";
+import { isFileHref } from "@/lib/files/types";
 import { toE164 } from "@/lib/integrations/phone";
 import { toPence } from "@/lib/pounds";
 
@@ -10,7 +11,7 @@ import { AGREEMENT_KINDS, CONSENTS, evenShares, has, isLeasehold, LANDLORD_KINDS
 type Values = Record<string, string>;
 const text = (v: Values, k: string, max: number) => (v[k] ?? "").slice(0, max);
 const HTTPS = /^https:\/\/[^\s]+\.[^\s]+$/i;
-const badLink = (v: Values) => !!v.link && !(HTTPS.test(v.link) && v.link.length <= 1000);
+const badLink = (v: Values) => !!v.link && !isFileHref(v.link) && !(HTTPS.test(v.link) && v.link.length <= 1000);
 const LINK_ERROR = "The document link must start with https://";
 /** A day that has been: null when blank, undefined when it isn't a real one or hasn't come. */
 const past = (day: string | undefined, today: string) => (!day ? null : isDay(day) && day <= today ? toDate(day) : undefined);
