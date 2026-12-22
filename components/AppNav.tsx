@@ -50,7 +50,7 @@ const NAV: { title?: string; links: NavLink[] }[] = [
   {
     links: [
       { href: "/applicants", label: "Applicants", icon: UserSearch },
-      { href: "/linkbot", label: "Linkbot", icon: MessageSquare },
+      { href: "/push", label: "Swarmp Push", icon: MessageSquare },
       { href: "/docs", label: "Docs", icon: FileText },
     ],
   },

@@ -33,6 +33,7 @@ model Agency {
   linkbot      Linkbot?
   linkbotJobs  LinkbotAction[]
   smsMessages  SmsMessage[]
+  pushCalls    PushCall[]
   documents    Document[]
   integrations Integration[]
   auditEvents  AuditEvent[]
@@ -229,7 +230,7 @@ model ViewingInvite {
 model Linkbot {
   id            String   @id @default(cuid())
   agencyId      String   @unique
-  name          String   @default("Linkbot")
+  name          String   @default("Swarmp Push")
   /// friendly | brief | formal
   tone          String   @default("friendly")
   enabled       Boolean  @default(true)
@@ -279,6 +280,8 @@ model SmsMessage {
   agencyId    String
   applicantId String?
   userId      String?
+  /// Who in the office wrote it, when a person did. A colleague's answer goes back to them.
+  sentById    String?
   /// OUT | IN
   direction   String
   phone       String
@@ -292,6 +295,39 @@ model SmsMessage {
   agency    Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   applicant Applicant? @relation(fields: [applicantId], references: [id], onDelete: SetNull)
 
+  @@index([agencyId, phone, createdAt])
+}
+
+/// A call Swarmp Push makes: it rings someone, reads them a message and takes
+/// their answer in words. Its steps are in lib/push/call.ts.
+model PushCall {
+  id           String    @id @default(cuid())
+  agencyId     String
+  /// Who it's to: an applicant, someone in Teamline (userId), or just a number.
+  applicantId  String?
+  userId       String?
+  name         String    @default("")
+  phone        String
+  message      String
+  sentById     String?
+  /// CALLING | HEARD | UNHEARD (answered, didn't listen) | NO_ANSWER | FAILED
+  status       String    @default("CALLING")
+  error        String?
+  heardAt      DateTime?
+  /// What they said, as the phone network wrote it down.
+  reply        String?
+  /// They pressed 2 for the office.
+  putThroughAt DateTime?
+  /// Text the message instead if they don't hear it, and when that was done.
+  textIfMissed Boolean   @default(false)
+  textedAt     DateTime?
+  providerId   String?
+  createdAt    DateTime  @default(now())
+  endedAt      DateTime?
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, createdAt])
   @@index([agencyId, phone, createdAt])
 }
 

@@ -1,3 +1,7 @@
+import Link from "next/link";
+
+import { buttonClass } from "@/components/ui";
+
 import { PushTabs } from "./PushTabs";
 
 export default function LinkbotLayout({ children }: { children: React.ReactNode }) {
@@ -6,9 +10,12 @@ export default function LinkbotLayout({ children }: { children: React.ReactNode 
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">Swarmp Push</h1>
-          <p className="mt-1 text-sm text-slate-500">Texts matched applicants, books viewings, reminds them, asks how it went, and takes jobs from your office by text.</p>
+          <p className="mt-1 text-sm text-slate-500">Texts and calls people for you: your own team, applicants, partners or anyone else. It also fills viewings, reminds people and asks how it went.</p>
         </div>
-        <PushTabs />
+        <div className="flex flex-wrap items-center gap-3">
+          <PushTabs />
+          <Link href="/push/new" className={buttonClass}>Text or call someone</Link>
+        </div>
       </div>
       {children}
     </>

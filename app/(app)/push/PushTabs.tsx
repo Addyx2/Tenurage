@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/push", label: "Activity", match: (p: string) => p === "/push" },
-  { href: "/push/texts", label: "Texts", match: (p: string) => p.startsWith("/push/texts") },
+  { href: "/push/texts", label: "Conversations", match: (p: string) => p.startsWith("/push/texts") },
   { href: "/push/settings", label: "Settings", match: (p: string) => p.startsWith("/push/settings") },
 ];
 

@@ -3,7 +3,7 @@ import type { Enquiry } from "@prisma/client";
 import { aiAvailable } from "@/lib/ai";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
-import { toE164 } from "@/lib/integrations/phone";
+import { displayPhone, toE164 } from "@/lib/integrations/phone";
 import { sendAndKeep, stoppedTextsAt, textApplicant, type SmsResult } from "@/lib/linkbot/sms";
 
 import { propertyMentioned, triage, type Kind, type Pick } from "./triage";
@@ -125,6 +125,7 @@ export async function giveToTeam(agencyId: string, id: string, assigneeId: strin
   const moved = await prisma.enquiry.updateMany({ where: { id, agencyId, status: { not: "DONE" } }, data: { status: "TEAM", assigneeId: to?.id ?? null, routedAt: new Date(), ...(e.draftStatus === "READY" ? {} : { draftStatus: null }) } });
   if (moved.count && to && to.id !== byUserId && to.id !== e.assigneeId) {
     await sendEmail({ to: to.email, subject: `Enquiry for you: ${e.name || e.phone || e.email || "someone new"}`, text: `You've been given an enquiry in Tenurage:\n\n"${e.message}"\n\nIt's in Reception, under Teamline.` });
+    if (to.mobile) await sendAndKeep(agencyId, { userId: to.id }, to.mobile, `${e.urgent ? "Urgent enquiry" : "Enquiry"} for you from ${e.name || (e.phone ? displayPhone(e.phone) : "someone new")}: "${e.message.length > 200 ? `${e.message.slice(0, 200)}…` : e.message}" It's in Reception in Tenurage.`);
   }
   return moved.count > 0;
 }

@@ -4,9 +4,11 @@ import { z } from "zod";
 import { recordAudit, type AuditActor } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { draftDocument } from "@/lib/docs";
+import { displayPhone } from "@/lib/integrations/phone";
 import { setPropertyStatus, startCampaign, stopCampaign, slotLabel } from "@/lib/linkbot/campaign";
-import { textApplicant } from "@/lib/linkbot/sms";
 import { matches, money } from "@/lib/matching";
+import { personByKey, personByPhone, type Person } from "@/lib/push/people";
+import { callPerson, textPerson } from "@/lib/push/push";
 import { date, id, int, oneOf, optional, shape, str } from "@/lib/schema";
 
 import { addDays, londonDay, londonDayRange, londonTime } from "@/lib/time";
@@ -27,17 +29,24 @@ const statusWords = ["AVAILABLE", "UNDER_OFFER", "LET_AGREED", "SOLD", "LET", "W
 
 export const READS: Record<string, Tool<OfficeCtx>> = {
   find: {
-    description: "Find properties by address or postcode, and applicants by name. Use first to turn a name into an id.",
+    description: "Find properties by address or postcode, and applicants, Teamline (the agency's own staff) and partners such as contractors by name. Use first to turn a name into an id.",
     input: shape({ query: str("Words to search for", 80) }),
     run: async ({ query }, ctx) => {
       const q = String(query);
-      const [properties, applicants] = await Promise.all([
+      // "Priya Shah" is a first and a last name.
+      const [one, ...rest] = q.trim().split(/\s+/);
+      const named = { OR: [{ firstName: { contains: q, mode: "insensitive" as const } }, { lastName: { contains: q, mode: "insensitive" as const } }, ...(rest.length ? [{ firstName: { contains: one, mode: "insensitive" as const }, lastName: { contains: rest.join(" "), mode: "insensitive" as const } }] : [])] };
+      const [properties, applicants, team, partners] = await Promise.all([
         prisma.property.findMany({ where: { agencyId: ctx.agencyId, OR: [{ address: { contains: q, mode: "insensitive" } }, { postcode: { contains: q, mode: "insensitive" } }] }, take: 8 }),
-        prisma.applicant.findMany({ where: { agencyId: ctx.agencyId, OR: [{ firstName: { contains: q, mode: "insensitive" } }, { lastName: { contains: q, mode: "insensitive" } }] }, take: 8 }),
+        prisma.applicant.findMany({ where: { agencyId: ctx.agencyId, ...named }, take: 8 }),
+        prisma.user.findMany({ where: { agencyId: ctx.agencyId, deactivatedAt: null, ...named }, take: 8 }),
+        prisma.partner.findMany({ where: { agencyId: ctx.agencyId, archivedAt: null, OR: [{ name: { contains: q, mode: "insensitive" } }, { contact: { contains: q, mode: "insensitive" } }, { trade: { contains: q, mode: "insensitive" } }] }, take: 8 }),
       ]);
       return {
         properties: properties.map((p) => ({ propertyId: p.id, address: p.address, postcode: p.postcode, status: p.status, price: money(p.price, p.market) })),
-        applicants: applicants.map((a) => ({ applicantId: a.id, name: `${a.firstName} ${a.lastName}`, wants: `${a.market === "SALE" ? "buy" : "rent"}, ${a.minBedrooms}+ beds, up to ${money(a.maxPrice, a.market)}` })),
+        applicants: applicants.map((a) => ({ applicantId: a.id, person: `applicant:${a.id}`, name: `${a.firstName} ${a.lastName}`, wants: `${a.market === "SALE" ? "buy" : "rent"}, ${a.minBedrooms}+ beds, up to ${money(a.maxPrice, a.market)}` })),
+        teamline: team.map((u) => ({ person: `user:${u.id}`, name: `${u.firstName} ${u.lastName}`, hasMobile: !!u.mobile })),
+        partners: partners.map((p) => ({ person: `partner:${p.id}`, name: p.name, contact: p.contact, trade: p.trade, hasPhone: !!p.phone })),
       };
     },
   },
@@ -121,6 +130,12 @@ const propertyLine = async (agencyId: string, propertyId: unknown) => {
   return p?.address ?? null;
 };
 
+const whoTo = (agencyId: string, person: unknown): Promise<Person | null> => {
+  const who = String(person);
+  return /^[+\d\s()-]{10,20}$/.test(who) ? personByPhone(agencyId, who) : personByKey(agencyId, who);
+};
+const whoLine = (p: Person) => (p.kind === "other" && p.phone && p.name !== displayPhone(p.phone) ? `${p.name} on ${displayPhone(p.phone)}` : p.name);
+
 export const CHANGES: Record<string, Change> = {
   fill_viewings: {
     description: "Have Swarmp Push text matched applicants about a property's open viewing slots until they're booked.",
@@ -159,17 +174,32 @@ export const CHANGES: Record<string, Change> = {
       return `Opened ${n} slot${n === 1 ? "" : "s"}.`;
     },
   },
-  text_applicant: {
-    description: "Text an applicant from the agency, in the person's words.",
-    input: shape({ applicantId: id("Applicant id"), message: str("The text", 400) }),
-    describe: async ({ applicantId, message }, ctx) => {
-      const a = await prisma.applicant.findFirst({ where: { id: String(applicantId), agencyId: ctx.agencyId } });
-      return a ? `text ${a.firstName} ${a.lastName}: "${String(message).slice(0, 120)}"` : null;
+  text_person: {
+    description: "Text one person from the agency, in the office's words: someone in Teamline, an applicant, a partner or a UK mobile number.",
+    input: shape({ person: str("Their `person` from find, or a UK mobile number the office gave", 80), message: str("The text", 400) }),
+    describe: async ({ person, message }, ctx) => {
+      const p = await whoTo(ctx.agencyId, person);
+      return p ? `text ${whoLine(p)}: "${String(message)}"` : null;
     },
-    run: async ({ applicantId, message }, ctx) => {
-      const agency = await prisma.agency.findUniqueOrThrow({ where: { id: ctx.agencyId }, select: { name: true } });
-      const r = await textApplicant(ctx.agencyId, String(applicantId), `${agency.name}: ${String(message)}`);
+    run: async ({ person, message }, ctx) => {
+      const p = await whoTo(ctx.agencyId, person);
+      if (!p) return "They weren't found.";
+      const r = await textPerson(ctx.agencyId, p, String(message), ctx.user);
       return r.sent ? "Sent." : `Not sent: ${r.reason}.`;
+    },
+  },
+  call_person: {
+    description: "Ring one person and read them a message out loud, then take their answer: someone in Teamline, an applicant, a partner or a UK phone number. Only when the office asks for a call; not for marketing.",
+    input: shape({ person: str("Their `person` from find, or a UK phone number the office gave", 80), message: str("What to say, as a spoken sentence or two", 400) }),
+    describe: async ({ person, message }, ctx) => {
+      const p = await whoTo(ctx.agencyId, person);
+      return p ? `ring ${whoLine(p)} and say: "${String(message)}"` : null;
+    },
+    run: async ({ person, message }, ctx) => {
+      const p = await whoTo(ctx.agencyId, person);
+      if (!p) return "They weren't found.";
+      const r = await callPerson(ctx.agencyId, p, String(message), ctx.user);
+      return r.ok ? `Ringing ${p.name} now. What they say will be in Swarmp Push.` : `Not rung: ${r.reason}.`;
     },
   },
   set_property_status: {

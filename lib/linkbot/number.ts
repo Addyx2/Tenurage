@@ -11,6 +11,7 @@ import { aultrumTwilio } from "./sms";
 // it texts from the shared Swarmp Push number if TWILIO_FROM is set.
 
 export const linkbotWebhookPath = (id: string) => `/api/webhooks/twilio/linkbot/${id}`;
+export const voiceWebhookPath = (id: string) => `/api/webhooks/twilio/voice/${id}`;
 
 const CLAIM_MS = 5 * 60_000;
 const BOUGHT = "number-bought:";
@@ -20,8 +21,9 @@ export async function provisionNumber(linkbotId: string): Promise<{ ok: true; nu
   if (!bot) return { ok: false, error: "Swarmp Push isn't set up" };
   const secrets = aultrumTwilio();
   const smsUrl = await absoluteUrl(linkbotWebhookPath(bot.id));
+  const voiceUrl = await absoluteUrl(voiceWebhookPath(bot.id));
   if (bot.numberSid && bot.number && secrets) {
-    await pointNumber(secrets, bot.numberSid, smsUrl).catch(() => undefined);
+    await pointNumber(secrets, bot.numberSid, smsUrl, voiceUrl).catch(() => undefined);
     return { ok: true, number: bot.number };
   }
   if (!secrets) {
@@ -39,7 +41,8 @@ export async function provisionNumber(linkbotId: string): Promise<{ ok: true; nu
     if (today >= (Number(process.env.LINKBOT_NUMBERS_PER_DAY) || 20)) throw new Error("Daily limit on new numbers reached (LINKBOT_NUMBERS_PER_DAY)");
     const bundle = await ukMobileBundle(secrets);
     if (!bundle) throw new Error("No approved UK mobile regulatory bundle on the account");
-    const bought = await buyUkMobile(secrets, { friendlyName: `Swarmp Push · ${bot.agency.name}`, smsUrl, ...bundle });
+    const bought = await buyUkMobile(secrets, { friendlyName: `Swarmp Push · ${bot.agency.name}`, smsUrl, voiceUrl, ...bundle });
+    await markVoiceReady(bought.sid, voiceUrl);
     await prisma.serviceKey.upsert({ where: { name: `${BOUGHT}${bought.sid}` }, create: { name: `${BOUGHT}${bought.sid}`, value: bot.agencyId }, update: {} }).catch(() => undefined);
     await prisma.linkbot.update({ where: { id: bot.id }, data: { number: bought.number, numberSid: bought.sid, numberStatus: "active", numberError: null } });
     return { ok: true, number: bought.number };
@@ -62,4 +65,18 @@ export async function retryWaitingNumbers(now = new Date()): Promise<number> {
   let got = 0;
   for (const b of waiting) if ((await provisionNumber(b.id)).ok) got++;
   return got;
+}
+
+const VOICE = "voice-webhook:";
+const markVoiceReady = (sid: string, url: string) => prisma.serviceKey.upsert({ where: { name: `${VOICE}${sid}` }, create: { name: `${VOICE}${sid}`, value: url }, update: { value: url } }).catch(() => undefined);
+
+/** Numbers bought before Swarmp Push could call: point calls back to them here too, once. */
+export async function ensureVoice(agencyId: string): Promise<void> {
+  const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { id: true, numberSid: true } });
+  const secrets = aultrumTwilio();
+  if (!bot?.numberSid || !secrets) return;
+  const voiceUrl = await absoluteUrl(voiceWebhookPath(bot.id));
+  if ((await prisma.serviceKey.findUnique({ where: { name: `${VOICE}${bot.numberSid}` } }))?.value === voiceUrl) return;
+  await pointNumber(secrets, bot.numberSid, await absoluteUrl(linkbotWebhookPath(bot.id)), voiceUrl);
+  await markVoiceReady(bot.numberSid, voiceUrl);
 }

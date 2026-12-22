@@ -109,6 +109,7 @@ export async function deleteEnquiryAction(form: FormData): Promise<void> {
     const others = e.phone ? await prisma.enquiry.count({ where: { agencyId: user.agencyId, phone: e.phone, id: { not: id } } }) : 0;
     // A STOP is kept, so they still aren't texted.
     if (e.phone && !others) await prisma.smsMessage.deleteMany({ where: { agencyId: user.agencyId, phone: e.phone, applicantId: null, userId: null, OR: [{ code: null }, { code: { not: OPT_WORD } }] } });
+    if (e.phone && !others) await prisma.pushCall.deleteMany({ where: { agencyId: user.agencyId, phone: e.phone, applicantId: null, userId: null } });
     await prisma.enquiry.delete({ where: { id } });
     await recordAudit(user, { action: "enquiry.delete", summary: "Deleted an enquiry" });
   }

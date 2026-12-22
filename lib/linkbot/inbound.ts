@@ -9,6 +9,7 @@ import { mismatch, money } from "@/lib/matching";
 import { CHANGES, DRAFT_TOOL, READS, runChange, type OfficeCtx } from "@/lib/office";
 import { emailOffice, receiveEnquiry, receiveText } from "@/lib/reception/enquiries";
 import { id, int, oneOf, optional, shape, str } from "@/lib/schema";
+import { tellColleague } from "@/lib/push/call";
 import { cancelBooking } from "@/lib/viewings";
 
 import { answerInvite, onlyOpenInvite, slotLabel } from "./campaign";
@@ -226,13 +227,23 @@ async function applicantTurn(agencyId: string, agencyName: string, applicantId: 
 
 type OfficeUser = NonNullable<Awaited<ReturnType<typeof officeUserByMobile>>>;
 
+/** "YES 4821": an answer to a job held for a code. */
+const JOB_ANSWER = /^(yes|y|no|n)\W*(\d{4})\W*$/i;
+
 async function officeText(agencyId: string, user: OfficeUser, phone: string, body: string) {
   const bot = await prisma.linkbot.findUnique({ where: { agencyId } });
-  const reply = (t: string) => sendAndKeep(agencyId, { userId: user.id }, phone, t.slice(0, MAX_REPLY));
+  const reply = (t: string, max = MAX_REPLY) => sendAndKeep(agencyId, { userId: user.id }, phone, t.slice(0, max));
+  // The first text back after a colleague's message is the answer to it, unless it's a YES or NO to a job.
+  const last = await prisma.smsMessage.findFirst({ where: { agencyId, userId: user.id, direction: "OUT", status: "SENT" }, orderBy: { createdAt: "desc" }, select: { sentById: true, createdAt: true } });
+  if (last?.sentById && last.sentById !== user.id && Date.now() - last.createdAt.getTime() < 86_400_000 && !JOB_ANSWER.test(body.trim())) {
+    const told = await tellColleague(agencyId, user.id, last.sentById, body, "by text");
+    if (told) return reply(`Passed on to ${told}. Text again if you wanted Swarmp Push instead.`);
+  }
+
   if (!bot?.officeTexts) return reply("Office texting is switched off. An admin can turn it on in Tenurage, in Swarmp Push settings.");
   const ctx: OfficeCtx = { agencyId, user };
 
-  const answer = body.trim().match(/^(yes|y|no|n)\W*(\d{4})\W*$/i);
+  const answer = body.trim().match(JOB_ANSWER);
   if (answer) {
     const job = await prisma.linkbotAction.findFirst({ where: { userId: user.id, code: answer[2], status: "pending" }, orderBy: { createdAt: "desc" } });
     if (!job) return reply(`No job is waiting with code ${answer[2]}.`);
@@ -277,6 +288,7 @@ async function officeText(agencyId: string, user: OfficeUser, phone: string, bod
     ctx,
   }).catch(() => null);
   const codes = held.map((h) => `Reply YES ${h.code} to ${h.summary}.`).join(" ");
-  return reply([said || (held.length ? "" : "Sorry, I couldn't work that out. Try again, or use Tenurage."), codes].filter(Boolean).join(" "));
+  const words = said || (held.length ? "" : "Sorry, I couldn't work that out. Try again, or use Tenurage.");
+  // What they'd be agreeing to is never cut short.
+  return codes ? reply([words.slice(0, 300), codes].filter(Boolean).join(" "), 1500) : reply(words);
 }
-

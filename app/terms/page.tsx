@@ -31,7 +31,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="4. Texting people">
-        <p>Swarmp Push sends texts for you, in your agency&apos;s name. Texts about properties can count as marketing. You are responsible for making sure that:</p>
+        <p>Swarmp Push sends texts and makes automated calls for you, in your agency&apos;s name. Texts and calls about properties can count as marketing, and an automated marketing call needs the person&apos;s consent to automated calls first. You are responsible for making sure that:</p>
         <ul>
           <li>the law lets you text each person, which usually means they have agreed to it, or came to you about a property and were given a clear chance to say no;</li>
           <li>your privacy policy tells people that you use Tenurage and an AI assistant to contact them;</li>

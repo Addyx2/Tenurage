@@ -11,6 +11,8 @@ import { toE164 } from "@/lib/integrations/phone";
 import { startCampaign, stopCampaign } from "@/lib/linkbot/campaign";
 import { provisionNumber } from "@/lib/linkbot/number";
 import { textApplicant } from "@/lib/linkbot/sms";
+import { personByKey } from "@/lib/push/people";
+import { callPerson, MAX_MESSAGE, textPerson } from "@/lib/push/push";
 import { safeNextPath } from "@/lib/utils";
 
 export async function saveLinkbotAction(form: FormData): Promise<void> {
@@ -82,4 +84,35 @@ export async function textApplicantAction(form: FormData): Promise<void> {
   // Sent from the applicant's page: go back there.
   const back = safeNextPath(String(form.get("back") ?? "")) ?? `/push/texts/${applicantId}`;
   redirect(`${back}${error ? `?error=${encodeURIComponent(error)}` : "?sent=1"}`);
+}
+
+/** The conversation someone was writing in, with what went wrong and their words kept. */
+function backTo(form: FormData, result: { sent: "text" | "call" } | { error: string }): never {
+  const name = String(form.get("name") ?? "").trim().slice(0, 80);
+  const q = new URLSearchParams({ ...(name ? { name } : {}), ...("error" in result ? { error: result.error, draft: String(form.get("body") ?? "").slice(0, MAX_MESSAGE) } : result) });
+  redirect(`/push/texts/${encodeURIComponent(String(form.get("person") ?? ""))}?${q}`);
+}
+
+const toWhom = (agencyId: string, form: FormData) => personByKey(agencyId, String(form.get("person") ?? ""), String(form.get("name") ?? ""));
+
+/** Texts one person: Teamline, an applicant, a partner or anyone with a UK mobile. */
+export async function textPersonAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const person = await toWhom(user.agencyId, form);
+  if (!person) redirect("/push/new");
+  const r = await textPerson(user.agencyId, person, String(form.get("body") ?? ""), user);
+  if (!r.sent) backTo(form, { error: `Not sent: ${r.reason ?? "something went wrong"}.` });
+  await recordAudit(user, { action: "push.text", summary: `Texted ${person.kind === "team" ? person.name : person.kind === "applicant" ? "an applicant" : "someone"} from the office`, targetType: person.kind === "team" ? "user" : person.kind, targetId: person.id });
+  backTo(form, { sent: "text" });
+}
+
+/** Rings one person to read them a message and take their answer. */
+export async function callPersonAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const person = await toWhom(user.agencyId, form);
+  if (!person) redirect("/push/new");
+  const r = await callPerson(user.agencyId, person, String(form.get("body") ?? ""), user, { textIfMissed: form.get("textIfMissed") === "on" });
+  if (!r.ok) backTo(form, { error: `Not rung: ${r.reason}.` });
+  await recordAudit(user, { action: "push.call", summary: `Had Swarmp Push ring ${person.kind === "team" ? person.name : person.kind === "applicant" ? "an applicant" : "someone"}`, targetType: person.kind === "team" ? "user" : person.kind, targetId: person.id });
+  backTo(form, { sent: "call" });
 }
