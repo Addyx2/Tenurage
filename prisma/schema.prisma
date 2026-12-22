@@ -330,7 +330,7 @@ model Integration {
   @@unique([agencyId, provider])
 }
 
-/// The office's conversation with Swarm.
+/// The office's conversation with Swarmp.
 model BotMessage {
   id        String   @id @default(cuid())
   agencyId  String
@@ -338,7 +338,7 @@ model BotMessage {
   /// user | bot
   role      String
   body      String
-  /// A change Swarm proposed, waiting for the person to approve it.
+  /// A change Swarmp proposed, waiting for the person to approve it.
   proposal  Json?
   /// pending | approved | declined (for proposals)
   status    String?

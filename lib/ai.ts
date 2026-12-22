@@ -3,7 +3,7 @@ import type { BetaContentBlockParam, BetaMessageParam, BetaToolResultBlockParam,
 import type { z } from "zod";
 
 // One tool-using turn with Claude, shared by Linkbot (applicants and office)
-// and Swarm. Tools validate their input before they run; the caller decides
+// and Swarmp. Tools validate their input before they run; the caller decides
 // what each tool may do. Returns what the model said last.
 
 export const MODEL = "claude-opus-5-5";

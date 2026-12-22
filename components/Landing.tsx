@@ -19,7 +19,7 @@ export function Landing({ app }: { app: string }) {
         <div className="mx-auto flex max-w-[1360px] items-center gap-6 px-4 py-3.5 md:px-10 md:py-4">
           <a href="#top" aria-label="Tenurage"><TenurageWordmark /></a>
           <nav aria-label="Tenurage" className="hidden gap-1 md:flex">
-            {[["#linkbot", "Linkbot"], ["#swarm", ASSISTANT], ["#docs", "Docs"], ["#phone", "On your phone"]].map(([href, label]) => (
+            {[["#linkbot", "Linkbot"], ["#swarmp", ASSISTANT], ["#docs", "Docs"], ["#phone", "On your phone"]].map(([href, label]) => (
               <a key={href} href={href} className="rounded-full px-3.5 py-2 text-sm text-slate-500 transition hover:text-slate-900">{label}</a>
             ))}
           </nav>
@@ -90,8 +90,8 @@ export function Landing({ app }: { app: string }) {
           </Panel>
         </section>
 
-        {/* Swarm */}
-        <section id="swarm" className="grid scroll-mt-24 items-center gap-10 border-t border-slate-200 py-16 md:py-28 lg:grid-cols-2 lg:gap-16">
+        {/* Swarmp */}
+        <section id="swarmp" className="grid scroll-mt-24 items-center gap-10 border-t border-slate-200 py-16 md:py-28 lg:grid-cols-2 lg:gap-16">
           <Panel className="order-last p-5 md:p-10 lg:order-first">
             <div className="rounded-[22px] bg-white p-5 shadow-float">
               <div className="flex justify-end"><p className="max-w-[80%] rounded-2xl bg-slate-900 px-3.5 py-2 text-sm text-white">Fill the viewings at 14 Cotham Grove</p></div>

@@ -8,7 +8,7 @@ import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * "Ask Swarm" on every page. Sends the question straight to Swarm; "/" jumps to it.
+ * "Ask Swarmp" on every page. Sends the question straight to Swarmp; "/" jumps to it.
  * `variant="top"` sits in the header on wide screens, `"inline"` above the page elsewhere.
  */
 export function AskBot({ action, variant, placeholder = `Ask ${ASSISTANT} anything…`, inHero = false, className }: { action: (form: FormData) => Promise<void>; variant: "top" | "inline"; placeholder?: string; inHero?: boolean; className?: string }) {
@@ -27,7 +27,7 @@ export function AskBot({ action, variant, placeholder = `Ask ${ASSISTANT} anythi
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [variant]);
-  if (pathname === "/swarm" || (variant === "inline" && pathname === "/today" && !inHero)) return null;
+  if (pathname === "/swarmp" || (variant === "inline" && pathname === "/today" && !inHero)) return null;
   return (
     <form
       action={action}

@@ -16,7 +16,7 @@ const FEATURES = [
   { href: "/applicants", label: "Applicants", icon: Users },
   { href: "/viewings", label: "Viewings", icon: Eye },
   { href: "/compliance", label: "Compliance", icon: ShieldCheck },
-  { href: "/swarm", label: ASSISTANT, icon: Sparkles },
+  { href: "/swarmp", label: ASSISTANT, icon: Sparkles },
   { href: "/linkbot", label: "Linkbot", icon: MessageSquare },
   { href: "/docs", label: "Docs", icon: FileText },
 ];
@@ -61,7 +61,7 @@ const TABS = [
   { href: "/today", label: "Today", icon: CalendarDays },
   { href: "/properties", label: "Properties", icon: Home },
   { href: "/applicants", label: "Applicants", icon: Users },
-  { href: "/swarm", label: ASSISTANT, icon: Sparkles, ai: true },
+  { href: "/swarmp", label: ASSISTANT, icon: Sparkles, ai: true },
 ];
 
 /** Phones and tablets: four tabs along the bottom. */

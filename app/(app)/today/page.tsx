@@ -16,7 +16,7 @@ import { directionsUrl } from "@/lib/media";
 import { londonDayRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import { askBotAction } from "../swarm/actions";
+import { askBotAction } from "../swarmp/actions";
 import { fillViewingsAction } from "../linkbot/actions";
 import { doneMessageAction } from "../viewings/actions";
 
@@ -128,7 +128,7 @@ export default async function TodayPage() {
 
   // Needs a person.
   const needs: Need[] = [];
-  if (pendingProposals) needs.push({ key: "proposals", title: `${ASSISTANT} is waiting for your approval`, detail: `${count(pendingProposals, "change")} proposed in your conversation`, href: "/swarm", action: "Review", icon: Sparkles });
+  if (pendingProposals) needs.push({ key: "proposals", title: `${ASSISTANT} is waiting for your approval`, detail: `${count(pendingProposals, "change")} proposed in your conversation`, href: "/swarmp", action: "Review", icon: Sparkles });
   for (const m of messages) {
     const { kind, name = "An applicant" } = (m.metadata ?? {}) as { kind?: string; name?: string };
     const what = kind === "offer" ? "made an offer" : kind === "question" ? "asked a question" : kind === "complaint" ? "has a complaint" : kind === "cancellation" ? "cancelled a viewing" : "texted";
@@ -152,7 +152,7 @@ export default async function TodayPage() {
   if (unreachable.length > 3) needs.push({ key: "reach-more", title: `${unreachable.length - 3} more applicants can't be texted`, detail: "No mobile, or they texted STOP", href: "/applicants", action: "Review", icon: Users });
   for (const i of broken) needs.push({ key: `int-${i.id}`, hot: true, title: `${i.provider === "reapit" ? "Reapit" : i.provider} sync failed`, detail: i.lastError ?? "Unknown error", href: "/integrations", action: "Fix", icon: Plug });
 
-  // What happened recently: Linkbot, Swarm and the office.
+  // What happened recently: Linkbot, Swarmp and the office.
   const activity: Activity[] = [];
   for (const v of booked) {
     if (!v.applicant || !v.bookedAt) continue;
@@ -170,7 +170,7 @@ export default async function TodayPage() {
     if (!v.applicant || !v.reminderAt) continue;
     activity.push({ key: `r-${v.id}`, at: v.reminderAt, who: "Linkbot", title: `Reminded ${v.applicant.firstName} ${v.applicant.lastName} about ${street(v.property.address)}`, detail: whenLabel(v.startAt, now) });
   }
-  for (const m of decided) activity.push({ key: `p-${m.id}`, at: m.createdAt, who: ASSISTANT, title: m.body, detail: m.status === "approved" ? "You approved it" : "You declined it", href: "/swarm" });
+  for (const m of decided) activity.push({ key: `p-${m.id}`, at: m.createdAt, who: ASSISTANT, title: m.body, detail: m.status === "approved" ? "You approved it" : "You declined it", href: "/swarmp" });
   activity.sort((a, b) => b.at.getTime() - a.at.getTime());
 
   // The headline: two sentences, the second in grey.

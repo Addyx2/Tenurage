@@ -1,2 +1,2 @@
-/** What the office assistant is called, everywhere people see it. Its page is /swarm (app/(app)/swarm). */
-export const ASSISTANT = "Swarm";
+/** What the office assistant is called, everywhere people see it. Its page is /swarmp (app/(app)/swarmp). */
+export const ASSISTANT = "Swarmp";
