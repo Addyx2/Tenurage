@@ -29,6 +29,12 @@ const LEGALS_PAGES = [
   { href: "/legals/other", label: "Other" },
 ];
 
+const DISPOSITION_PAGES = [
+  { href: "/disposition", label: "Offers" },
+  { href: "/disposition/sales", label: "Sales" },
+  { href: "/disposition/lettings", label: "Lettings" },
+];
+
 /** Everything in Tenurage, in the order the sidebar and the phone menu show it. */
 const NAV: { title?: string; links: NavLink[] }[] = [
   {
@@ -38,13 +44,14 @@ const NAV: { title?: string; links: NavLink[] }[] = [
     ],
   },
   {
-    title: "Platform",
+    title: "Cornerstone",
     links: [
       { href: "/properties", label: "Properties", icon: Home },
       { href: "/listings", label: "Listings", icon: Megaphone },
       { href: "/teamline/inbox", label: TEAMLINE, icon: UsersRound, also: ["/teamline"] },
       { href: "/partners", label: "Partners", icon: Handshake },
       { href: "/calendar", label: "Calendar", icon: CalendarDays },
+      { href: "/disposition", label: "Disposition", icon: KeyRound, pages: DISPOSITION_PAGES },
     ],
   },
   {
@@ -53,7 +60,6 @@ const NAV: { title?: string; links: NavLink[] }[] = [
       { href: "/maintenance", label: "Maintenance", icon: Wrench },
       { href: "/compliance", label: "Compliance", icon: ShieldCheck, pages: [{ href: "/compliance", label: "Due" }, ...CATEGORIES.map((c) => ({ href: `/compliance/${c.slug}`, label: c.label }))] },
       { href: "/legals", label: "Legals", icon: Scale, pages: LEGALS_PAGES },
-      { href: "/disposition", label: "Disposition", icon: KeyRound },
     ],
   },
   {

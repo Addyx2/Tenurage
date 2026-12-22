@@ -26,7 +26,7 @@ function back(id: string, r: Saved): never {
 export async function moveDealAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const v = formValues(form);
-  const r = await moveDeal(user, v.dealId ?? "", v.to ?? "", v.note ?? "");
+  const r = await moveDeal(user, v.dealId ?? "", v.to ?? "", v.note ?? "", v.on);
   if (r.ok) revalidatePath("/properties", "layout");
   back(v.dealId ?? "", r);
 }

@@ -15,6 +15,7 @@ const IDEAS: [RegExp, string[]][] = [
   [/^\/maintenance\/(?!new)./, ["Who can fix this?", "Book a visit for tomorrow at 10:00", "Text them an update"]],
   [/^\/reception\/(?!new)./, ["Write them a reply", "Add them as an applicant and find a match", "Give this to whoever's free"]],
   [/^\/legals\/(?!new)./, ["What's still missing on this tenancy?", "Has the deposit been protected?"]],
+  [/^\/disposition\/(sales|lettings)$/, ["What did we sell or let this month?", "Which lettings have no move-in walkthrough?"]],
   [/^\/disposition\/(?!new)./, ["What's next on this offer?", "Message a colleague about this offer"]],
   [/^\/maintenance/, ["Which repairs are late?", "Log a repair", "Who has the most jobs open?"]],
   [/^\/reception/, ["What needs answering first?", "Add an enquiry from a phone call"]],

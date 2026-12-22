@@ -10,6 +10,7 @@ import { dayLabel, STATE_TONE } from "@/lib/compliance";
 import { day } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { doneWord, isOpen, nextOn, stageInfo, stepsFor } from "@/lib/disposition/rules";
+import { dealRecord, linkedTo } from "@/lib/disposition/records-store";
 import { dealFacts } from "@/lib/disposition/store";
 import { displayPhone } from "@/lib/integrations/phone";
 import { money } from "@/lib/matching";
@@ -17,6 +18,7 @@ import { londonDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { moveDealAction, stepAction, toldAction } from "../actions";
+import { Dates, LinkedPanel, RECORDS } from "../records";
 
 export const metadata = { title: "Offer" };
 export const dynamic = "force-dynamic";
@@ -39,13 +41,16 @@ export default async function DealPage({ params, searchParams }: { params: Promi
   const steps = stepsFor(d.market);
   const left = steps.filter((s) => !facts.steps[s.key]).length;
   const info = stageInfo(d.stage);
+  const made = d.stage === "COMPLETED";
+  const record = await dealRecord(user.agencyId, d.id);
+  const linked = record && (await linkedTo(user.agencyId, [record])).get(record.id);
   const rival = others.find((o) => o.stage === "ACCEPTED");
 
   return (
     <div className="pt-4 md:pt-8">
-      <Link href={`/disposition?market=${d.market}`} className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Disposition</Link>
+      <Link href={made ? RECORDS[sale ? "SALE" : "LET"].path : `/disposition?market=${d.market}`} className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> {made ? RECORDS[sale ? "SALE" : "LET"].title : "Offers"}</Link>
       <header className="mb-6 md:mb-8">
-        <h1 className="headline break-words text-3xl md:text-[44px]">{money(d.amount, d.market)} <span className="text-slate-400">from {d.name}</span></h1>
+        <h1 className="headline break-words text-3xl md:text-[44px]">{money(d.amount, d.market)} <span className="text-slate-400">{made ? "to" : "from"} {d.name}</span></h1>
         <p className="mt-2 text-[15px] text-slate-500"><Link href={`/properties/${d.propertyId}`} className="hover:text-slate-900 hover:underline">{d.property.address}</Link> · {sale ? "asking" : "advertised at"} {money(d.property.price, d.market)}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           <Badge tone={info.tone}>{d.stage === "COMPLETED" ? doneWord(d.market) : d.stage === "ACCEPTED" ? `${sale ? "Sale" : "Let"} agreed` : info.label}{d.closedOn ? ` ${dayLabel(day(d.closedOn)!)}` : ""}</Badge>
@@ -62,6 +67,8 @@ export default async function DealPage({ params, searchParams }: { params: Promi
 
       <div className="grid items-start gap-4 lg:grid-cols-3 lg:gap-6">
         <div className="space-y-4 lg:col-span-2 lg:space-y-6">
+          {made && record ? <section className={panel}><h2 className={h2}>Dates</h2><Dates dates={record.dates} /></section> : null}
+          {record && linked ? <LinkedPanel record={record} linked={linked} /> : null}
           {isOpen(d.stage) && !facts.toldOn ? (
             <section className={panel}>
               <h2 className={h2}>Tell the {owner}</h2>
@@ -118,6 +125,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
                 <form action={moveDealAction} className="mt-4 space-y-4 border-t border-slate-200 pt-5">
                   <input type="hidden" name="dealId" value={d.id} />
                   <div className="flex flex-wrap items-center gap-3">
+                    <input name="on" type="date" required min={facts.offeredOn} max={today} defaultValue={today} aria-label={sale ? "The day it completed" : "The day they moved in"} className={cn(inputClass, "w-auto")} />
                     <button name="to" value="COMPLETE" className={left ? subtleButtonClass : buttonClass}>{sale ? "Completed: it's sold" : "Moved in: it's let"}</button>
                     {left ? <span className="text-sm text-slate-500">{left} step{left === 1 ? "" : "s"} still open.</span> : null}
                   </div>
@@ -125,7 +133,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
                     <summary className="w-fit cursor-pointer text-slate-500 hover:text-slate-900">It fell through</summary>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <input name="note" maxLength={500} aria-label="What happened" placeholder="What happened (optional)" className={cn(inputClass, "sm:w-64")} />
-                      <button name="to" value="WITHDRAWN" className={`${subtleButtonClass} hover:border-red-300 hover:text-red-700`}>Fell through: back on the market</button>
+                      <button name="to" value="WITHDRAWN" formNoValidate className={`${subtleButtonClass} hover:border-red-300 hover:text-red-700`}>Fell through: back on the market</button>
                     </div>
                   </details>
                 </form>
