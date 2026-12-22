@@ -3,7 +3,9 @@ import { randomInt } from "node:crypto";
 import type { ViewingCampaign } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { agreedApplicants, NOT_AGREED } from "@/lib/directory/marketing";
 import { syncStaleReapit } from "@/lib/integrations/reapit";
+import { INTEREST } from "@/lib/reception/triage";
 import { mismatch, money } from "@/lib/matching";
 import { tickPayments } from "@/lib/payments/bank";
 import { spent } from "@/lib/plans/usage";
@@ -27,17 +29,21 @@ export const slotLabel = (d: Date) => `${day.format(d)} ${hm.format(d)}`;
 export async function candidates(agencyId: string, propertyId: string, campaignId?: string) {
   const property = await prisma.property.findFirst({ where: { id: propertyId, agencyId } });
   if (!property) return { property: null, ranked: [], skipped: [] as { name: string; reason: string }[] };
-  const [applicants, invited, booked] = await Promise.all([
+  const [applicants, invited, booked, agreed, asked] = await Promise.all([
     prisma.applicant.findMany({ where: { agencyId, status: "ACTIVE", market: property.market } }),
     campaignId ? prisma.viewingInvite.findMany({ where: { campaignId }, select: { applicantId: true } }) : Promise.resolve([]),
     prisma.viewing.findMany({ where: { propertyId, applicantId: { not: null }, status: { in: ["BOOKED", "DONE"] } }, select: { applicantId: true } }),
+    agreedApplicants(agencyId),
+    // Someone interested in this very home isn't being marketed to when they're offered a viewing of it.
+    prisma.applicant.findMany({ where: { agencyId, OR: [{ listings: { some: { propertyId } } }, { viewings: { some: { propertyId } } }, { deals: { some: { propertyId } } }, { enquiries: { some: { propertyId, kind: { in: INTEREST } } } }] }, select: { id: true } }),
   ]);
+  const askedAbout = new Set(asked.map((a) => a.id));
   const already = new Set([...invited.map((i) => i.applicantId), ...booked.map((b) => b.applicantId!)]);
   const skipped: { name: string; reason: string }[] = [];
   const ranked = applicants
     .filter((a) => {
       const name = `${a.firstName} ${a.lastName}`;
-      const why = mismatch(property, a) ?? (already.has(a.id) ? "already invited or booked" : !a.phone ? "no mobile" : a.smsOptOutAt ? "texted STOP" : null);
+      const why = mismatch(property, a) ?? (already.has(a.id) ? "already invited or booked" : !a.phone ? "no mobile" : a.smsOptOutAt ? "texted STOP" : !agreed.has(a.id) && !askedAbout.has(a.id) ? NOT_AGREED : null);
       if (why) skipped.push({ name, reason: why });
       return !why;
     })
@@ -59,6 +65,9 @@ export async function startCampaign(agencyId: string, propertyId: string, starte
   if (!(await smsSender(agencyId))) return { ok: false, error: "Swarmp Push can't text yet. See its Settings." };
   const out = await spent(agencyId);
   if (out) return { ok: false, error: out };
+  const pool = await candidates(agencyId, propertyId);
+  const unasked = pool.skipped.filter((s) => s.reason === NOT_AGREED).length;
+  if (!pool.ranked.length && unasked) return { ok: false, error: `${unasked === 1 ? "The one person who matches hasn't" : `The ${unasked} people who match haven't`} agreed to marketing texts. Record it on their page in the Directory once they have.` };
   const startsAt = nextTextingTime(now);
   const campaign = await prisma.viewingCampaign.create({
     data: { agencyId, propertyId, startedById, waveSize: bot.waveSize, waveGapMins: bot.waveGapMins, nextWaveAt: startsAt },
@@ -130,7 +139,7 @@ async function finish(campaign: ViewingCampaign, outcome: "filled" | "exhausted"
   // At night nobody is woken to hear it: a late YES is told then that it has closed.
   if (outcome === "filled" && textingHours()) {
     const property = await prisma.property.findUnique({ where: { id: campaign.propertyId }, include: { agency: { select: { name: true } } } });
-    for (const w of waiting) await textApplicant(campaign.agencyId, w.applicantId, `${property?.agency.name}: the viewings at ${property?.address} are now full, sorry. We'll text you when something else matches.`);
+    for (const w of waiting) await textApplicant(campaign.agencyId, w.applicantId, `${property?.agency.name}: the viewings at ${property?.address} are now full, sorry.`);
   }
 }
 

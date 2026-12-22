@@ -9,6 +9,7 @@ import { receiveEnquiry } from "@/lib/reception/enquiries";
 import type { Actor } from "@/lib/swarmp/action";
 
 import { dropIfUnused, saveContact, stillNeeded } from "./contacts";
+import { agreedApplicants, mayMarketTo, setMarketing } from "./marketing";
 import { directory, searchPeople } from "./people";
 import { copyFor, erase } from "./rights";
 
@@ -103,13 +104,30 @@ test("adding someone by hand needs a way to reach them, where they came from, an
   assert.ok(r.ok);
   const saved = await prisma.contact.findUniqueOrThrow({ where: { id: r.id } });
   assert.ok(saved.marketingAt);
-  // Editing something else keeps the day they agreed; taking it away clears it.
-  const edit = { recordId: r.id, phone: "07700 900853", marketingHow: "Website form" };
-  assert.ok((await contact({ ...edit, marketing: "on", notes: "Rings on Fridays" })).ok);
+  // Editing something else leaves it as it was.
+  const edit = { recordId: r.id, phone: "07700 900853" };
+  assert.ok((await contact({ ...edit, notes: "Rings on Fridays" })).ok);
   assert.deepEqual((await prisma.contact.findUniqueOrThrow({ where: { id: r.id } })).marketingAt, saved.marketingAt);
-  assert.ok((await contact(edit)).ok);
-  assert.equal((await prisma.contact.findUniqueOrThrow({ where: { id: r.id } })).marketingAt, null);
   assert.ok(!(await contact(edit, other)).ok, "another agency");
+});
+
+test("agreeing to marketing counts for all of someone's records, and so does changing their mind", async () => {
+  const phone = "+447700900857";
+  const a = await applicant({ firstName: "Kit", lastName: "Vale", phone });
+  const c = await prisma.contact.create({ data: { agencyId: by.agencyId, name: "Kit Vale", phone } });
+  const key = `applicant-${a.id}`;
+  assert.equal(await mayMarketTo(by.agencyId, key), false);
+  assert.ok(!(await setMarketing(by, key, "  ")).ok, "needs how");
+  assert.ok(!(await setMarketing(other, key, "Website form")).ok, "another agency");
+  assert.ok((await setMarketing(by, key, "Website form")).ok);
+  assert.equal(await mayMarketTo(by.agencyId, `contact-${c.id}`), true);
+  assert.equal((await prisma.contact.findUniqueOrThrow({ where: { id: c.id } })).marketingHow, "Website form");
+  assert.equal(await mayMarketTo(other.agencyId, key), false);
+  assert.ok((await agreedApplicants(by.agencyId)).has(a.id));
+  assert.ok((await setMarketing(by, `contact-${c.id}`, null)).ok);
+  assert.equal(await mayMarketTo(by.agencyId, key), false);
+  await prisma.applicant.delete({ where: { id: a.id } });
+  await prisma.contact.delete({ where: { id: c.id } });
 });
 
 test("Swarmp can add and correct someone, and can't touch another agency's", async () => {
@@ -144,7 +162,7 @@ test("a copy has everything about one person, and nothing about anyone else", as
   const mia = (await named("Mia Stone"))!;
   await prisma.smsMessage.create({ data: { agencyId: by.agencyId, direction: "IN", phone: PHONE, body: "It's Mia, is it free?", status: "RECEIVED" } });
   const text = (await copyFor(by, mia.key))!;
-  for (const part of ["Mia Stone", "07700 900850", "mia@example.com", "Where the details came from: Phone call", "Agreed to marketing: No", "They said: Hello there", "It's Mia, is it free?"]) assert.ok(text.includes(part), part);
+  for (const part of ["Mia Stone", "07700 900850", "mia@example.com", "Where the details came from: Phone call", "Agreed to marketing texts: No", "They said: Hello there", "It's Mia, is it free?"]) assert.ok(text.includes(part), part);
   assert.ok(!/Lena|Grace|Noah/.test(text));
   assert.equal(await copyFor(other, mia.key), null);
 });

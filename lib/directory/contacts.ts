@@ -31,13 +31,14 @@ export async function saveContact(by: Actor, values: Record<string, string>): Pr
   if (!phone && !mail) return wrong("Add a phone number or an email, so you can reach them.");
   const source = get("source", 120);
   if (!source) return wrong("Say where you got their details. They can ask you.");
-  const marketing = values.marketing === "on";
+  // Set here only when adding someone: after that it's on their page, with setMarketing.
+  const marketing = !before && values.marketing === "on";
   const marketingHow = marketing ? get("marketingHow", 200) : "";
   if (marketing && !marketingHow) return wrong("Say how they agreed to marketing, e.g. ticked the box on the website form.");
   const twin = (await directory(agencyId)).find((p) => !p.held.some((h) => h.type === "contact" && h.id === id) && p.held.some((h) => (!!phone && h.phone === phone) || (!!mail && h.email?.toLowerCase() === mail)) && (couldBeSame(p.name, name) || p.held.some((h) => h.type === "contact" && !!phone && h.phone === phone)));
   const changed = phone !== before?.phone || mail !== before?.email;
   if (twin && changed) return wrong(`${twin.name || "Someone"} is already in the Directory with that ${phone && twin.held.some((h) => h.phone === phone) ? "number" : "email"}: ${twin.held[0]!.role}.`);
-  const data = { name, kind, phone, email: mail, notes: get("notes", 2000), source, marketingHow, marketingAt: marketing ? (before?.marketingAt && before.marketingHow === marketingHow ? before.marketingAt : new Date()) : null, checkedAt: new Date() };
+  const data = { name, kind, phone, email: mail, notes: get("notes", 2000), source, ...(marketing ? { marketingHow, marketingAt: new Date() } : {}), checkedAt: new Date() };
   const contact = before ? await prisma.contact.update({ where: { id }, data }) : await prisma.contact.create({ data: { agencyId, addedById: by.id, ...data } });
   await recordAudit(by, { action: before ? "contact.update" : "contact.create", summary: before ? "Edited someone in the Directory" : "Added someone to the Directory", targetType: "contact", targetId: contact.id });
   return { ok: true, id: contact.id };

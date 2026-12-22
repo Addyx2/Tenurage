@@ -13,6 +13,9 @@ import { joinUp, type DirectoryPerson, type Held } from "./match";
 // landlords, partners), plus the Contact table for people held nowhere else,
 // so there's no second copy to go out of date.
 
+const marketing = { marketingAt: true, marketingHow: true } as const;
+const agreed = (r: { marketingAt: Date | null; marketingHow: string }) => ({ marketingAt: r.marketingAt, marketingHow: r.marketingHow });
+
 const street = (address: string) => address.split(",")[0]!.trim();
 const latest = (...d: (Date | null | undefined)[]) => new Date(Math.max(...d.map((x) => x?.getTime() ?? 0)));
 
@@ -20,11 +23,11 @@ const latest = (...d: (Date | null | undefined)[]) => new Date(Math.max(...d.map
 export async function directory(agencyId: string, now = new Date()): Promise<DirectoryPerson[]> {
   const where = { agencyId };
   const [applicants, tied, tenancies, landlords, partners, contacts, texts, viewings, enquiries, opts] = await Promise.all([
-    prisma.applicant.findMany({ where, select: { id: true, firstName: true, lastName: true, phone: true, email: true, market: true, status: true, updatedAt: true, smsOptOutAt: true } }),
+    prisma.applicant.findMany({ where, select: { id: true, firstName: true, lastName: true, phone: true, email: true, market: true, status: true, updatedAt: true, smsOptOutAt: true, ...marketing } }),
     prisma.applicant.findMany({ where: { agencyId, ...onAListing }, select: { id: true } }),
-    prisma.tenancy.findMany({ where, orderBy: { startOn: "desc" }, select: { id: true, tenants: true, phone: true, email: true, endOn: true, updatedAt: true, property: { select: { address: true } } } }),
-    prisma.landlord.findMany({ where, select: { id: true, name: true, phone: true, email: true, archivedAt: true, updatedAt: true } }),
-    prisma.partner.findMany({ where, select: { id: true, name: true, phone: true, email: true, kind: true, trade: true, archivedAt: true, updatedAt: true } }),
+    prisma.tenancy.findMany({ where, orderBy: { startOn: "desc" }, select: { id: true, tenants: true, phone: true, email: true, endOn: true, updatedAt: true, ...marketing, property: { select: { address: true } } } }),
+    prisma.landlord.findMany({ where, select: { id: true, name: true, phone: true, email: true, archivedAt: true, updatedAt: true, ...marketing } }),
+    prisma.partner.findMany({ where, select: { id: true, name: true, phone: true, email: true, kind: true, trade: true, archivedAt: true, updatedAt: true, ...marketing } }),
     prisma.contact.findMany({ where }),
     prisma.smsMessage.groupBy({ by: ["phone"], where: { agencyId, userId: null }, _max: { createdAt: true } }),
     prisma.viewing.groupBy({ by: ["applicantId"], where: { agencyId, applicantId: { not: null } }, _max: { startAt: true } }),
@@ -46,12 +49,12 @@ export async function directory(agencyId: string, now = new Date()): Promise<Dir
       const phone = toE164(a.phone);
       const past = a.status === "ARCHIVED";
       const on = listed.has(a.id) && !past;
-      return { type: "applicant", id: a.id, name: `${a.firstName} ${a.lastName}`.trim(), phone, email: a.email, role: past ? "Past applicant" : on ? "Applicant" : `Looking to ${a.market === "SALE" ? "buy" : "rent"}, no listing yet`, group: on || past ? "applicants" : "looking", href: `/applicants/${a.id}`, lastAt: latest(a.updatedAt, viewed.get(a.id), asked.get(a.id), phone ? texted.get(phone) : null), reviewed: !on, stopped: !!a.smsOptOutAt };
+      return { type: "applicant", id: a.id, name: `${a.firstName} ${a.lastName}`.trim(), phone, email: a.email, role: past ? "Past applicant" : on ? "Applicant" : `Looking to ${a.market === "SALE" ? "buy" : "rent"}, no listing yet`, group: on || past ? "applicants" : "looking", href: `/applicants/${a.id}`, lastAt: latest(a.updatedAt, viewed.get(a.id), asked.get(a.id), phone ? texted.get(phone) : null), reviewed: !on, stopped: !!a.smsOptOutAt, ...agreed(a) };
     }),
-    ...tenancies.map((t): Held => ({ type: "tenancy", id: t.id, name: t.tenants, phone: toE164(t.phone), email: t.email, role: `${t.endOn && t.endOn.toISOString().slice(0, 10) < today ? "Past tenant" : "Tenant"} at ${street(t.property.address)}`, group: "tenants", href: `/legals/${t.id}`, lastAt: t.updatedAt, reviewed: false, stopped: stopped(toE164(t.phone)) })),
-    ...landlords.map((l): Held => ({ type: "landlord", id: l.id, name: l.name, phone: toE164(l.phone), email: l.email, role: l.archivedAt ? "Past landlord" : "Landlord", group: "landlords", href: `/legals/landlords/${l.id}`, lastAt: l.updatedAt, reviewed: false, stopped: stopped(toE164(l.phone)) })),
-    ...partners.map((p): Held => ({ type: "partner", id: p.id, name: p.name, phone: toE164(p.phone), email: p.email, role: p.archivedAt ? "Past partner" : partnerTrade(p), group: "partners", href: `/partners/${p.id}`, lastAt: p.updatedAt, reviewed: false, stopped: stopped(toE164(p.phone)) })),
-    ...contacts.map((c): Held => ({ type: "contact", id: c.id, name: c.name, phone: c.phone, email: c.email, role: contactRole(c.kind), group: "enquiring", href: `/directory/contact-${c.id}`, lastAt: latest(c.checkedAt, asked.get(c.id), c.phone ? texted.get(c.phone) : null), reviewed: true, stopped: stopped(c.phone) })),
+    ...tenancies.map((t): Held => ({ type: "tenancy", id: t.id, name: t.tenants, phone: toE164(t.phone), email: t.email, role: `${t.endOn && t.endOn.toISOString().slice(0, 10) < today ? "Past tenant" : "Tenant"} at ${street(t.property.address)}`, group: "tenants", href: `/legals/${t.id}`, lastAt: t.updatedAt, reviewed: false, stopped: stopped(toE164(t.phone)), ...agreed(t) })),
+    ...landlords.map((l): Held => ({ type: "landlord", id: l.id, name: l.name, phone: toE164(l.phone), email: l.email, role: l.archivedAt ? "Past landlord" : "Landlord", group: "landlords", href: `/legals/landlords/${l.id}`, lastAt: l.updatedAt, reviewed: false, stopped: stopped(toE164(l.phone)), ...agreed(l) })),
+    ...partners.map((p): Held => ({ type: "partner", id: p.id, name: p.name, phone: toE164(p.phone), email: p.email, role: p.archivedAt ? "Past partner" : partnerTrade(p), group: "partners", href: `/partners/${p.id}`, lastAt: p.updatedAt, reviewed: false, stopped: stopped(toE164(p.phone)), ...agreed(p) })),
+    ...contacts.map((c): Held => ({ type: "contact", id: c.id, name: c.name, phone: c.phone, email: c.email, role: contactRole(c.kind), group: "enquiring", href: `/directory/contact-${c.id}`, lastAt: latest(c.checkedAt, asked.get(c.id), c.phone ? texted.get(c.phone) : null), reviewed: true, stopped: stopped(c.phone), ...agreed(c) })),
   ];
   return joinUp(held, now).sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name, "en-GB", { sensitivity: "base" }));
 }

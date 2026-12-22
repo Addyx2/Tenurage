@@ -78,3 +78,6 @@ export function propertyMentioned<P extends { address: string }>(message: string
   const number = text.match(new RegExp(` (\\d+[a-z]?) ${road(onRoad[0]!)} `));
   return number ? null : onRoad[0]!;
 }
+
+/** Enquiries from someone who might want the place, not about a repair or a complaint. */
+export const INTEREST = ["viewing", "search", "offer", "question", "other"];

@@ -90,8 +90,8 @@ async function route(agencyId: string, from: string, body: string, providerId: s
     if (r.booked) return `Booked: ${r.label} at ${r.address}. We'll text a reminder. Reply if you can't make it.`;
     return {
       declined: "Thanks, we won't book that one.",
-      full: "Sorry, those viewings are all taken now. We'll text you when another matches.",
-      gone: "That invitation has closed. We'll text you when something else matches.",
+      full: "Sorry, those viewings are all taken now. Tell us if you'd like to hear about others.",
+      gone: "That invitation has closed. Tell us if you'd like to hear about others.",
       no_such_time: "That time isn't free. Reply YES with the code for the first free slot, or a time from the list.",
     }[r.why];
   }

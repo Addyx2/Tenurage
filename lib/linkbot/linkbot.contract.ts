@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { addDays, londonDay, londonTime } from "@/lib/time";
 import { bookSlot, cancelBooking, moveBooking } from "@/lib/viewings";
 
-import { startCampaign, tick } from "./campaign";
+import { candidates, startCampaign, tick } from "./campaign";
 import { inboundToLinkbot, inboundToShared } from "./inbound";
 
 // Swarmp Push end to end against a real database, with a stand-in for Twilio
@@ -54,7 +54,7 @@ before(async () => {
   // Already has a number, so no purchase is attempted.
   linkbotId = (await prisma.linkbot.create({ data: { agencyId, number: "+447700900999", numberStatus: "active" } })).id;
   for (const [i, phone] of phones.entries()) {
-    await prisma.applicant.create({ data: { agencyId, firstName: `App${i}`, lastName: "Licant", phone, market: "LET", minBedrooms: 2, maxPrice: 1500 + i * 100, areas: ["BS6"] } });
+    await prisma.applicant.create({ data: { agencyId, firstName: `App${i}`, lastName: "Licant", phone, market: "LET", minBedrooms: 2, maxPrice: 1500 + i * 100, areas: ["BS6"], marketingAt: new Date(), marketingHow: "Website form" } });
   }
   // Doesn't match (wants a sale): never invited.
   await prisma.applicant.create({ data: { agencyId, firstName: "Buyer", lastName: "Only", phone: "+447700900599", market: "SALE", maxPrice: 300000, areas: ["BS6"] } });
@@ -127,6 +127,26 @@ test("STOP on the shared number opts the applicant out; they aren't invited; STA
   assert.equal(started.invited, 3);
   assert.match((await inboundToShared(phone, "start", "in5", later))!, /back on/);
   assert.equal((await prisma.applicant.findFirstOrThrow({ where: { agencyId, phone } })).smsOptOutAt, null);
+});
+
+test("someone who hasn't agreed to marketing texts is invited only to a home they asked about", async () => {
+  await prisma.applicant.updateMany({ where: { agencyId }, data: { marketingAt: null } });
+  const p = await property(1);
+  const before = texts.length;
+  const refused = await startCampaign(agencyId, p.id, null);
+  assert.match(refused.ok ? "" : refused.error, /The 4 people who match haven't agreed to marketing texts/);
+  assert.equal(texts.length, before);
+  assert.equal(await prisma.viewingCampaign.count({ where: { propertyId: p.id } }), 0);
+
+  // One asked about this home, one only reported a repair there, and one agreed as a contact.
+  const [asked, repair, contact] = await prisma.applicant.findMany({ where: { agencyId, market: "LET" }, orderBy: { phone: "asc" } });
+  await prisma.enquiry.create({ data: { agencyId, applicantId: asked!.id, propertyId: p.id, source: "text", kind: "viewing", message: "Can I see it?" } });
+  await prisma.enquiry.create({ data: { agencyId, applicantId: repair!.id, propertyId: p.id, source: "text", kind: "repair", message: "The tap drips" } });
+  await prisma.contact.create({ data: { agencyId, name: `${contact!.firstName} ${contact!.lastName}`, phone: contact!.phone, marketingAt: new Date(), marketingHow: "Website form" } });
+  assert.deepEqual((await candidates(agencyId, p.id)).ranked.map((c) => c.id).sort(), [asked!.id, contact!.id].sort());
+  const started = await startCampaign(agencyId, p.id, null);
+  assert.ok(started.ok && started.invited === 2);
+  assert.deepEqual(invites(before).map((t) => t.to).sort(), [asked!.phone, contact!.phone].sort());
 });
 
 test("an office job held for a code runs once on YES, and a NO cancels another", async () => {

@@ -25,6 +25,11 @@ export async function saveApplicant(by: Actor, values: Record<string, string>): 
   const twin = phone ? await prisma.applicant.findFirst({ where: { agencyId, phone, status: { not: "ARCHIVED" }, ...(id ? { id: { not: id } } : {}) } }) : null;
   if (twin && twin.phone !== before?.phone) return wrong(`${twin.firstName} ${twin.lastName} already has that mobile.`);
   if (listing && listing.market !== d.market) return wrong(`That listing is ${listing.market === "SALE" ? "for sale, so choose Buy" : "to let, so choose Rent"}.`);
+  const marketing = !before && values.marketing === "on";
+  const marketingHow = (values.marketingHow ?? "").trim().slice(0, 200);
+  if (marketing && !marketingHow) return wrong("Say how they agreed to marketing texts, e.g. ticked the box on the website form.");
+  // Already agreed as a contact: they keep the day they did.
+  const contact = marketing && values.contactId ? await prisma.contact.findFirst({ where: { id: values.contactId, agencyId, marketingHow }, select: { marketingAt: true } }) : null;
   const data = {
     firstName: d.firstName,
     lastName: d.lastName,
@@ -39,7 +44,7 @@ export async function saveApplicant(by: Actor, values: Record<string, string>): 
   // STOP belongs to the number, not the record: a new number starts afresh, unless it too has opted out.
   const moved = phone !== (before?.phone ?? null);
   const optOut = moved ? { smsOptOutAt: phone ? await stoppedTextsAt(agencyId, phone) : null } : {};
-  const applicant = before ? await prisma.applicant.update({ where: { id }, data: { ...data, ...optOut } }) : await prisma.applicant.create({ data: { agencyId, ...data, ...optOut, listings: { create: { propertyId: listing!.id } } } });
+  const applicant = before ? await prisma.applicant.update({ where: { id }, data: { ...data, ...optOut } }) : await prisma.applicant.create({ data: { agencyId, ...data, ...optOut, ...(marketing ? { marketingAt: contact?.marketingAt ?? new Date(), marketingHow } : {}), listings: { create: { propertyId: listing!.id } } } });
   await recordAudit(by, { action: before ? "applicant.update" : "applicant.create", summary: `${before ? "Edited" : "Added"} applicant ${applicant.firstName} ${applicant.lastName}`, targetType: "applicant", targetId: applicant.id });
   // Added from the Directory: what they've asked before is theirs.
   if (values.contactId && !before) await prisma.enquiry.updateMany({ where: { agencyId, contactId: values.contactId, applicantId: null }, data: { applicantId: applicant.id } });

@@ -4,7 +4,7 @@ import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { slotLabel } from "@/lib/linkbot/campaign";
 import { matches, money } from "@/lib/matching";
-import { nameOf } from "@/lib/reception/triage";
+import { INTEREST, nameOf } from "@/lib/reception/triage";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 
 // Who's interested in each listing. Every applicant is tied to at least one. Nobody has to keep a list: anyone who has
@@ -29,8 +29,6 @@ export interface Interested {
   byHand: boolean;
 }
 
-/** Enquiries from someone who might want the place, not about a repair or a complaint. */
-const INTEREST = ["viewing", "search", "offer", "question", "other"];
 /** How keen each thing shows someone to be. The highest is what's said about them. */
 const RANK = { agreed: 8, offered: 7, booked: 6, offerOver: 5, viewed: 4, missed: 3, cancelled: 2, enquired: 1, added: 0 };
 /** What ties someone to a listing by itself. */

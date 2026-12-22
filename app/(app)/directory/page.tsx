@@ -52,7 +52,7 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
             </form>
           </div>
           {show === "check" ? <p className="mb-4 text-sm text-slate-500">Nobody has been in touch with them for {REVIEW_MONTHS} months. Open each one to keep it or erase it. Nothing is erased by itself.</p> : null}
-          {show === "looking" ? <p className="mb-4 text-sm text-slate-500">They&apos;re looking, but aren&apos;t on a listing. Open one to choose a listing for them. Swarmp Push still texts them homes that match.</p> : null}
+          {show === "looking" ? <p className="mb-4 text-sm text-slate-500">They&apos;re looking, but aren&apos;t on a listing. Open one to choose a listing for them. Swarmp Push texts them homes that match if they&apos;ve agreed to marketing texts.</p> : null}
           {people.length === 0 ? <EmptyState icon={BookUser} title="Nobody matches" action={<Link href="/directory" className={subtleButtonClass}>Show everyone</Link>} /> : (
             <ul className="overflow-hidden rounded-card border border-line bg-white">
               {people.map((p) => {

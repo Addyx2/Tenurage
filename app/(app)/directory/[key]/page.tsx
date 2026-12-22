@@ -4,14 +4,14 @@ import { ArrowLeft, Download } from "lucide-react";
 
 import { street } from "@/components/PropertyCard";
 import { ContactButtons } from "@/components/people";
-import { Badge, buttonClass, subtleButtonClass } from "@/components/ui";
+import { Badge, buttonClass, inputClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { REVIEW_MONTHS, rolesOf } from "@/lib/directory/match";
 import { heldAbout, personInDirectory, staysFor } from "@/lib/directory/rights";
 import { displayPhone } from "@/lib/integrations/phone";
 import { KIND_LABEL, type Kind } from "@/lib/reception/triage";
 
-import { eraseAction, stillNeededAction } from "../actions";
+import { eraseAction, setMarketingAction, stillNeededAction } from "../actions";
 
 export const metadata = { title: "Contact" };
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export default async function DirectoryPersonPage({ params, searchParams }: { pa
     ["Phone", [...new Set(p.held.map((x) => x.phone).filter((x) => !!x))].map((x) => displayPhone(x!)).join(", ")],
     ["Email", [...new Set(p.held.map((x) => x.email?.toLowerCase()).filter((x) => !!x))].join(", ")],
     ["Came from", contact?.source],
-    ["Marketing", contact ? (contact.marketingAt ? `Agreed ${day.format(contact.marketingAt)}: ${contact.marketingHow}` : "Hasn't agreed") : null],
+    ["Marketing", p.marketing ? `Agreed ${day.format(p.marketing.at)}: ${p.marketing.how}` : "Hasn't agreed to texts"],
     ["Held since", day.format(new Date(Math.min(...[...h.contacts, ...h.applicants, ...h.landlords, ...h.partners, ...h.tenancies].map((x) => x.createdAt.getTime()))))],
     ["Last contact", day.format(p.lastAt)],
   ];
@@ -72,6 +72,15 @@ export default async function DirectoryPersonPage({ params, searchParams }: { pa
           <dl className="mt-3 text-sm">
             {rows.filter(([, v]) => v).map(([label, v]) => <div key={label} className="flex gap-4 border-t border-slate-100 py-2.5 first:border-t-0"><dt className="w-24 shrink-0 text-slate-500">{label}</dt><dd className="tabular min-w-0 break-words">{v}</dd></div>)}
           </dl>
+          <form action={setMarketingAction} className="border-t border-slate-100 pt-4 text-sm">
+            <input type="hidden" name="person" value={p.key} />
+            {p.marketing ? <button name="agreed" value="no" className={subtleButtonClass}>They don&apos;t want marketing now</button> : (
+              <details>
+                <summary className="cursor-pointer text-slate-600 hover:text-slate-900">Record that they agreed to marketing texts</summary>
+                <div className="mt-3 flex flex-wrap gap-2"><input name="how" required maxLength={200} aria-label="How they agreed" placeholder="How they agreed, e.g. ticked the box on our form" className={`${inputClass} min-w-0 flex-1`} /><button name="agreed" value="yes" className={subtleButtonClass}>Save</button></div>
+              </details>
+            )}
+          </form>
           {contact?.notes ? <p className="mt-3 whitespace-pre-wrap border-t border-slate-100 pt-4 text-[15px] leading-relaxed text-slate-700">{contact.notes}</p> : null}
           {p.sharedWith.length ? <p className="mt-3 border-t border-slate-100 pt-4 text-sm text-slate-500">{p.sharedWith.join(" and ")} {p.sharedWith.length === 1 ? "has" : "have"} the same number or email.</p> : null}
         </section>
