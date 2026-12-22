@@ -15,15 +15,17 @@ import { money } from "@/lib/matching";
 import { londonDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
+import { DispositionTabs } from "./records";
+
 export const metadata = { title: "Disposition" };
 export const dynamic = "force-dynamic";
 
 const include = { property: { select: { address: true, price: true } } } satisfies Prisma.DealInclude;
 type Row = Prisma.DealGetPayload<{ include: typeof include }>;
 
-const MARKETS = [{ key: "LET", label: "Lettings" }, { key: "SALE", label: "Sales" }] as const;
+const MARKETS = [{ key: "LET", label: "To let" }, { key: "SALE", label: "For sale" }] as const;
 
-/** Offers on the agency's lets and sales, from coming in to let or sold. */
+/** Offers on what's for sale and to let, until each is sold, let or off. The ones that went through are in Sales and Lettings. */
 export default async function DispositionPage({ searchParams }: { searchParams: Promise<{ market?: string; show?: string }> }) {
   const user = await requireUser();
   const q = await searchParams;
@@ -32,24 +34,25 @@ export default async function DispositionPage({ searchParams }: { searchParams: 
   const market = MARKETS.find((m) => m.key === q.market)?.key ?? (openIn("LET") || !openIn("SALE") ? "LET" : "SALE");
   const [open, closed] = await Promise.all([
     prisma.deal.findMany({ where: { agencyId: user.agencyId, market, stage: { in: ["OFFERED", "ACCEPTED"] } }, include, orderBy: [{ offeredOn: "asc" }, { createdAt: "asc" }] }),
-    prisma.deal.findMany({ where: { agencyId: user.agencyId, market, stage: { notIn: ["OFFERED", "ACCEPTED"] } }, include, orderBy: [{ closedOn: "desc" }, { updatedAt: "desc" }], take: 30 }),
+    prisma.deal.findMany({ where: { agencyId: user.agencyId, market, stage: { in: ["DECLINED", "WITHDRAWN", "FALLEN_THROUGH"] } }, include, orderBy: [{ closedOn: "desc" }, { updatedAt: "desc" }], take: 30 }),
   ]);
   const word = doneWord(market);
   const columns = [
     { key: "offers", label: "Offers in", rows: open.filter((d) => d.stage === "OFFERED"), empty: "No offers waiting" },
     { key: "agreed", label: `${market === "SALE" ? "Sale" : "Let"} agreed`, rows: open.filter((d) => d.stage === "ACCEPTED"), empty: "Nothing agreed yet" },
-    { key: "closed", label: `${word} and closed`, rows: closed, empty: "Nothing finished yet" },
+    { key: "closed", label: "Didn't go ahead", rows: closed, empty: "None" },
   ];
   const tab = columns.find((c) => c.key === q.show) ?? columns[0]!;
   const pill = (on: boolean) => cn("shrink-0 rounded-full px-3.5 py-1.5 text-sm", on ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600");
   return (
     <>
-      <PageTitle title="Disposition." subtitle={open.length ? `${columns[0]!.rows.length} to decide, ${columns[1]!.rows.length} agreed.` : "No offers open."} actions={<Link href="/disposition/new" className={buttonClass}><Plus className="h-4 w-4" /> Record an offer</Link>} />
-      <nav aria-label="Sales or lettings" className="mb-6 flex gap-1.5">
+      <PageTitle title="Offers." subtitle={open.length ? `${columns[0]!.rows.length} to decide, ${columns[1]!.rows.length} agreed.` : "No offers open."} description="Offers coming in and going through. Once one completes, it moves to Sales or Lettings." actions={<Link href="/disposition/new" className={buttonClass}><Plus className="h-4 w-4" /> Record an offer</Link>} />
+      <DispositionTabs here="/disposition" />
+      <nav aria-label="For sale or to let" className="mb-6 flex gap-1.5">
         {MARKETS.map((m) => <Link key={m.key} href={`/disposition?market=${m.key}`} aria-current={market === m.key ? "page" : undefined} className={pill(market === m.key)}>{m.label} <span className="opacity-60">{openIn(m.key)}</span></Link>)}
       </nav>
       {open.length + closed.length === 0 ? (
-        <EmptyState icon={KeyRound} title={`No offers on ${market === "SALE" ? "sales" : "lets"} yet`} description={`Record an offer here, or from an offer in Reception. Tenurage takes it through every step until it's ${word.toLowerCase()}.`} action={<Link href="/disposition/new" className={buttonClass}>Record an offer</Link>} />
+        <EmptyState icon={KeyRound} title={`No offers open on what's ${market === "SALE" ? "for sale" : "to let"}`} description={`Record an offer here, or from an offer in Reception. Tenurage takes it through every step until it's ${word.toLowerCase()}.`} action={<Link href="/disposition/new" className={buttonClass}>Record an offer</Link>} />
       ) : (
         <>
           <nav aria-label="Stage" className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:hidden">
@@ -88,7 +91,7 @@ function DealCard({ d }: { d: Row }) {
         <div className="mt-3" aria-label={`${done} of ${steps.length} steps done`} role="img"><div className="flex gap-1">{steps.map((s, i) => <span key={s.key} className={cn("h-1.5 flex-1 rounded-full", i < done ? "bg-slate-900" : "bg-slate-200")} />)}</div></div>
       ) : null}
       <div className="mt-3 flex flex-wrap gap-1.5">
-        {isOpen(d.stage) ? next ? <Badge tone={STATE_TONE[next.state]} className="tabular">{next.label}</Badge> : null : <Badge tone={info.tone}>{d.stage === "COMPLETED" ? doneWord(d.market) : info.label}{d.closedOn ? ` ${dayLabel(day(d.closedOn)!)}` : ""}</Badge>}
+        {isOpen(d.stage) ? next ? <Badge tone={STATE_TONE[next.state]} className="tabular">{next.label}</Badge> : null : <Badge tone={info.tone}>{info.label}{d.closedOn ? ` ${dayLabel(day(d.closedOn)!)}` : ""}</Badge>}
       </div>
     </li>
   );

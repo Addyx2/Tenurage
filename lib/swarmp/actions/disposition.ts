@@ -1,5 +1,6 @@
 import type { Tool } from "@/lib/ai";
 import { prisma } from "@/lib/db";
+import { linkedTo, madeRecords } from "@/lib/disposition/records-store";
 import { nextOn, stageInfo, STEPS, stepsDone, stepsFor } from "@/lib/disposition/rules";
 import { DEAL_MOVES, moveDeal, recordTold, saveOffer, tickStep } from "@/lib/disposition/save";
 import { dealFacts } from "@/lib/disposition/store";
@@ -29,6 +30,19 @@ export const dispositionReads: Record<string, Tool<OfficeCtx>> = {
       return rows.map((d) => ({ offerId: d.id, from: d.name, address: d.property.address, amount: money(d.amount, d.market), stage: stageInfo(d.stage).label, next: nextOn(dealFacts(d), londonDay())?.label }));
     },
   },
+  sales_and_lettings: {
+    description: "Sales or lettings made, newest first, with their dates and the docs, walkthroughs and agreements that go with each. Lettings include tenancies added without an offer.",
+    input: shape({ market: oneOf(["SALE", "LET"], "Sales or lettings"), propertyId: optional(id("Only on this property")) }),
+    run: async ({ market, propertyId }, ctx) => {
+      const records = (await madeRecords(ctx.agencyId, market === "SALE" ? "SALE" : "LET", propertyId ? [String(propertyId)] : undefined)).slice(0, 30);
+      const linked = await linkedTo(ctx.agencyId, records);
+      return records.map((r) => {
+        const { docs, walkthroughs, tenancy, terms, owners } = linked.get(r.id)!;
+        const brief = (l: { label: string; href: string; day: string | null }) => ({ what: l.label, page: l.href, on: l.day });
+        return { offerId: r.dealId, tenancyId: tenancy?.key, propertyId: r.property.id, address: r.property.address, to: r.who, amount: money(r.amount, r.market), page: r.href, dates: Object.fromEntries(r.dates.map((d) => [d.label, d.day])), owners: owners.map((o) => o.label), ownerAgreement: terms ? brief(terms) : null, docs: docs.slice(0, 10).map(brief), walkthroughs: walkthroughs.slice(0, 10).map(brief) };
+      });
+    },
+  },
   offer: {
     description: "One offer in full, with the steps done and left.",
     input: shape({ offerId: id("Offer id") }),
@@ -56,13 +70,13 @@ export const dispositionChanges: Record<string, Change> = {
   },
   move_offer: {
     description: "Accept, complete, decline or withdraw an offer. Accepting takes the property off the market; completing marks it sold or let. Accept only when the office says the seller or landlord has agreed.",
-    input: shape({ offerId: id("Offer id"), to: oneOf(DEAL_MOVES, "What happens to it"), note: optional(str("Why, when it's declined or withdrawn", 500)) }),
+    input: shape({ offerId: id("Offer id"), to: oneOf(DEAL_MOVES, "What happens to it"), note: optional(str("Why, when it's declined or withdrawn", 500)), on: optional(date("COMPLETE: the day it completed or they moved in, default today")) }),
     logged: true,
     describe: async (i, ctx) => {
       const what = await line(ctx.agencyId, i.offerId);
-      return what && `${MOVE[String(i.to)]} ${what}${i.note ? `: "${i.note}"` : ""}`;
+      return what && `${MOVE[String(i.to)]} ${what}${i.to === "COMPLETE" && i.on ? ` on ${dayWords(i.on)}` : ""}${i.note ? `: "${i.note}"` : ""}`;
     },
-    run: async (i, ctx) => from(await moveDeal(ctx.user, String(i.offerId), String(i.to), String(i.note ?? "")), "Done.", href),
+    run: async (i, ctx) => from(await moveDeal(ctx.user, String(i.offerId), String(i.to), String(i.note ?? ""), i.on ? String(i.on) : undefined), "Done.", href),
   },
   record_owner_told: {
     description: "Record the day the seller or landlord was told about an offer in writing.",

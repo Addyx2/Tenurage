@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { complianceItems, countStates } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { candidates, maybeTick } from "@/lib/linkbot/campaign";
+import { ownerItems } from "@/lib/legals/owners-store";
 import { legalItems } from "@/lib/legals/store";
 import { stageOf, targetStatus } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
@@ -124,7 +125,7 @@ export default async function TodayPage() {
     { title: "Add your properties", detail: "One at a time, from a spreadsheet, or from Reapit", href: "/import", done: totals[0] > 0 },
     { title: "Add your applicants", detail: "Swarmp Push matches them to properties", href: "/import", done: totals[1] > 0 },
     { title: "Set up Swarmp Push", detail: user.role === "ADMIN" ? "It gets a UK mobile number of its own" : "An admin at your agency does this", href: "/push/settings", done: !!bot },
-    { title: "Open your first viewing slots", detail: "On a property's page, then press Fill with Swarmp Push", href: "/properties", done: totals[2] > 0 },
+    { title: "Open your first viewing slots", detail: "On a property's page, then press Fill with Swarmp Push", href: "/listings", done: totals[2] > 0 },
   ];
   const settingUp = steps.some((s) => !s.done);
 
@@ -153,8 +154,8 @@ export default async function TodayPage() {
   const late = repairs.filter((r) => targetStatus(r).state === "overdue");
   for (const r of repairs.filter((x) => x.urgency === "EMERGENCY" && stageOf(x) === "ARRANGE").slice(0, 3)) needs.push({ key: `repair-${r.id}`, hot: true, title: `${r.title} at ${street(r.property.address)}`, detail: "An emergency repair with nobody on it", href: `/maintenance/${r.id}`, action: "Arrange", icon: Wrench });
   if (late.length) needs.push({ key: "repairs", title: `${cap(count(late.length, "repair"))} past ${late.length === 1 ? "its" : "their"} target`, detail: "Chase the contractor or book a visit", href: "/maintenance", action: "See", icon: Wrench });
-  const legalLate = legals.filter((i) => i.status.state === "overdue").length;
-  if (legalLate) needs.push({ key: "legals", hot: true, title: `${cap(count(legalLate, "legal deadline"))} missed`, detail: "Tenancy paperwork, deposits or notices", href: "/legals", action: "See", icon: Scale });
+  const legalLate = [...legals, ...(await ownerItems(agencyId))].filter((i) => i.status.state === "overdue").length;
+  if (legalLate) needs.push({ key: "legals", hot: true, title: `${cap(count(legalLate, "legal deadline"))} missed`, detail: "Agreements, deposits, notices or other legal dates", href: "/legals", action: "See", icon: Scale });
   const untold = deals.filter((d) => !d.toldOn);
   if (untold.length) needs.push({ key: "offers", hot: true, title: `${cap(count(untold.length, "offer"))} to pass on`, detail: untold.length === 1 ? `${untold[0]!.name}, ${money(untold[0]!.amount, untold[0]!.market)}` : "Tell the sellers and landlords", href: untold.length === 1 ? `/disposition/${untold[0]!.id}` : "/disposition", action: "Open", icon: KeyRound });
   if (failedTexts) needs.push({ key: "failed-texts", title: `${cap(count(failedTexts, "text"))} didn't go through today`, detail: "They show in red in the conversation", href: "/push/texts", action: "See texts", icon: MessageSquare });
@@ -243,7 +244,7 @@ export default async function TodayPage() {
                 <CalendarDays className="h-6 w-6 text-slate-400" />
                 <h2 className="mt-3 text-lg font-semibold tracking-[-0.015em]">No viewings booked</h2>
                 <p className="mt-1 text-sm text-slate-500">Open slots on a property and Swarmp Push will text matched applicants to fill them.</p>
-                <Link href="/properties" className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white">Properties <ArrowRight className="h-4 w-4" /></Link>
+                <Link href="/listings" className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white">Listings <ArrowRight className="h-4 w-4" /></Link>
               </article>
             )}
             {suggestion ? (
@@ -351,7 +352,7 @@ export default async function TodayPage() {
       <section className="mt-8 md:mt-14">
         <div className="mb-4 flex items-baseline justify-between gap-3">
           <h2 className="flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">On the market <span className="text-[13px] font-normal text-slate-500">{count(market.length, "property", "properties")}</span></h2>
-          <Link href="/properties" className="text-sm font-medium text-slate-500 hover:text-slate-900">All properties</Link>
+          <Link href="/listings" className="text-sm font-medium text-slate-500 hover:text-slate-900">All listings</Link>
         </div>
         {market.length === 0 ? (
           <p className="text-sm text-slate-500">Nothing on the market. <Link href="/properties/new" className="font-medium text-slate-900 underline">Add a property</Link>.</p>

@@ -60,12 +60,14 @@ export default async function PropertyPage({ params, searchParams }: { params: P
   const free = upcoming.filter((v) => v.status === "OPEN");
   const open = free.length;
   const bookedAhead = upcoming.filter((v) => v.status === "BOOKED").length;
+  // One for sale is a listing, and one that's sold is a sale. Everything else is looked after.
+  const from = p.market === "LET" ? { href: "/properties", label: "Properties" } : p.status === "SOLD" ? { href: "/disposition/sales", label: "Sales" } : { href: "/listings", label: "Listings" };
   const tomorrow = addDays(londonDay(), 1);
   const statuses = p.market === "SALE" ? ["AVAILABLE", "UNDER_OFFER", "SOLD", "WITHDRAWN"] : ["AVAILABLE", "LET_AGREED", "LET", "WITHDRAWN"];
 
   return (
     <div className="pt-4 md:pt-8">
-      <Link href="/properties" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Properties</Link>
+      <Link href={from.href} className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> {from.label}</Link>
 
       <section className="relative -mx-4 overflow-hidden md:mx-0 md:rounded-[28px]">
         {hasMedia ? (

@@ -126,6 +126,24 @@ async function main() {
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: ashley!.id, tenants: "Grace Lin and Owen Price", phone: "+447700900203", rent: 1850, startOn: on(-500), rightToRentOn: on(-510), termsOn: new Date("2026-05-12T00:00:00Z"), depositPence: 213400, depositOn: on(-505), protectedOn: on(-490), depositScheme: "DPS 88213", depositInfoOn: on(-490), notices: { create: { agencyId: agency.id, kind: "RENT", newRent: 1925, servedOn: on(-20), effectiveOn: on(52) } } } });
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: whiteladies!.id, tenants: "Noor Aziz", phone: "+447700900204", rent: 1100, startOn: on(9), rightToRentOn: on(-3), rightToRentUntil: on(400), depositPence: 126900, depositOn: on(-4) } });
 
+  // Legals: a landlord with everything done, a couple who live abroad, and a seller whose agreement isn't signed.
+  const landlord = (data: { name: string; kind?: string; contact?: string; companyNumber?: string; phone?: string; email?: string; address?: string; abroad?: boolean; identityOn?: Date }) => prisma.landlord.create({ data: { agencyId: agency.id, ...data } });
+  const cross = await landlord({ name: "Crosshill Homes Ltd", kind: "COMPANY", contact: "Imran Cole", companyNumber: "01234567", phone: "+447700900301", email: "imran@example.com", address: "Unit 4, Dock Road, Bristol BS1 6XN", identityOn: on(-400) });
+  const [ada, luis] = [await landlord({ name: "Ada Fenwick", phone: "+447700900302", email: "ada@example.com", abroad: true, identityOn: on(-30) }), await landlord({ name: "Luis Fenwick", abroad: true })];
+  const seller = await landlord({ name: "Peter Oduya", phone: "+447700900303", identityOn: on(-20) });
+  const owns = (propertyId: string, data: object, owners: { landlordId: string; shareBp: number }[]) => prisma.ownership.create({ data: { agencyId: agency.id, propertyId, ...data, owners: { create: owners } } });
+  await owns(ashley!.id, { tenure: "FREEHOLD", titleNumber: "AV204418", provedOn: on(-400), lenderConsent: "NONE" }, [{ landlordId: cross.id, shareBp: 10_000 }]);
+  await owns(whiteladies!.id, { tenure: "LEASEHOLD", held: "COMMON", titleNumber: "AV310977", provedOn: on(-28), leaseEndsOn: new Date("2112-06-23T00:00:00Z"), freeholder: "Clifton Estates", lenderConsent: "ASKED" }, [{ landlordId: ada.id, shareBp: 6000 }, { landlordId: luis.id, shareBp: 4000 }]);
+  await owns(created[2]!.id, { tenure: "LEASEHOLD", provedOn: on(-18) }, [{ landlordId: seller.id, shareBp: 10_000 }]);
+  await prisma.agreement.createMany({
+    data: [
+      { propertyId: ashley!.id, landlordId: cross.id, kind: "MANAGED", startOn: on(-510), signedOn: on(-512), noticeDays: 60, feeBp: 1440, repairLimitPence: 25000 },
+      { propertyId: whiteladies!.id, landlordId: ada.id, kind: "RENT_COLLECTION", startOn: on(-6), signedOn: on(-6), signedAway: true, fixedUntil: on(359), noticeDays: 60, feeBp: 1200, feePence: 35000 },
+      { propertyId: created[2]!.id, landlordId: seller.id, kind: "SOLE_AGENCY", startOn: on(-20), fixedUntil: on(50), noticeDays: 14, feeBp: 180 },
+    ].map((a) => ({ agencyId: agency.id, ...a })),
+  });
+  await prisma.legalMatter.create({ data: { agencyId: agency.id, kind: "dispute", title: "Deposit dispute, last tenants", propertyId: ashley!.id, landlordId: cross.id, nextOn: on(6), nextWhat: "Send our evidence to the scheme", reference: "DPS 88107" } });
+
   // Disposition: an offer to pass on, and a sale and a let under way.
   await prisma.deal.createMany({
     data: [
@@ -134,6 +152,16 @@ async function main() {
     ].map((d) => ({ agencyId: agency.id, ...d })),
   });
   await prisma.property.update({ where: { id: created[2]!.id }, data: { status: "UNDER_OFFER" } });
+
+  // A sale made, with its paperwork, tour and the seller's agreement, for Sales. The tenancies above are its Lettings.
+  const sold = await prisma.property.create({ data: { agencyId: agency.id, market: "SALE", address: "8 Redland Park, Bristol", postcode: "BS6 6SA", kind: "house", bedrooms: 3, price: 465000, status: "SOLD", summary: "A bay-fronted terrace near the station." } });
+  const wasOwner = await landlord({ name: "Ines Duarte", phone: "+447700900304", identityOn: on(-150) });
+  await owns(sold.id, { tenure: "FREEHOLD", provedOn: on(-150) }, [{ landlordId: wasOwner.id, shareBp: 10_000 }]);
+  await prisma.agreement.create({ data: { agencyId: agency.id, propertyId: sold.id, landlordId: wasOwner.id, kind: "SOLE_AGENCY", startOn: on(-150), signedOn: on(-150), noticeDays: 14, feeBp: 180, endedOn: on(-15) } });
+  const step = (days: number) => addDays(londonDay(), days);
+  await prisma.deal.create({ data: { agencyId: agency.id, propertyId: sold.id, market: "SALE", name: "Kofi and Beth Arden", phone: "+447700900106", amount: 458000, stage: "COMPLETED", offeredOn: on(-120), toldOn: on(-120), acceptedOn: on(-118), closedOn: on(-15), steps: { identity: step(-118), funds: step(-117), solicitors: step(-112), memorandum: step(-111), survey: step(-90), searches: step(-60), mortgage: step(-58), exchanged: step(-29) } } });
+  await prisma.document.create({ data: { agencyId: agency.id, propertyId: sold.id, kind: "letter", title: "Memorandum of sale", body: "Memorandum of sale for 8 Redland Park, agreed at £458,000.", status: "FINAL", createdAt: at(-111, 10) } });
+  await prisma.walkthrough.create({ data: { agencyId: agency.id, propertyId: sold.id, kind: "tour", byName: "Alex Morgan", createdAt: at(-148, 11) } });
   await prisma.applicant.update({ where: { id: apps[4]!.id }, data: { offerStage: "AGREED" } });
   await prisma.applicant.update({ where: { id: apps[0]!.id }, data: { offerStage: "OFFER" } });
   // Teamline: what Reception and colleagues have sent, and a little chat.

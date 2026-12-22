@@ -66,6 +66,15 @@ export function throughPhoto(pose: Pose, fov: number, aspect: number, u: number,
   return [d[0] / n, d[1] / n, d[2] / n];
 }
 
+/** The other way about: where a direction lands in a photo, or null when it's behind the camera. It may be outside the edges. */
+export function intoPhoto(pose: Pose, fov: number, aspect: number, d: Vec): { u: number; v: number } | null {
+  const { right, up, forward } = axes(pose);
+  const far = dot(d, forward);
+  if (far < 0.05) return null;
+  const t = Math.tan((fov * RAD) / 2);
+  return { u: (dot(d, right) / far / t / aspect + 1) / 2, v: (1 - dot(d, up) / far / t) / 2 };
+}
+
 // The room's shape: someone taps where the walls meet the floor, and the phone
 // was a known height above it, so how far down each tap is gives how far away
 // the corner is.

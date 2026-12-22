@@ -1,5 +1,6 @@
 import type { Deal, Prisma } from "@prisma/client";
 
+import { isDay } from "@/lib/compliance";
 import { day, toDate } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { setPropertyStatus } from "@/lib/linkbot/campaign";
@@ -74,12 +75,16 @@ export async function closeDeal(agencyId: string, id: string, how: "DECLINED" | 
   return { ok: true };
 }
 
-/** Sold, or let. Whatever steps are left are for the office to judge. */
-export async function completeDeal(agencyId: string, id: string): Promise<Result> {
+/** Sold, or let, on the day given. Whatever steps are left are for the office to judge. */
+export async function completeDeal(agencyId: string, id: string, on = londonDay()): Promise<Result> {
   const deal = await prisma.deal.findFirst({ where: { id, agencyId, stage: "ACCEPTED" } });
   if (!deal) return no(GONE);
+  if (!isDay(on) || on > londonDay()) return no("Enter the day it happened, today or earlier.");
+  if (on < day(deal.offeredOn)!) return no("That's before the offer came in.");
   const today = toDate(londonDay());
-  const moved = await prisma.deal.updateMany({ where: { id, stage: "ACCEPTED" }, data: { stage: "COMPLETED", closedOn: today } });
+  // One recorded late was agreed no later than the day it finished.
+  const agreedLate = deal.acceptedOn && day(deal.acceptedOn)! > on;
+  const moved = await prisma.deal.updateMany({ where: { id, stage: "ACCEPTED" }, data: { stage: "COMPLETED", closedOn: toDate(on), ...(agreedLate ? { acceptedOn: toDate(on) } : {}) } });
   if (!moved.count) return no(GONE);
   await prisma.deal.updateMany({ where: { agencyId, propertyId: deal.propertyId, stage: "OFFERED" }, data: { stage: "DECLINED", closedOn: today, closedNote: `${doneWord(deal.market)} to someone else` } });
   await setPropertyStatus(agencyId, deal.propertyId, deal.market === "SALE" ? "SOLD" : "LET");

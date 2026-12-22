@@ -4,6 +4,7 @@ import { URGENCY, type Status } from "@/lib/compliance";
 import { day, toDate } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { londonDay } from "@/lib/time";
+import { signState } from "@/lib/walkthroughs/rules";
 
 import { NOTICE_KINDS, noticeStatus, tenancyItems, type NoticeKind, type TenancyDates } from "./rules";
 
@@ -31,17 +32,22 @@ export interface Due {
   tenants: string;
   address: string;
   status: Status;
+  /** It's about a notice, not the tenancy's paperwork. */
+  notice?: boolean;
 }
 
 /** Everything the agency's tenancies need, most urgent first: paperwork, then notices that have come due. */
 export async function legalItems(agencyId: string): Promise<Due[]> {
   const today = londonDay();
-  const tenancies = await prisma.tenancy.findMany({ where: { agencyId, OR: [{ endOn: null }, { endOn: { gte: toDate(today)! } }, { notices: { some: { status: "OPEN" } } }] }, include: { property: { select: { address: true } }, notices: { where: { status: "OPEN" } } } });
+  const tenancies = await prisma.tenancy.findMany({ where: { agencyId, OR: [{ endOn: null }, { endOn: { gte: toDate(today)! } }, { notices: { some: { status: "OPEN" } } }] }, include: { property: { select: { address: true } }, notices: { where: { status: "OPEN" } }, signOffs: { select: { name: true, signedAt: true } } } });
   const due = tenancies.flatMap((t) => {
     const about = { tenancyId: t.id, tenants: t.tenants, address: t.property.address };
+    // Once it has ended, nobody is going to sign what it was like at the start.
+    const signed = !t.endOn || t.endOn >= toDate(today)! ? signState(t.signOffs) : null;
     return [
       ...tenancyItems(tenancyFacts(t), today).map((i) => ({ ...about, key: `${t.id}-${i.key}`, label: i.label, status: i.status })),
-      ...t.notices.map((n) => ({ ...about, key: n.id, label: NOTICE_KINDS[n.kind as NoticeKind]?.label ?? "Notice", status: noticeStatus(noticeFacts(n), today) })),
+      ...(signed ? [{ ...about, key: `${t.id}-moveIn`, label: "Move-in record", status: signed }] : []),
+      ...t.notices.map((n) => ({ ...about, key: n.id, label: NOTICE_KINDS[n.kind as NoticeKind]?.label ?? "Notice", status: noticeStatus(noticeFacts(n), today), notice: true })),
     ];
   });
   return due.sort((a, b) => URGENCY[a.status.state] - URGENCY[b.status.state] || (a.status.date ?? "9999").localeCompare(b.status.date ?? "9999") || a.address.localeCompare(b.address));

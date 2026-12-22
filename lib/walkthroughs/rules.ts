@@ -1,8 +1,11 @@
+import type { Status } from "@/lib/compliance";
+
 // What a walkthrough is made of, shared by the browser and the server.
 
 export const KINDS = {
   tour: { label: "Tour", help: "Show people round. Once it's locked, you can share it by link." },
   move_in: { label: "Move-in check", help: "The rooms and what's in them, as they were on the day." },
+  move_out: { label: "Move-out check", help: "The same rooms when the tenant leaves, to set beside the move-in check." },
   assets: { label: "Asset record", help: "Everything in the property, named and priced." },
 } as const;
 export type Kind = keyof typeof KINDS;
@@ -128,4 +131,34 @@ export function totals(items: { quantity: number; pricePence: number | null; pri
   const priced = items.filter((i) => i.pricePence !== null);
   const sum = (list: typeof items) => list.reduce((t, i) => t + (i.pricePence ?? 0) * i.quantity, 0);
   return { all: sum(priced), checked: sum(priced.filter((i) => priceSource(i.priceSource)?.checked)), receipts: sum(priced.filter((i) => i.priceSource === "receipt")), unpriced: items.length - priced.length };
+}
+
+// What's different between two records.
+
+export const CHANGES = {
+  damaged: { label: "Damaged", tone: "red" },
+  missing: { label: "Missing", tone: "red" },
+  dirty: { label: "Needs cleaning", tone: "amber" },
+  added: { label: "Left behind or added", tone: "blue" },
+  different: { label: "Different", tone: "neutral" },
+} as const;
+export type ChangeKind = keyof typeof CHANGES;
+export const isChange = (k: string | undefined): k is ChangeKind => !!k && Object.hasOwn(CHANGES, k);
+
+/** Two names for the same room, however they were typed. */
+export const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** "Grace Lin and Owen Price" as two people. */
+export const eachTenant = (tenants: string): string[] => [...new Set(tenants.split(/\s*(?:,|;|&|\+|\band\b)\s*/i).map((n) => n.trim()).filter(Boolean))].slice(0, 10);
+
+export interface Signer {
+  name: string;
+  signedAt: Date | null;
+}
+/** "Signed by both", "Owen Price hasn't signed", as Legals shows it. Null when nobody has been asked. */
+export function signState(all: Signer[]): Status | null {
+  if (!all.length) return null;
+  const left = all.filter((s) => !s.signedAt);
+  if (!left.length) return { state: "ok", label: all.length === 1 ? "Signed" : all.length === 2 ? "Both signed" : `All ${all.length} signed`, date: null };
+  return { state: "soon", label: left.length === 1 ? `${left[0]!.name} hasn't signed` : `${left.length} haven't signed`, date: null };
 }

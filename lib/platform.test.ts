@@ -52,5 +52,5 @@ test("a partner's phone is kept the way it's texted, and a wrong one is caught",
 test("Listings says what an advert lacks", () => {
   assert.deepEqual(listingGaps({ photos: ["https://x.example/1.jpg"], summary: "Nice", features: ["Garden"] }), []);
   assert.deepEqual(listingGaps({ photos: [], summary: " ", features: [] }).map((g) => g.label), ["No photos", "No description", "No features"]);
-  assert.deepEqual(["AVAILABLE", "UNDER_OFFER", "LET_AGREED", "LET", "SOLD", "WITHDRAWN"].map(listingTab), ["market", "agreed", "agreed", "off", "off", "off"]);
+  assert.deepEqual(["AVAILABLE", "UNDER_OFFER", "LET_AGREED", "LET", "SOLD", "WITHDRAWN"].map(listingTab), ["market", "agreed", "agreed", null, null, "off"]);
 });

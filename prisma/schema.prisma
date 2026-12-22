@@ -48,10 +48,16 @@ model Agency {
   repairs      Repair[]
   tenancies    Tenancy[]
   notices      LegalNotice[]
+  landlords    Landlord[]
+  ownerships   Ownership[]
+  agreements   Agreement[]
+  legalMatters LegalMatter[]
   deals        Deal[]
   inbox        InboxItem[]
   chats        Chat[]
   walkthroughs Walkthrough[]
+  signOffs     WalkthroughSignOff[]
+  comparisons  WalkthroughComparison[]
 }
 
 model User {
@@ -130,6 +136,9 @@ model Property {
   tenancies    Tenancy[]
   deals        Deal[]
   walkthroughs Walkthrough[]
+  ownership    Ownership?
+  agreements   Agreement[]
+  matters      LegalMatter[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -416,7 +425,7 @@ model Walkthrough {
   id          String    @id @default(cuid())
   agencyId    String
   propertyId  String
-  /// tour | move_in | assets
+  /// tour | move_in | move_out | assets
   kind        String
   /// OPEN while rooms and items can change, then LOCKED for good.
   status      String    @default("OPEN")
@@ -435,10 +444,13 @@ model Walkthrough {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  agency   Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  property Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  agency   Agency                  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property                @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   rooms    WalkthroughRoom[]
   items    WalkthroughItem[]
+  signOffs WalkthroughSignOff[]
+  asBefore WalkthroughComparison[] @relation("before")
+  asAfter  WalkthroughComparison[] @relation("after")
 
   @@index([agencyId, createdAt])
   @@index([propertyId])
@@ -504,6 +516,87 @@ model WalkthroughPhoto {
   items WalkthroughItem[]
 
   @@index([roomId, shot])
+}
+
+/// One tenant, asked to agree a locked move-in record. See lib/walkthroughs/sign.ts.
+model WalkthroughSignOff {
+  id            String    @id @default(cuid())
+  agencyId      String
+  walkthroughId String
+  tenancyId     String?
+  /// Who was asked, and where their link was texted.
+  name          String
+  phone         String?
+  /// In their link. Null once the office has turned it off.
+  token         String?   @unique
+  textedAt      DateTime?
+  openedAt      DateTime?
+  signedAt      DateTime?
+  /// The name they typed.
+  signedName    String?
+  /// What they said isn't right: [{ room, text }], with room null for the whole home.
+  notes         Json      @default("[]")
+  ip            String?
+  browser       String?
+  /// The record's own seal when they signed, and a SHA-256 of the signing.
+  seal          String?
+  proof         String?
+  createdAt     DateTime  @default(now())
+
+  agency      Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  walkthrough Walkthrough @relation(fields: [walkthroughId], references: [id], onDelete: Cascade)
+  tenancy     Tenancy?    @relation(fields: [tenancyId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, signedAt])
+  @@index([walkthroughId])
+  @@index([tenancyId])
+}
+
+/// Two locked records of one property, side by side. See lib/walkthroughs/compare.ts.
+model WalkthroughComparison {
+  id          String   @id @default(cuid())
+  agencyId    String
+  beforeId    String
+  afterId     String
+  /// [{ after, before, turn, by }]: which rooms are the same, and how many
+  /// degrees round the later photos start. `by` is auto or person.
+  rooms       Json     @default("[]")
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  agency  Agency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  before  Walkthrough         @relation("before", fields: [beforeId], references: [id], onDelete: Cascade)
+  after   Walkthrough         @relation("after", fields: [afterId], references: [id], onDelete: Cascade)
+  changes WalkthroughChange[]
+
+  @@unique([beforeId, afterId])
+  @@index([agencyId])
+  @@index([afterId])
+}
+
+/// Something that's different. Photos are named by id alone: both records are locked, so they stay.
+model WalkthroughChange {
+  id            String   @id @default(cuid())
+  comparisonId  String
+  /// The later record's room.
+  roomId        String
+  /// See CHANGES in lib/walkthroughs/rules.ts.
+  kind          String
+  what          String
+  beforePhotoId String?
+  /// In thousandths of the photo: [x, y, width, height].
+  beforeBox     Json?
+  afterPhotoId  String?
+  afterBox      Json?
+  /// SUGGESTED by Swarmp until someone says it's right, then CONFIRMED.
+  status        String   @default("CONFIRMED")
+  /// Who confirmed it.
+  byName        String   @default("")
+  createdAt     DateTime @default(now())
+
+  comparison WalkthroughComparison @relation(fields: [comparisonId], references: [id], onDelete: Cascade)
+
+  @@index([comparisonId, roomId])
 }
 
 /// Something in a room, named and priced.
@@ -888,10 +981,11 @@ model Tenancy {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  property Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  deal     Deal?         @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  agency   Agency               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  deal     Deal?                @relation(fields: [dealId], references: [id], onDelete: SetNull)
   notices  LegalNotice[]
+  signOffs WalkthroughSignOff[]
 
   @@index([agencyId, endOn])
   @@index([propertyId])
@@ -926,6 +1020,156 @@ model LegalNotice {
 
   @@index([agencyId, status])
   @@index([tenancyId])
+}
+
+/// Someone who owns a property on the agency's books: a landlord, or the
+/// seller of one for sale. What's due on them comes from lib/legals/owners.ts.
+/// They're archived, never deleted, so what was paid or agreed still reads.
+model Landlord {
+  id            String    @id @default(cuid())
+  agencyId      String
+  /// PERSON | COMPANY
+  kind          String    @default("PERSON")
+  /// As it is on the title.
+  name          String
+  /// COMPANY: its number at Companies House, and who to ask for.
+  companyNumber String?
+  contact       String    @default("")
+  /// "+44…", the way Tenurage texts it.
+  phone         String?
+  email         String?
+  /// Where their post goes.
+  address       String    @default("")
+  /// They usually live outside the UK, so rent may have tax taken off it.
+  abroad        Boolean   @default(false)
+  /// The reference on HMRC's approval to pay them without taking tax off.
+  taxApproval   String    @default("")
+  /// When their identity was checked, against the sanctions list too.
+  identityOn    DateTime? @db.Date
+  notes         String    @default("")
+  archivedAt    DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  agency     Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  shares     OwnershipShare[]
+  agreements Agreement[]
+  matters    LegalMatter[]
+
+  @@index([agencyId, archivedAt])
+}
+
+/// Who owns a property now, and how it's held.
+model Ownership {
+  id                String    @id @default(cuid())
+  agencyId          String
+  propertyId        String    @unique
+  /// FREEHOLD | LEASEHOLD | SHARE | COMMONHOLD; null when nobody has said.
+  tenure            String?
+  /// SOLE | JOINT (joint tenants) | COMMON (tenants in common)
+  held              String    @default("SOLE")
+  titleNumber       String    @default("")
+  /// When the agency saw proof they own it.
+  provedOn          DateTime? @db.Date
+  /// LEASEHOLD and SHARE.
+  leaseEndsOn       DateTime? @db.Date
+  /// The freeholder or managing agent, to ask about the building.
+  freeholder        String    @default("")
+  /// NONE (not needed) | ASKED | GIVEN; null when nobody has said. To let it.
+  lenderConsent     String?
+  freeholderConsent String?
+  /// Where the agency keeps the title documents (https).
+  link              String?
+  notes             String    @default("")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  agency   Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  owners   OwnershipShare[]
+
+  @@index([agencyId])
+}
+
+model OwnershipShare {
+  ownershipId String
+  landlordId  String
+  /// Hundredths of a percent. A property's shares always add up to 10000.
+  shareBp     Int
+
+  ownership Ownership @relation(fields: [ownershipId], references: [id], onDelete: Cascade)
+  landlord  Landlord  @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+
+  @@id([ownershipId, landlordId])
+  @@index([landlordId])
+}
+
+/// The agency's terms with a landlord or seller, for one property.
+model Agreement {
+  id               String    @id @default(cuid())
+  agencyId         String
+  propertyId       String
+  /// Whoever signed it.
+  landlordId       String
+  /// LET_ONLY | RENT_COLLECTION | MANAGED | SOLE_AGENCY | MULTI_AGENCY
+  kind             String
+  /// Null until it's signed.
+  signedOn         DateTime? @db.Date
+  /// Signed away from the office or online, so they may have 14 days to cancel.
+  signedAway       Boolean   @default(false)
+  startOn          DateTime  @db.Date
+  /// The last day of any fixed period. It carries on after that until ended.
+  fixedUntil       DateTime? @db.Date
+  noticeDays       Int?
+  endedOn          DateTime? @db.Date
+  /// Of the rent or the sale price, in hundredths of a percent, including VAT.
+  feeBp            Int?
+  /// A fixed fee, including VAT.
+  feePence         Int?
+  /// MANAGED: what the agency can spend on a repair without asking.
+  repairLimitPence Int?
+  link             String?
+  notes            String    @default("")
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  landlord Landlord @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, endedOn])
+  @@index([propertyId])
+  @@index([landlordId])
+}
+
+/// Any other legal thing with a date or a paper trail: a dispute, a court
+/// claim, a power of attorney.
+model LegalMatter {
+  id          String    @id @default(cuid())
+  agencyId    String
+  /// The kinds are in lib/legals/owners.ts.
+  kind        String    @default("other")
+  title       String
+  propertyId  String?
+  landlordId  String?
+  /// The next date that matters, and what happens then.
+  nextOn      DateTime? @db.Date
+  nextWhat    String    @default("")
+  reference   String    @default("")
+  link        String?
+  notes       String    @default("")
+  closedOn    DateTime? @db.Date
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  landlord Landlord? @relation(fields: [landlordId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, closedOn])
 }
 
 /// Something for a person in Teamline to handle, sent by Reception, Swarmp,

@@ -6,9 +6,11 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { failed, formValues, type FormState } from "@/lib/form-state";
 import type { Door, Point } from "@/lib/walkthroughs/geometry";
+import { addChange, deleteChange, saveChange, setPair, spotChanges, startComparison, type ChangeInput, type Pair } from "@/lib/walkthroughs/compare";
 import { openPrice, priceFromShop, sealPrice, searchPrices } from "@/lib/walkthroughs/prices";
 import { recogniseRoom } from "@/lib/walkthroughs/recognise";
 import { checkSeal } from "@/lib/walkthroughs/seal";
+import { askToSign, stopSigning, textToSign } from "@/lib/walkthroughs/sign";
 import { confirmItems, createWalkthrough, deleteItem, deleteRoom, deleteWalkthrough, lockWalkthrough, saveItem, saveShape, setFoundPrice, setTypedPrice, shareTour } from "@/lib/walkthroughs/store";
 import { z } from "zod";
 
@@ -122,6 +124,69 @@ export async function shareAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = String(form.get("walkthroughId") ?? "");
   back(id, await shareTour(user, id, form.get("on") === "yes"), "#share");
+}
+
+export async function askToSignAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const v = formValues(form);
+  back(v.walkthroughId ?? "", await askToSign(user, v.walkthroughId ?? "", v), "#sign");
+}
+
+export async function textToSignAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const v = formValues(form);
+  back(v.walkthroughId ?? "", await textToSign(user, v.signOffId ?? "", v.phone ?? ""), "#sign");
+}
+
+export async function stopSigningAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const v = formValues(form);
+  back(v.walkthroughId ?? "", await stopSigning(user, v.signOffId ?? ""), "#sign");
+}
+
+export async function compareAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const v = formValues(form);
+  const r = await startComparison(user, v.walkthroughId ?? "", v.beforeId || undefined);
+  if (!r.ok) back(v.walkthroughId ?? "", r, "#compare");
+  redirect(`/walkthroughs/compare/${r.id}`);
+}
+
+const thousandth = z.number().min(0).max(1000);
+const box = z.tuple([thousandth, thousandth, thousandth, thousandth]).optional();
+const pairInput = z.object({ after: z.string().max(60), before: z.string().max(60).nullable(), turn: z.number().min(-1000).max(1000).nullable(), by: z.enum(["auto", "person"]) });
+const changeInput = z.object({ roomId: z.string().max(60), kind: z.string().max(20), what: z.string().max(1000), beforePhotoId: z.string().max(60).optional(), beforeBox: box, afterPhotoId: z.string().max(60).optional(), afterBox: box });
+type Said = { error?: string };
+const said = (id: string, r: Did): Said => {
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/walkthroughs/compare/${id}`);
+  return {};
+};
+
+export async function pairAction(id: string, input: Pair): Promise<Said> {
+  const user = await requireUser();
+  const parsed = pairInput.safeParse(input);
+  return parsed.success ? said(id, await setPair(user, String(id), parsed.data)) : { error: "That couldn't be saved." };
+}
+export async function addChangeAction(id: string, input: ChangeInput): Promise<Said> {
+  const user = await requireUser();
+  const parsed = changeInput.safeParse(input);
+  return parsed.success ? said(id, await addChange(user, String(id), parsed.data)) : { error: "That couldn't be saved." };
+}
+export async function saveChangeAction(id: string, changeId: string, v: { kind: string; what: string }): Promise<Said> {
+  const user = await requireUser();
+  return said(id, await saveChange(user, String(changeId), { kind: String(v.kind), what: String(v.what) }));
+}
+export async function deleteChangeAction(id: string, changeId: string): Promise<Said> {
+  const user = await requireUser();
+  return said(id, await deleteChange(user, String(changeId)));
+}
+export async function spotAction(id: string, roomId: string): Promise<Said & { found?: number }> {
+  const user = await requireUser();
+  const r = await spotChanges(user.agencyId, String(id), String(roomId));
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/walkthroughs/compare/${id}`);
+  return { found: r.found };
 }
 
 export async function deleteWalkthroughAction(form: FormData): Promise<void> {

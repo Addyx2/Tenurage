@@ -30,7 +30,7 @@ export async function setPropertyStatusAction(form: FormData): Promise<void> {
   const status = String(form.get("status") ?? "");
   if (!["AVAILABLE", "UNDER_OFFER", "LET_AGREED", "SOLD", "LET", "WITHDRAWN"].includes(status)) return;
   if (await setPropertyStatus(user.agencyId, id, status)) await recordAudit(user, { action: "property.status", summary: `Marked a property ${status.toLowerCase().replace("_", " ")}`, targetType: "property", targetId: id });
-  revalidatePath(`/properties/${id}`);
+  revalidatePath("/properties", "layout");
   revalidatePath("/listings");
 }
 

@@ -28,7 +28,8 @@ const FINE = 15;
 const RAD = Math.PI / 180;
 type Axes = ReturnType<typeof axes>;
 
-function shade(g: Grey, u: number, v: number): number {
+/** How bright a photo is at a point, as fractions from its top left. */
+export function shade(g: Pick<Grey, "width" | "height" | "data">, u: number, v: number): number {
   const x = u * (g.width - 1);
   const y = v * (g.height - 1);
   const [x0, y0] = [Math.floor(x), Math.floor(y)];
