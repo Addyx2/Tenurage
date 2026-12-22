@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { aiAvailable, aiTurn, asTurns, type Tool } from "@/lib/ai";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { CHANGES, DRAFT_TOOL, READS, runChange, type OfficeCtx } from "@/lib/office";
+import { changesFor, DRAFT_TOOL, READS, runChange, type OfficeCtx } from "@/lib/office";
 
 export async function askBotAction(form: FormData): Promise<void> {
   const user = await requireUser();
@@ -22,7 +22,7 @@ export async function askBotAction(form: FormData): Promise<void> {
   const proposals: { tool: string; input: Record<string, unknown>; summary: string }[] = [];
   // Changes become proposals the person approves on screen.
   const propose: Record<string, Tool<OfficeCtx>> = Object.fromEntries(
-    Object.entries(CHANGES).map(([name, c]) => [
+    Object.entries(changesFor(user)).map(([name, c]) => [
       name,
       {
         description: `${c.description} This only proposes it: the person approves it on screen.`,
@@ -67,7 +67,7 @@ export async function decideProposalAction(form: FormData): Promise<void> {
   const claimed = await prisma.botMessage.updateMany({ where: { id, status: "pending" }, data: { status: approve ? "approved" : "declined" } });
   if (!claimed.count) redirect("/swarmp");
   const p = msg.proposal as { tool: string; input: Record<string, unknown> };
-  const result = approve ? await runChange(p.tool, p.input, { agencyId: user.agencyId, user }).catch(() => "That didn't work.") : "OK, left as it is.";
+  const result = approve ? (await runChange(p.tool, p.input, { agencyId: user.agencyId, user })).message : "OK, left as it is.";
   await prisma.botMessage.create({ data: { agencyId: user.agencyId, userId: user.id, role: "bot", body: result } });
   revalidatePath("/swarmp");
   redirect("/swarmp");

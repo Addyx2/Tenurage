@@ -28,7 +28,7 @@ export async function aiTurn<C>(opts: {
 }): Promise<string | null> {
   const client = new Anthropic({ maxRetries: 2, timeout: 30_000 });
   const messages = [...opts.messages];
-  const tools = Object.entries(opts.tools).map(([name, t]) => ({ name, description: t.description, input_schema: t.input.json, strict: true }) as BetaToolUnion);
+  const tools = Object.entries(opts.tools).map(([name, t]) => ({ name, description: t.description, input_schema: t.input.json }) as BetaToolUnion);
   let said: string | null = null;
   for (let call = 0; call < (opts.maxCalls ?? 5); call++) {
     const message = await client.beta.messages.create({

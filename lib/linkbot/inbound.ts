@@ -6,7 +6,7 @@ import { aiAvailable, aiTurn, asTurns, type Tool } from "@/lib/ai";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { mismatch, money } from "@/lib/matching";
-import { CHANGES, DRAFT_TOOL, READS, runChange, type OfficeCtx } from "@/lib/office";
+import { changesFor, DRAFT_TOOL, READS, runChange, type OfficeCtx } from "@/lib/office";
 import { emailOffice, receiveEnquiry, receiveText } from "@/lib/reception/enquiries";
 import { id, int, oneOf, optional, shape, str } from "@/lib/schema";
 import { tellColleague } from "@/lib/push/call";
@@ -255,7 +255,7 @@ async function officeText(agencyId: string, user: OfficeUser, phone: string, bod
     const claimed = await prisma.linkbotAction.updateMany({ where: { id: job.id, status: "pending" }, data: { status: yes ? "done" : "cancelled", doneAt: new Date() } });
     if (!claimed.count) return reply("That job was already dealt with.");
     if (!yes) return reply(`OK, I won't ${job.summary}.`);
-    const result = await runChange(job.tool, job.input as Record<string, unknown>, ctx).catch(() => "That didn't work. Try it in Tenurage.");
+    const { message: result } = await runChange(job.tool, job.input as Record<string, unknown>, ctx);
     await prisma.linkbotAction.update({ where: { id: job.id }, data: { result } });
     return reply(result);
   }
@@ -263,7 +263,7 @@ async function officeText(agencyId: string, user: OfficeUser, phone: string, bod
   if (!aiAvailable()) return reply("Swarmp Push can't answer texts yet: AI isn't set up on Tenurage.");
   const held: { code: string; summary: string }[] = [];
   const holdTools: Record<string, Tool<OfficeCtx>> = Object.fromEntries(
-    Object.entries(CHANGES).map(([name, change]) => [
+    Object.entries(changesFor(user)).map(([name, change]) => [
       name,
       {
         description: `${change.description} Held until the person replies YES with a code, which is added to your reply automatically.`,

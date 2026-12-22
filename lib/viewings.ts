@@ -1,6 +1,9 @@
 import type { Prisma } from "@prisma/client";
 
+import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { slotLabel } from "@/lib/linkbot/campaign";
+import type { Actor } from "@/lib/swarmp/action";
 
 // Bookings the office makes, moves and cancels itself. Taking a slot is
 // atomic, as it is for Swarmp Push, so the two can't give one slot to two people.
@@ -61,4 +64,31 @@ export async function moveBooking(agencyId: string, viewingId: string, toViewing
     return { ok: false, error: GONE };
   }
   return { ok: true, viewingId: to.id };
+}
+
+/** What happened to a booking, with what a text to the applicant needs. */
+export type Booking = { ok: true; viewingId: string; when: string; address: string; applicant: { id: string; firstName: string; lastName: string } | null } | { ok: false; error: string };
+
+async function booking(by: Actor, viewingId: string, action: string, summary: (address: string, when: string) => string): Promise<Booking> {
+  const v = await prisma.viewing.findFirst({ where: { id: viewingId, agencyId: by.agencyId }, include: { property: { select: { address: true } }, applicant: { select: { id: true, firstName: true, lastName: true } } } });
+  if (!v) return { ok: false, error: "That booking has changed." };
+  const when = slotLabel(v.startAt);
+  await recordAudit(by, { action, summary: summary(v.property.address, when), targetType: "viewing", targetId: v.id });
+  return { ok: true, viewingId: v.id, when, address: v.property.address, applicant: v.applicant };
+}
+
+/** Books, moves and cancels for someone in the office, or for Swarmp, and keeps the audit trail. */
+export async function bookFor(by: Actor, viewingId: string, applicantId: string): Promise<Booking> {
+  const r = await bookSlot(by.agencyId, viewingId, applicantId);
+  return r.ok ? booking(by, r.viewingId, "viewing.book", (a, w) => `Booked a viewing of ${a} for ${w}`) : r;
+}
+
+export async function moveFor(by: Actor, viewingId: string, toViewingId: string): Promise<Booking> {
+  const r = await moveBooking(by.agencyId, viewingId, toViewingId);
+  return r.ok ? booking(by, r.viewingId, "viewing.move", (a, w) => `Moved a viewing of ${a} to ${w}`) : r;
+}
+
+export async function cancelFor(by: Actor, viewingId: string): Promise<Booking> {
+  if (!(await cancelBooking(by.agencyId, viewingId))) return { ok: false, error: "That viewing isn't booked any more." };
+  return booking(by, viewingId, "viewing.cancel", (a, w) => `Cancelled a viewing of ${a} on ${w}`);
 }

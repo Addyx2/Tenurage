@@ -3,12 +3,10 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
+import { saveApplicant } from "@/lib/applicants";
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { toE164 } from "@/lib/integrations/phone";
-import { stoppedTextsAt } from "@/lib/linkbot/sms";
-import { applicantSchema } from "@/lib/validation";
 import { cancelBooking } from "@/lib/viewings";
 
 export interface FormState {
@@ -20,44 +18,10 @@ export interface FormState {
 /** Adds an applicant, or saves changes to one when the form has their id. */
 export async function saveApplicantAction(prev: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = applicantSchema.safeParse(Object.fromEntries(form));
-  const fail = (error: string): FormState => ({ error, values: Object.fromEntries([...form].map(([k, v]) => [k, String(v)])), attempt: (prev.attempt ?? 0) + 1 });
-  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details");
-  const d = parsed.data;
-  const phone = d.phone ? toE164(d.phone) : null;
-  if (d.phone && !phone) return fail("Enter a mobile number Tenurage can text, e.g. 07700 900123");
-  if (!phone && !d.email) return fail("Add a mobile or an email, so you can reach them");
-  const id = String(form.get("recordId") ?? "");
-  const before = id ? await prisma.applicant.findFirst({ where: { id, agencyId: user.agencyId } }) : null;
-  if (id && !before) return { error: "That applicant isn't there any more." };
-  // A second record with the same mobile would split their texts between two people.
-  const twin = phone ? await prisma.applicant.findFirst({ where: { agencyId: user.agencyId, phone, status: { not: "ARCHIVED" }, ...(id ? { id: { not: id } } : {}) } }) : null;
-  if (twin && twin.phone !== before?.phone) return fail(`${twin.firstName} ${twin.lastName} already has that mobile.`);
-  const data = {
-    firstName: d.firstName,
-    lastName: d.lastName,
-    phone,
-    email: d.email || null,
-    market: d.market,
-    minBedrooms: d.minBedrooms,
-    maxPrice: d.maxPrice,
-    areas: d.areas.split(/[\n,]/).map((a) => a.trim()).filter(Boolean).slice(0, 12),
-    notes: d.notes,
-  };
-  // STOP belongs to the number, not the record: a new number starts afresh, unless it too has opted out.
-  const moved = phone !== (before?.phone ?? null);
-  const optOut = moved ? { smsOptOutAt: phone ? await stoppedTextsAt(user.agencyId, phone) : null } : {};
-  const applicant = before ? await prisma.applicant.update({ where: { id }, data: { ...data, ...optOut } }) : await prisma.applicant.create({ data: { agencyId: user.agencyId, ...data, ...optOut } });
-  await recordAudit(user, { action: before ? "applicant.update" : "applicant.create", summary: `${before ? "Edited" : "Added"} applicant ${applicant.firstName} ${applicant.lastName}`, targetType: "applicant", targetId: applicant.id });
-  // Added from an enquiry: it's theirs now, and so are the texts sent from that number before Tenurage knew them.
-  const enquiryId = String(form.get("enquiryId") ?? "");
-  if (enquiryId && !before) {
-    await prisma.enquiry.updateMany({ where: { id: enquiryId, agencyId: user.agencyId }, data: { applicantId: applicant.id, name: `${applicant.firstName} ${applicant.lastName}` } });
-    if (phone) await prisma.smsMessage.updateMany({ where: { agencyId: user.agencyId, phone, applicantId: null, userId: null }, data: { applicantId: applicant.id } });
-    if (phone) await prisma.pushCall.updateMany({ where: { agencyId: user.agencyId, phone, applicantId: null, userId: null }, data: { applicantId: applicant.id } });
-    redirect(`/reception/${enquiryId}`);
-  }
-  redirect(`/applicants/${applicant.id}`);
+  const values = Object.fromEntries([...form].map(([k, v]) => [k, String(v)]));
+  const r = await saveApplicant(user, values);
+  if (!r.ok) return { error: r.error, values, attempt: (prev.attempt ?? 0) + 1 };
+  redirect(values.enquiryId && !values.recordId ? `/reception/${values.enquiryId}` : `/applicants/${r.id}`);
 }
 
 export async function setApplicantStatusAction(form: FormData): Promise<void> {
