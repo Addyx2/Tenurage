@@ -1,4 +1,4 @@
-import { sendFile } from "@/lib/files/upload";
+import { sendFile, type Started } from "@/lib/files/upload";
 
 import type { Taken } from "./useCamera";
 
@@ -10,7 +10,7 @@ export interface Sent {
   shot: number;
   photoId: string;
 }
-type Answer = { ok: true; photoId: string; upload: { id: string; path: string; type: string; to: "blob" | "disk" } } | { ok: false; error: string };
+type Answer = { ok: true; photoId: string; upload: Started } | { ok: false; error: string };
 const TRIES = 5;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

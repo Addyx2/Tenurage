@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { del, get, head, issueSignedToken, presignUrl, put, type IssuedSignedToken } from "@vercel/blob";
+import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import type { File as FileRow, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -86,18 +87,14 @@ export async function saveFile(agencyId: string, input: Omit<NewFile, "size"> & 
 export async function startUpload(agencyId: string, input: NewFile) {
   const held = await reserve(agencyId, input);
   if ("error" in held) return { ok: false as const, error: held.error };
-  return { ok: true as const, id: held.row.id, path: held.row.path, type: held.row.type, to: place()! };
+  const { id, path, type, size, createdAt } = held.row;
+  // Lets the browser send this one file, of the type and size it said, and nothing else. None in development.
+  const token = place() === "blob" ? await generateClientTokenFromReadWriteToken({ pathname: path, allowedContentTypes: [type], maximumSizeInBytes: size, validUntil: createdAt.getTime() + UPLOAD_MS, addRandomSuffix: false, allowOverwrite: false }) : null;
+  return { ok: true as const, id, path, type, token };
 }
 
 /** The upload someone started and hasn't finished. */
 const uploading = (user: { id: string; agencyId: string }, where: Prisma.FileWhereInput) => prisma.file.findFirst({ where: { ...where, agencyId: user.agencyId, createdById: user.id, status: "UPLOADING" } });
-
-/** What the browser may send to storage: the one file it started, of the type and size it said. */
-export async function uploadRules(user: { id: string; agencyId: string }, path: string) {
-  const row = await uploading(user, { path });
-  if (!row) return null;
-  return { allowedContentTypes: [row.type], maximumSizeInBytes: row.size, validUntil: row.createdAt.getTime() + UPLOAD_MS, addRandomSuffix: false, allowOverwrite: false };
-}
 
 /** In development the browser sends it here instead. */
 export async function receiveUpload(user: { id: string; agencyId: string }, id: string, bytes: Uint8Array): Promise<boolean> {
@@ -120,7 +117,7 @@ export async function cancelUpload(user: { id: string; agencyId: string }, id: s
   if (row) await erase(row);
 }
 
-const storedSize = (path: string) => (place() === "disk" ? diskSize(path) : head(path).then((b) => b.size, () => null));
+const storedSize = (path: string) => (place() === "disk" ? diskSize(path) : head(path, { abortSignal: AbortSignal.timeout(20_000) }).then((b) => b.size, () => null));
 
 async function erase(row: Pick<FileRow, "id" | "path">): Promise<void> {
   if (place() === "disk") await diskDelete(row.path);

@@ -21,7 +21,7 @@ export interface Taken {
 }
 
 type Sensors = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<"granted" | "denied"> };
-const LONG_SIDE = 1600;
+const LONG_SIDE = 1440;
 const GREY = 72;
 
 /** The phone's own camera, its motion sensors and where it is. Photos only ever come out of the live picture. */
@@ -114,7 +114,7 @@ export function useCamera() {
     const small = draw(gw, gh).g.getImageData(0, 0, gw, gh).data;
     const data = new Uint8ClampedArray(gw * gh);
     for (let i = 0; i < data.length; i++) data[i] = 0.3 * small[i * 4]! + 0.59 * small[i * 4 + 1]! + 0.11 * small[i * 4 + 2]!;
-    const blob = await new Promise<Blob | null>((done) => c.toBlob(done, "image/jpeg", 0.82));
+    const blob = await new Promise<Blob | null>((done) => c.toBlob(done, "image/jpeg", 0.75));
     if (!blob) return null;
     const hash = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
     const p = place.current;

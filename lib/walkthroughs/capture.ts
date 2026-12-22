@@ -75,7 +75,7 @@ export interface Claim {
 }
 
 /** A photo has just been taken. Records its fingerprint and says where to send it. */
-export async function claimPhoto(user: Person, c: Claim): Promise<{ ok: true; photoId: string; upload: { id: string; path: string; type: string; to: "blob" | "disk" } } | No> {
+export async function claimPhoto(user: Person, c: Claim): Promise<{ ok: true; photoId: string; upload: { id: string; path: string; type: string; token: string | null } } | No> {
   const room = await openRoom(user, c.roomId);
   if (!room) return no("This walkthrough is locked, or the room isn't there any more.");
   if (softwareCamera(c.camera)) return no("That's a software camera. Walkthroughs only take photos from the phone's own camera.");
@@ -102,7 +102,7 @@ export async function claimPhoto(user: Person, c: Claim): Promise<{ ok: true; ph
   }
   const { size: _size, ...facts } = c;
   const photo = await prisma.walkthroughPhoto.create({ data: { ...facts, camera: c.camera.slice(0, 120), fileId: started.id } });
-  return { ok: true, photoId: photo.id, upload: { id: started.id, path: started.path, type: started.type, to: started.to } };
+  return { ok: true, photoId: photo.id, upload: { id: started.id, path: started.path, type: started.type, token: started.token } };
 }
 
 const isJpeg = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
