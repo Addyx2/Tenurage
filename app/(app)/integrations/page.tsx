@@ -50,7 +50,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
                   <h3 className="text-base font-semibold text-slate-900">{title}</h3>
                   {a ? <Badge tone={a.status === "CONNECTED" ? "green" : "amber"}>{a.status === "CONNECTED" ? "Connected" : "Connect again"}</Badge> : <Badge tone="slate">{ready ? "Not connected" : "Not set up yet"}</Badge>}
                 </div>
-                <p className="mt-1 text-sm text-slate-500">{a ? `${a.email}. ${ASSISTANT} can ${canReadMail(a) ? "read and send your email" : "send email for you, but not read it"}, and use your calendar.` : ready ? `Sign in to ${name} and choose what to allow.` : `Whoever runs this deployment has to register it with ${name} first.`}</p>
+                <p className="mt-1 text-sm text-slate-500">{a ? `${a.email}. ${ASSISTANT} can ${canReadMail(a) ? "read and send your email" : "send email for you, but not read it"}, and use your calendar.` : ready ? `Sign in to ${name} and choose what to allow.` : `Tenurage has to be registered with ${name} first.`}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {ready && a?.status !== "CONNECTED" ? <form action={`/api/apps/${provider}/start`} method="post"><button className={buttonClass}>{a ? "Connect again" : `Connect ${name}`}</button></form> : null}
                   {a ? <form action={dropAppAction}><input type="hidden" name="provider" value={provider} /><button className={subtleButtonClass}>Disconnect</button></form> : null}
