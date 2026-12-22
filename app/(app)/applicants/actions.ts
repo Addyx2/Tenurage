@@ -7,8 +7,8 @@ import { saveApplicant } from "@/lib/applicants";
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { erase } from "@/lib/directory/rights";
 import { setOnListing } from "@/lib/listing-applicants";
-import { cancelBooking } from "@/lib/viewings";
 
 export interface FormState {
   error?: string;
@@ -64,20 +64,6 @@ export async function setOnListingAction(form: FormData): Promise<void> {
 export async function deleteApplicantAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = String(form.get("applicantId") ?? "");
-  const a = await prisma.applicant.findFirst({ where: { id, agencyId: user.agencyId }, include: { viewings: { where: { status: "BOOKED" }, select: { id: true } } } });
-  if (!a) redirect("/applicants");
-  for (const v of a.viewings) await cancelBooking(user.agencyId, v.id);
-  await prisma.$transaction([
-    prisma.smsMessage.deleteMany({ where: { agencyId: user.agencyId, applicantId: id } }),
-    prisma.pushCall.deleteMany({ where: { agencyId: user.agencyId, OR: [{ applicantId: id }, ...(a.phone ? [{ phone: a.phone, userId: null }] : [])] } }),
-    prisma.viewingInvite.deleteMany({ where: { applicantId: id, campaign: { agencyId: user.agencyId } } }),
-    prisma.viewing.updateMany({ where: { agencyId: user.agencyId, applicantId: id }, data: { feedback: null } }),
-    prisma.enquiry.deleteMany({ where: { agencyId: user.agencyId, OR: [{ applicantId: id }, ...(a.phone ? [{ phone: a.phone }] : []), ...(a.email ? [{ email: { equals: a.email, mode: "insensitive" as const } }] : [])] } }),
-    // An offer stays on the property's record, without who made it.
-    prisma.deal.updateMany({ where: { agencyId: user.agencyId, applicantId: id }, data: { name: "Someone", phone: null, email: null, conditions: "" } }),
-    prisma.auditEvent.deleteMany({ where: { agencyId: user.agencyId, targetType: "applicant", targetId: id } }),
-    prisma.applicant.delete({ where: { id } }),
-  ]);
-  await recordAudit(user, { action: "applicant.delete", summary: "Deleted an applicant and their texts" });
+  if (!(await erase(user, `applicant-${id}`)).ok) redirect("/applicants");
   redirect("/applicants?deleted=1");
 }

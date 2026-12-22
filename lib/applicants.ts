@@ -5,7 +5,7 @@ import { stoppedTextsAt } from "@/lib/linkbot/sms";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 import { applicantSchema } from "@/lib/validation";
 
-/** Adds an applicant, or saves changes to one when the values have their recordId. With an enquiryId, that enquiry and its texts become theirs. A new one has to be for a listing: listingId, or the one the enquiry is about. */
+/** Adds an applicant, or saves changes to one when the values have their recordId. With an enquiryId or a contactId (from the Directory), those enquiries and their texts become theirs. A new one has to be for a listing: listingId, or the one the enquiry is about. */
 export async function saveApplicant(by: Actor, values: Record<string, string>): Promise<Saved> {
   const { agencyId } = by;
   const about = !values.recordId && !values.listingId && values.enquiryId ? await prisma.enquiry.findFirst({ where: { id: values.enquiryId, agencyId }, select: { propertyId: true } }) : null;
@@ -41,9 +41,11 @@ export async function saveApplicant(by: Actor, values: Record<string, string>): 
   const optOut = moved ? { smsOptOutAt: phone ? await stoppedTextsAt(agencyId, phone) : null } : {};
   const applicant = before ? await prisma.applicant.update({ where: { id }, data: { ...data, ...optOut } }) : await prisma.applicant.create({ data: { agencyId, ...data, ...optOut, listings: { create: { propertyId: listing!.id } } } });
   await recordAudit(by, { action: before ? "applicant.update" : "applicant.create", summary: `${before ? "Edited" : "Added"} applicant ${applicant.firstName} ${applicant.lastName}`, targetType: "applicant", targetId: applicant.id });
+  // Added from the Directory: what they've asked before is theirs.
+  if (values.contactId && !before) await prisma.enquiry.updateMany({ where: { agencyId, contactId: values.contactId, applicantId: null }, data: { applicantId: applicant.id } });
   // Added from an enquiry: it's theirs now, and so are the texts sent from that number before Tenurage knew them.
-  if (values.enquiryId && !before) {
-    await prisma.enquiry.updateMany({ where: { id: values.enquiryId, agencyId }, data: { applicantId: applicant.id, name: `${applicant.firstName} ${applicant.lastName}` } });
+  if ((values.enquiryId || values.contactId) && !before) {
+    if (values.enquiryId) await prisma.enquiry.updateMany({ where: { id: values.enquiryId, agencyId }, data: { applicantId: applicant.id, name: `${applicant.firstName} ${applicant.lastName}` } });
     if (phone) await prisma.smsMessage.updateMany({ where: { agencyId, phone, applicantId: null, userId: null }, data: { applicantId: applicant.id } });
     if (phone) await prisma.pushCall.updateMany({ where: { agencyId, phone, applicantId: null, userId: null }, data: { applicantId: applicant.id } });
   }

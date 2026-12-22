@@ -6,7 +6,9 @@ import { Avatar } from "@/components/people";
 import { Card, buttonClass, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { partnerTrade } from "@/lib/partners";
+import { rolesOf } from "@/lib/directory/match";
+import { directory, searchPeople } from "@/lib/directory/people";
+import { displayPhone } from "@/lib/integrations/phone";
 import { personByKey, personByPhone } from "@/lib/push/people";
 import { TEAMLINE } from "@/lib/reception/triage";
 
@@ -28,7 +30,7 @@ function Row({ href, first, last, name, detail }: { href?: string; first: string
 
 /**
  * Pick who to text or call. Other pages link straight to a person:
- * ?to=user:<id>, ?to=applicant:<id>, ?to=partner:<id>, or ?phone=…&name=…
+ * ?to=user:<id>, ?to=applicant:<id>, ?to=contact:<id>, or ?phone=…&name=…
  */
 export default async function NewPushPage({ searchParams }: { searchParams: Promise<{ to?: string; phone?: string; name?: string; q?: string }> }) {
   const user = await requireUser();
@@ -41,12 +43,12 @@ export default async function NewPushPage({ searchParams }: { searchParams: Prom
     error = sp.to ? "They aren't there any more, or have no phone number." : "That phone number doesn't look right, e.g. 07700 900123.";
   }
   const q = String(sp.q ?? "").trim().slice(0, 80);
-  const like = { contains: q, mode: "insensitive" as const };
-  const [team, applicants, partners] = await Promise.all([
+  const [team, everyone] = await Promise.all([
     prisma.user.findMany({ where: { agencyId: user.agencyId, deactivatedAt: null, id: { not: user.id } }, orderBy: { firstName: "asc" } }),
-    prisma.applicant.findMany({ where: { agencyId: user.agencyId, status: { not: "ARCHIVED" }, phone: { not: null }, ...(q ? { OR: [{ firstName: like }, { lastName: like }] } : {}) }, orderBy: { updatedAt: "desc" }, take: q ? 20 : 6 }),
-    prisma.partner.findMany({ where: { agencyId: user.agencyId, archivedAt: null, phone: { not: null }, ...(q ? { OR: [{ name: like }, { contact: like }, { trade: like }] } : {}) }, orderBy: { updatedAt: "desc" }, take: q ? 20 : 6 }),
+    directory(user.agencyId),
   ]);
+  const withPhone = searchPeople(everyone, q).filter((p) => p.phone);
+  const people = q ? withPhone.slice(0, 20) : [...withPhone].sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime()).slice(0, 8);
   return (
     <div className="space-y-6">
       <h2 className="font-display text-lg font-bold text-slate-900">Who do you want to text or call?</h2>
@@ -59,12 +61,17 @@ export default async function NewPushPage({ searchParams }: { searchParams: Prom
           )}
         </Card>
         <Card className="p-5">
-          <h3 className={h2}>Applicants and partners</h3>
-          <form className="mt-3 flex gap-2"><input name="q" defaultValue={q} placeholder="Search by name" aria-label="Search by name" className={inputClass} /><button className={subtleButtonClass}>Search</button></form>
-          {applicants.length + partners.length === 0 ? <p className="mt-3 text-sm text-slate-500">{q ? `Nobody called "${q}" has a phone number here.` : "None with a phone number yet."}</p> : (
+          <h3 className={h2}>Directory</h3>
+          <form className="mt-3 flex gap-2"><input name="q" defaultValue={q} placeholder="Name, number or role" aria-label="Search the Directory" className={inputClass} /><button className={subtleButtonClass}>Search</button></form>
+          {people.length === 0 ? <p className="mt-3 text-sm text-slate-500">{q ? `Nobody matching "${q}" has a phone number here.` : "Nobody with a phone number yet."}</p> : (
             <ul className="mt-2">
-              {applicants.map((a) => <Row key={a.id} href={`/push/texts/${a.id}`} first={a.firstName} last={a.lastName} name={`${a.firstName} ${a.lastName}`} detail={a.smsOptOutAt ? "Applicant · texted STOP" : "Applicant"} />)}
-              {partners.map((p) => <Row key={p.id} href={`/push/new?to=partner:${p.id}`} first={p.name} last="" name={p.name} detail={partnerTrade(p)} />)}
+              {people.map((p) => {
+                const name = p.name || displayPhone(p.phone!);
+                const [first = "", ...rest] = p.name.split(/\s+/);
+                // The record the number is on.
+                const to = p.held.find((h) => h.phone)!;
+                return <Row key={p.key} href={`/push/new?to=${to.type}:${to.id}`} first={first || "?"} last={rest.at(-1) ?? ""} name={name} detail={`${rolesOf(p)}${p.stopped ? " · texted STOP" : ""}`} />;
+              })}
             </ul>
           )}
         </Card>

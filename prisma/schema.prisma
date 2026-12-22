@@ -28,6 +28,7 @@ model Agency {
   users        User[]
   properties   Property[]
   applicants   Applicant[]
+  contacts     Contact[]
   viewings     Viewing[]
   campaigns    ViewingCampaign[]
   linkbot      Linkbot?
@@ -191,6 +192,39 @@ model Applicant {
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
+}
+
+/// Someone in the Directory who isn't held anywhere else: most have only
+/// enquired. Applicants, tenants, landlords and partners show in the Directory
+/// from their own records, so nobody is copied. See lib/directory.
+model Contact {
+  id           String    @id @default(cuid())
+  agencyId     String
+  /// Empty until they say.
+  name         String    @default("")
+  /// "+44…", the way Tenurage texts it.
+  phone        String?
+  email        String?
+  /// enquiry | owner | neighbour | other
+  kind         String    @default("enquiry")
+  notes        String    @default("")
+  /// Where their details came from: "Text", "Phone call", or the office's words.
+  source       String    @default("")
+  /// When they agreed to marketing, and how. Null means they haven't.
+  marketingAt  DateTime?
+  marketingHow String    @default("")
+  /// Null when Reception added them by itself.
+  addedById    String?
+  /// When someone last said the agency still needs these details.
+  checkedAt    DateTime  @default(now())
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  agency    Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  enquiries Enquiry[]
+
+  @@unique([agencyId, phone])
+  @@index([agencyId, email])
 }
 
 /// Someone the office put on a listing by hand. Anyone who has enquired about
@@ -797,6 +831,8 @@ model Enquiry {
   /// Teamline: who has it; nobody yet when null.
   assigneeId  String?
   applicantId String?
+  /// Who they are in the Directory, when that isn't an applicant.
+  contactId   String?
   propertyId  String?
   /// The assistant's reply, for someone to check: DRAFTING | READY | FAILED.
   draft       String?
@@ -819,6 +855,7 @@ model Enquiry {
   agency    Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   assignee  User?       @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
   applicant Applicant?  @relation(fields: [applicantId], references: [id], onDelete: SetNull)
+  contact   Contact?    @relation(fields: [contactId], references: [id], onDelete: SetNull)
   property  Property?   @relation(fields: [propertyId], references: [id], onDelete: SetNull)
   inbox     InboxItem[]
   liveCalls LiveCall[]
@@ -826,6 +863,7 @@ model Enquiry {
   @@unique([agencyId, source, externalId])
   @@index([agencyId, status, createdAt])
   @@index([agencyId, phone])
+  @@index([contactId])
   @@index([nextAt])
 }
 
