@@ -1,3 +1,4 @@
+import { ASSISTANT } from "@/lib/assistant";
 import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Inter_Tight } from "next/font/google";
 
@@ -10,7 +11,7 @@ export const viewport: Viewport = { themeColor: "#ffffff", width: "device-width"
 
 export const metadata: Metadata = {
   title: { default: "Tenurage: the AI-run estate and letting agency", template: "%s · Tenurage" },
-  description: "Tenurage runs your viewings, applicants and paperwork with AI: Linkbot texts applicants and books viewings, Bot works with your office, Docs drafts the paperwork.",
+  description: `Tenurage runs your viewings, applicants and paperwork with AI: Linkbot texts applicants and books viewings, ${ASSISTANT} works with your office, Docs drafts the paperwork.`,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

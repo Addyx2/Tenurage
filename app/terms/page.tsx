@@ -1,3 +1,4 @@
+import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 
 import { Email, LegalPage, Section } from "@/components/Legal";
@@ -40,7 +41,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="5. AI">
-        <p>Bot, Linkbot and Docs use AI, which can make mistakes. Check drafts before you use them, and check what Bot proposes before you approve it. Particulars you publish are your responsibility, including the material information the law requires. Tenurage doesn&apos;t give legal advice, and doesn&apos;t draft tenancy agreements or legal notices.</p>
+        <p>{ASSISTANT}, Linkbot and Docs use AI, which can make mistakes. Check drafts before you use them, and check what {ASSISTANT} proposes before you approve it. Particulars you publish are your responsibility, including the material information the law requires. Tenurage doesn&apos;t give legal advice, and doesn&apos;t draft tenancy agreements or legal notices.</p>
       </Section>
 
       <Section title="6. What you mustn't do">

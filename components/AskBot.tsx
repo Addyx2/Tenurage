@@ -1,5 +1,6 @@
 "use client";
 
+import { ASSISTANT } from "@/lib/assistant";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
@@ -7,10 +8,10 @@ import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * "Ask Bot" on every page. Sends the question straight to Bot; "/" jumps to it.
+ * "Ask Swarm" on every page. Sends the question straight to Swarm; "/" jumps to it.
  * `variant="top"` sits in the header on wide screens, `"inline"` above the page elsewhere.
  */
-export function AskBot({ action, variant, placeholder = "Ask Bot anything…", inHero = false, className }: { action: (form: FormData) => Promise<void>; variant: "top" | "inline"; placeholder?: string; inHero?: boolean; className?: string }) {
+export function AskBot({ action, variant, placeholder = `Ask ${ASSISTANT} anything…`, inHero = false, className }: { action: (form: FormData) => Promise<void>; variant: "top" | "inline"; placeholder?: string; inHero?: boolean; className?: string }) {
   const pathname = usePathname();
   useEffect(() => {
     if (variant !== "top") return;
@@ -26,7 +27,7 @@ export function AskBot({ action, variant, placeholder = "Ask Bot anything…", i
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [variant]);
-  if (pathname === "/bot" || (variant === "inline" && pathname === "/today" && !inHero)) return null;
+  if (pathname === "/swarm" || (variant === "inline" && pathname === "/today" && !inHero)) return null;
   return (
     <form
       action={action}
@@ -38,7 +39,7 @@ export function AskBot({ action, variant, placeholder = "Ask Bot anything…", i
       )}
     >
       <Sparkles className="h-4 w-4 shrink-0 text-ai-500" aria-hidden="true" />
-      <input name="q" required maxLength={2000} placeholder={placeholder} aria-label="Ask Bot" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-500" />
+      <input name="q" required maxLength={2000} placeholder={placeholder} aria-label={`Ask ${ASSISTANT}`} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-500" />
       {variant === "top" ? <kbd className="rounded-md border border-slate-200 px-1.5 text-xs text-slate-500">/</kbd> : null}
     </form>
   );

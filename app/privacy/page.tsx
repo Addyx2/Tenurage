@@ -1,3 +1,4 @@
+import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 
 import { Email, LegalPage, Section } from "@/components/Legal";
@@ -21,7 +22,7 @@ export default function PrivacyPage() {
         <p>For your own account, we are the controller. We hold:</p>
         <ul>
           <li><strong>Your account:</strong> name, work email, role, your mobile if an admin adds it, and your password in a scrambled form we can&apos;t read back.</li>
-          <li><strong>Your use of Tenurage:</strong> when you last signed in, a record of changes you make with your internet (IP) address, and your conversations with Bot.</li>
+          <li><strong>Your use of Tenurage:</strong> when you last signed in, a record of changes you make with your internet (IP) address, and your conversations with {ASSISTANT}.</li>
           <li><strong>What you send us,</strong> if you contact us.</li>
         </ul>
         <p>You give us this yourself, or an admin at your agency does when they add you. Without a name, email and password, we can&apos;t give you an account.</p>
@@ -42,7 +43,7 @@ export default function PrivacyPage() {
           <li><strong>Vercel:</strong> hosts the site and app, in the United States.</li>
           <li><strong>Neon:</strong> hosts the database, in the United States.</li>
           <li><strong>Twilio:</strong> sends and receives texts and provides phone numbers.</li>
-          <li><strong>Anthropic:</strong> provides the AI behind Bot, Linkbot&apos;s replies and drafting in Docs. It is sent the records and messages needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
+          <li><strong>Anthropic:</strong> provides the AI behind {ASSISTANT}, Linkbot&apos;s replies and drafting in Docs. It is sent the records and messages needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
           <li><strong>Resend:</strong> sends emails, such as password links.</li>
         </ul>
         <p>If your agency connects Reapit, we copy its properties and applicants from Reapit using the access the agency gives us. We may also share information where the law requires it, or with a new owner if the business is sold, who would have to protect it in the same way.</p>

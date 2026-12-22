@@ -13,8 +13,8 @@ import { addDays, londonDay, londonDayRange, londonTime } from "@/lib/time";
 
 import type { Tool } from "./ai";
 
-// What the office can ask Bot (in Tenurage) or Linkbot (by text) to look up
-// or do. Look-ups run at once. Changes are proposals: Bot shows Approve and
+// What the office can ask Swarm (in Tenurage) or Linkbot (by text) to look up
+// or do. Look-ups run at once. Changes are proposals: Swarm shows Approve and
 // Decline; Linkbot holds them for YES and a code. Drafting a document only
 // makes a draft, so it runs at once.
 
@@ -185,7 +185,7 @@ export const CHANGES: Record<string, Change> = {
   },
 };
 
-/** Drafting is safe (it only makes a draft), so Bot and Linkbot do it at once. */
+/** Drafting is safe (it only makes a draft), so Swarm and Linkbot do it at once. */
 export const DRAFT_TOOL: Tool<OfficeCtx> = {
   description: "Draft a document: property particulars, a viewing confirmation, or a short letter or email. It's saved as a draft in Docs for someone to check.",
   input: shape({ kind: oneOf(["particulars", "viewing_confirmation", "letter"] as const, "What to draft"), propertyId: optional(id("Property id, if it's about one")), brief: optional(str("For a letter: what it should say", 600)) }),

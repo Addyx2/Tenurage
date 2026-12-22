@@ -1,3 +1,4 @@
+import { ASSISTANT } from "@/lib/assistant";
 import Image from "next/image";
 import { ArrowRight, Check, FileText, Link2, Plug, Sparkles, Users, X } from "lucide-react";
 
@@ -18,7 +19,7 @@ export function Landing({ app }: { app: string }) {
         <div className="mx-auto flex max-w-[1360px] items-center gap-6 px-4 py-3.5 md:px-10 md:py-4">
           <a href="#top" aria-label="Tenurage"><TenurageWordmark /></a>
           <nav aria-label="Tenurage" className="hidden gap-1 md:flex">
-            {[["#linkbot", "Linkbot"], ["#bot", "Bot"], ["#docs", "Docs"], ["#phone", "On your phone"]].map(([href, label]) => (
+            {[["#linkbot", "Linkbot"], ["#swarm", ASSISTANT], ["#docs", "Docs"], ["#phone", "On your phone"]].map(([href, label]) => (
               <a key={href} href={href} className="rounded-full px-3.5 py-2 text-sm text-slate-500 transition hover:text-slate-900">{label}</a>
             ))}
           </nav>
@@ -38,7 +39,7 @@ export function Landing({ app }: { app: string }) {
             Your agency, running itself between viewings. <span className="text-slate-400">You decide.</span>
           </h1>
           <p className="mt-6 max-w-2xl text-[17px] leading-relaxed text-slate-600 md:text-lg">
-            Tenurage keeps your properties, applicants and viewings in one place, and puts AI to work on them. Linkbot texts matched applicants and books viewings. Bot works through the office&apos;s jobs with you. Docs drafts the paperwork.
+            Tenurage keeps your properties, applicants and viewings in one place, and puts AI to work on them. Linkbot texts matched applicants and books viewings. {ASSISTANT} works through the office&apos;s jobs with you. Docs drafts the paperwork.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={signUp} className={solid}>Create your agency <ArrowRight className="h-4 w-4" /></a>
@@ -89,27 +90,27 @@ export function Landing({ app }: { app: string }) {
           </Panel>
         </section>
 
-        {/* Bot */}
-        <section id="bot" className="grid scroll-mt-24 items-center gap-10 border-t border-slate-200 py-16 md:py-28 lg:grid-cols-2 lg:gap-16">
+        {/* Swarm */}
+        <section id="swarm" className="grid scroll-mt-24 items-center gap-10 border-t border-slate-200 py-16 md:py-28 lg:grid-cols-2 lg:gap-16">
           <Panel className="order-last p-5 md:p-10 lg:order-first">
             <div className="rounded-[22px] bg-white p-5 shadow-float">
               <div className="flex justify-end"><p className="max-w-[80%] rounded-2xl bg-slate-900 px-3.5 py-2 text-sm text-white">Fill the viewings at 14 Cotham Grove</p></div>
               <div className="mt-3 rounded-2xl border border-ai-200 bg-ai-50/60 p-4 text-sm">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-ai-600"><Sparkles className="h-3.5 w-3.5" /> Bot proposes</p>
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-ai-600"><Sparkles className="h-3.5 w-3.5" /> {ASSISTANT} proposes</p>
                 <p className="mt-1.5 text-slate-900">Have Linkbot text matched applicants about the 3 open viewing slots at 14 Cotham Grove.</p>
                 <div className="mt-3 flex gap-2" aria-hidden="true">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3.5 py-2 text-sm font-medium text-white"><Check className="h-4 w-4" /> Approve</span>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium"><X className="h-4 w-4" /> Decline</span>
                 </div>
               </div>
-              <div className="mt-4 flex items-center gap-2.5 rounded-full border border-slate-200 px-4 py-2.5 text-sm text-slate-500"><Sparkles className="h-4 w-4 text-ai-500" /> Ask Bot…</div>
+              <div className="mt-4 flex items-center gap-2.5 rounded-full border border-slate-200 px-4 py-2.5 text-sm text-slate-500"><Sparkles className="h-4 w-4 text-ai-500" /> Ask {ASSISTANT}…</div>
             </div>
           </Panel>
           <div>
-            <Eyebrow ai>Bot</Eyebrow>
+            <Eyebrow ai>{ASSISTANT}</Eyebrow>
             <h2 className="headline text-[34px] md:text-[52px]">Ask in plain English. <span className="text-slate-400">Nothing changes until you approve it.</span></h2>
-            <p className="mt-6 text-[17px] leading-relaxed text-slate-600">Bot reads everything in Tenurage: properties, applicants, viewings and texts. Ask who&apos;s viewing today, or which properties have no viewings booked. Tell it to open slots, fill a property, text an applicant or change a status, and it proposes the change for you to approve.</p>
-            <p className="mt-4 text-[17px] leading-relaxed text-slate-600">The Ask Bot bar is on every page, so the question is never more than a keystroke away.</p>
+            <p className="mt-6 text-[17px] leading-relaxed text-slate-600">{ASSISTANT} reads everything in Tenurage: properties, applicants, viewings and texts. Ask who&apos;s viewing today, or which properties have no viewings booked. Tell it to open slots, fill a property, text an applicant or change a status, and it proposes the change for you to approve.</p>
+            <p className="mt-4 text-[17px] leading-relaxed text-slate-600">The Ask {ASSISTANT} bar is on every page, so the question is never more than a keystroke away.</p>
           </div>
         </section>
 

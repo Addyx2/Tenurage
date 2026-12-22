@@ -1,3 +1,4 @@
+import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Check, Flame, Home, MessageSquare, Plug, Sparkles, Users } from "lucide-react";
 
@@ -14,7 +15,7 @@ import { directionsUrl } from "@/lib/media";
 import { londonDayRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import { askBotAction } from "../bot/actions";
+import { askBotAction } from "../swarm/actions";
 import { fillViewingsAction } from "../linkbot/actions";
 import { doneMessageAction } from "../viewings/actions";
 
@@ -54,7 +55,7 @@ function whenLabel(d: Date, now: Date): string {
 interface Activity {
   key: string;
   at: Date;
-  who: "Linkbot" | "Bot" | "Feedback" | "Office";
+  who: "Linkbot" | typeof ASSISTANT | "Feedback" | "Office";
   title: string;
   detail?: string;
   quote?: string;
@@ -126,7 +127,7 @@ export default async function TodayPage() {
 
   // Needs a person.
   const needs: Need[] = [];
-  if (pendingProposals) needs.push({ key: "proposals", title: `Bot is waiting for your approval`, detail: `${count(pendingProposals, "change")} proposed in your conversation`, href: "/bot", action: "Review", icon: Sparkles });
+  if (pendingProposals) needs.push({ key: "proposals", title: `${ASSISTANT} is waiting for your approval`, detail: `${count(pendingProposals, "change")} proposed in your conversation`, href: "/swarm", action: "Review", icon: Sparkles });
   for (const m of messages) {
     const { kind, name = "An applicant" } = (m.metadata ?? {}) as { kind?: string; name?: string };
     const what = kind === "offer" ? "made an offer" : kind === "question" ? "asked a question" : kind === "complaint" ? "has a complaint" : kind === "cancellation" ? "cancelled a viewing" : "texted";
@@ -148,7 +149,7 @@ export default async function TodayPage() {
   if (unreachable.length > 3) needs.push({ key: "reach-more", title: `${unreachable.length - 3} more applicants can't be texted`, detail: "No mobile, or they texted STOP", href: "/applicants", action: "Review", icon: Users });
   for (const i of broken) needs.push({ key: `int-${i.id}`, hot: true, title: `${i.provider === "reapit" ? "Reapit" : i.provider} sync failed`, detail: i.lastError ?? "Unknown error", href: "/integrations", action: "Fix", icon: Plug });
 
-  // What happened recently: Linkbot, Bot and the office.
+  // What happened recently: Linkbot, Swarm and the office.
   const activity: Activity[] = [];
   for (const v of booked) {
     if (!v.applicant || !v.bookedAt) continue;
@@ -166,7 +167,7 @@ export default async function TodayPage() {
     if (!v.applicant || !v.reminderAt) continue;
     activity.push({ key: `r-${v.id}`, at: v.reminderAt, who: "Linkbot", title: `Reminded ${v.applicant.firstName} ${v.applicant.lastName} about ${street(v.property.address)}`, detail: whenLabel(v.startAt, now) });
   }
-  for (const m of decided) activity.push({ key: `p-${m.id}`, at: m.createdAt, who: "Bot", title: m.body, detail: m.status === "approved" ? "You approved it" : "You declined it", href: "/bot" });
+  for (const m of decided) activity.push({ key: `p-${m.id}`, at: m.createdAt, who: ASSISTANT, title: m.body, detail: m.status === "approved" ? "You approved it" : "You declined it", href: "/swarm" });
   activity.sort((a, b) => b.at.getTime() - a.at.getTime());
 
   // The headline: two sentences, the second in grey.
@@ -188,7 +189,7 @@ export default async function TodayPage() {
           <h1 className="headline text-[30px] sm:text-5xl xl:text-[62px]">
             {greeting} <span className="text-slate-400">{summary}</span>
           </h1>
-          <AskBot action={askBotAction} variant="inline" inHero placeholder={first ? `Ask Bot: “Who’s viewing ${street(first.property.address)}?”` : "Ask Bot: “Which properties need viewings?”"} className="mt-5" />
+          <AskBot action={askBotAction} variant="inline" inHero placeholder={first ? `Ask ${ASSISTANT}: “Who’s viewing ${street(first.property.address)}?”` : `Ask ${ASSISTANT}: “Which properties need viewings?”`} className="mt-5" />
         </div>
 
         <div className="relative -mx-4 overflow-hidden p-4 md:mx-0 md:min-h-[520px] md:rounded-[28px] md:p-10">
@@ -276,7 +277,7 @@ export default async function TodayPage() {
 
       <section className="grid items-start gap-4 lg:grid-cols-[1.2fr_1fr] lg:gap-6">
         <div className="rounded-card border border-line bg-white p-5 md:p-7">
-          <h2 className="mb-4 flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">Recent activity <span className="text-[13px] font-normal text-slate-500">Linkbot, Bot and the office</span></h2>
+          <h2 className="mb-4 flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">Recent activity <span className="text-[13px] font-normal text-slate-500">Linkbot, {ASSISTANT} and the office</span></h2>
           {activity.length === 0 ? (
             <p className="text-sm text-slate-500">Nothing yet this week. When Linkbot texts, books or hears back, it shows here.</p>
           ) : (
