@@ -122,7 +122,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               </PlanCard>
             ))}
           </div>
-          <p className="mt-4 text-sm text-slate-500">Need more than {CHOICES.at(-1)!.properties} properties or {CHOICES.at(-1)!.people} people? {sales ? <>Email <a href={`mailto:${sales}`} className="font-medium text-slate-900 underline">{sales}</a> about Enterprise.</> : "Ask us about Enterprise."}</p>
+          <p className="mt-4 text-sm text-slate-500">Need more than {CHOICES.at(-1)!.properties} properties or {CHOICES.at(-1)!.people} people? Email <a href={`mailto:${sales}`} className="font-medium text-slate-900 underline">{sales}</a> about Enterprise.</p>
         </section>
       </div>
     </>

@@ -20,8 +20,8 @@ export const LEGAL_UPDATED = "22 December 2026";
 
 export const legalReady = Boolean(COMPANY.name && COMPANY.number && COMPANY.address && COMPANY.email);
 
-/** Where Enterprise enquiries go. Null until there's an address, and then no page offers one. */
-export const salesEmail = () => process.env.SALES_EMAIL?.trim() || COMPANY.email || null;
+/** Where Enterprise enquiries go. SALES_EMAIL changes it without a code change. */
+export const salesEmail = () => process.env.SALES_EMAIL?.trim() || "Addy@proficienth.com";
 
 /** Drafts can be read on previews and locally, never on the live site. */
 export const legalVisible = legalReady || process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";

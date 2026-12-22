@@ -83,7 +83,7 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:contract`
 | `CRON_SECRET` | Runs `/api/cron/linkbot` on the schedule in `vercel.json`: once a day, the most Vercel's Hobby plan allows. On Pro, change it to `*/5 * * * *`, so waves and reminders go out on time when nobody has Tenurage open. The same run does the daily Reapit sync and reads linked banks. |
 | `LINKBOT_NUMBERS_PER_DAY` | Optional: the most phone numbers bought in a day, across all agencies (20). |
 | `CHARGE_AGENCIES` | Leave unset. `1` starts plans' own credits and the meter. See Plans above. |
-| `SALES_EMAIL` | Optional: where the pricing page sends Enterprise enquiries. Without it, the page doesn't offer an email. |
+| `SALES_EMAIL` | Optional: where the pricing page and Billing send Enterprise enquiries, in place of the address in `lib/company.ts`. |
 | `PUSH_PER_DAY` | Optional: the most calls an agency can have made in a day, and the most texts to people who aren't in Teamline or applicants (50 each). |
 | `PREVIEW_MIGRATIONS` | Previews never migrate the database, because Vercel gives them the production one. Set to `true` only once previews have a database of their own. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Password links by email, and emailing the office when an applicant asks for them. Without them, an admin copies a password link from Settings, and messages show on Today. |

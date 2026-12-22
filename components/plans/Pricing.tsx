@@ -15,7 +15,6 @@ const pence = (pounds: number) => `${Math.round(pounds * 100)}p`;
 /** tenurage.com/pricing. Every number comes from lib/plans. */
 export function Pricing({ app }: { app: string }) {
   const free = freeForNow();
-  const sales = salesEmail();
   const { solo, mega } = PLANS;
   const button = (dark: boolean) => cn("inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-3 text-[15px] font-medium transition", dark ? "bg-slate-900 text-white hover:bg-black" : "border border-slate-200 bg-white text-slate-900 hover:border-slate-300");
   const questions: [string, string][] = [
@@ -55,9 +54,11 @@ export function Pricing({ app }: { app: string }) {
               </PlanCard>
             ))}
             <PlanCard plan={PLANS.enterprise}>
-              {sales ? <a href={`mailto:${sales}?subject=${encodeURIComponent("Cornerstone Enterprise")}`} className={button(false)}>Email us</a> : <p className="py-3 text-sm text-slate-500">Start on Ultra, and we&apos;ll move you across.</p>}
+              <a href={`mailto:${salesEmail()}?subject=${encodeURIComponent("Cornerstone Enterprise")}`} className={button(false)}>Email us</a>
             </PlanCard>
           </div>
+          {/* Change this, and what the prices include, if the company registers for VAT. */}
+          <p className="relative mt-6 text-center text-sm text-slate-600">We aren&apos;t VAT registered, so no VAT is added to these prices.</p>
         </section>
 
         <section className="grid gap-10 py-16 md:py-24 lg:grid-cols-2 lg:gap-16">
