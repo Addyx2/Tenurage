@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Check, Sparkles } from "lucide-react";
 
 import { ContactButtons } from "@/components/people";
-import { Badge, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
+import { Badge, buttonClass, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import { aiAvailable } from "@/lib/ai";
 import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
@@ -35,6 +35,12 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
     prisma.user.findMany({ where: { agencyId: user.agencyId, deactivatedAt: null }, orderBy: { firstName: "asc" }, select: { id: true, firstName: true, lastName: true } }),
   ]);
   if (!e) notFound();
+  // What was made of it in Maintenance or Disposition, or a way to start.
+  const [repair, deal] = await Promise.all([
+    prisma.repair.findFirst({ where: { agencyId: user.agencyId, enquiryId: e.id }, select: { id: true } }),
+    prisma.deal.findFirst({ where: { agencyId: user.agencyId, enquiryId: e.id }, select: { id: true } }),
+  ]);
+  const next = repair ? { href: `/maintenance/${repair.id}`, label: "Open the repair" } : deal ? { href: `/disposition/${deal.id}`, label: "Open the offer" } : e.kind === "repair" ? { href: `/maintenance/new?enquiry=${e.id}`, label: "Log the repair" } : e.kind === "offer" ? { href: `/disposition/new?enquiry=${e.id}`, label: "Record the offer" } : null;
   const ai = aiAvailable();
   const draft = draftState(e);
   const { pick, reason } = pickOf(e);
@@ -58,7 +64,8 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {e.phone ? <ContactButtons phone={e.phone} name={nameOf(e)} /> : null}
+          {e.phone ? <ContactButtons push={e.applicant ? `applicant:${e.applicant.id}` : `phone:${e.phone}`} phone={e.phone} name={nameOf(e)} /> : null}
+          {next ? <Link href={next.href} className={buttonClass}>{next.label}</Link> : null}
           <form action={setDoneAction}><input type="hidden" name="enquiryId" value={e.id} /><button name="done" value={open ? "1" : "0"} className={subtleButtonClass}>{open ? <><Check className="h-4 w-4" /> Mark done</> : "Open again"}</button></form>
         </div>
       </header>

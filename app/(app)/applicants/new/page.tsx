@@ -17,7 +17,7 @@ export default async function NewApplicantPage({ searchParams }: { searchParams:
   const initial = e ? { firstName, lastName: rest.join(" "), phone: e.phone ? displayPhone(e.phone) : "", email: e.email ?? "", notes: `Enquired: ${e.message}`.slice(0, 1000), ...(e.property ? { market: e.property.market } : {}) } : undefined;
   return (
     <>
-      <PageTitle title="Add an applicant" description="Tenurage matches them to properties as they come on, and Linkbot can text them viewings." />
+      <PageTitle title="Add an applicant" description="Tenurage matches them to properties as they come on, and Swarmp Push can text them viewings." />
       <Card className="max-w-2xl p-6"><ApplicantForm enquiryId={e?.id} initial={initial} /></Card>
     </>
   );

@@ -13,7 +13,7 @@ import { askBotAction } from "./swarmp/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  // Linkbot moves on (next waves, reminders, feedback) whenever the office is using Tenurage.
+  // Swarmp Push moves on (next waves, reminders, feedback) whenever the office is using Tenurage.
   after(() => maybeTick());
   const signOut = (
     <form action={logoutAction}>

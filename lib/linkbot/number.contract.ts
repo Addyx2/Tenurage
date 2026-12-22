@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { provisionNumber, retryWaitingNumbers } from "./number";
 import { smsSender } from "./sms";
 
-// Linkbot gets its own UK mobile number with only the Twilio account set:
+// Swarmp Push gets its own UK mobile number with only the Twilio account set:
 // Tenurage finds the approved UK mobile bundle and its address through
 // Twilio's API, waits plainly while there isn't one, and buys the number by
 // itself within the hour once Twilio approves it.
@@ -65,7 +65,7 @@ test("before the bundle is approved: a plain message, no setting names, and no t
   assert.equal(bought.length, 0);
 });
 
-test("once approved, the waiting Linkbot buys its number by itself under the discovered bundle, and texts from it", async () => {
+test("once approved, the waiting Swarmp Push buys its number by itself under the discovered bundle, and texts from it", async () => {
   approved = true;
   assert.equal(await retryWaitingNumbers(), 0, "not again within the hour");
   assert.equal(await retryWaitingNumbers(new Date(Date.now() + 2 * 3_600_000)), 1);

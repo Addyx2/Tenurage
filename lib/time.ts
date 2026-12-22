@@ -44,13 +44,13 @@ export function londonDayRange(at: Date = new Date(), offset = 0): { from: Date;
 const OPENS = "08:00";
 const CLOSES = "20:00";
 
-/** Linkbot only starts conversations between 8am and 8pm. Replies to someone who texts first go at any time. */
+/** Swarmp Push only starts conversations between 8am and 8pm. Replies to someone who texts first go at any time. */
 export function textingHours(at: Date = new Date()): boolean {
   const day = londonDay(at);
   return at >= londonTime(day, OPENS)! && at < londonTime(day, CLOSES)!;
 }
 
-/** The next moment Linkbot may start texting: now, or the next 8am. */
+/** The next moment Swarmp Push may start texting: now, or the next 8am. */
 export function nextTextingTime(at: Date = new Date()): Date {
   if (textingHours(at)) return at;
   const today = londonTime(londonDay(at), OPENS)!;

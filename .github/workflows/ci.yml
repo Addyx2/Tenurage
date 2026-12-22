@@ -41,6 +41,6 @@ jobs:
         run: npm run db:check-migrations
       - name: Migrations build the schema exactly (a schema change needs a migration), and the seed runs
         run: node scripts/db-deploy.mjs && npm run db:seed
-      - name: Linkbot and Reapit work end to end against stand-in Twilio and Reapit
+      - name: Swarmp Push and Reapit work end to end against stand-in Twilio and Reapit
         run: npm run test:contract
       - run: npm run build

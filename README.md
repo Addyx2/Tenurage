@@ -2,17 +2,25 @@
 
 The AI-run estate and letting agency, part of Aultrum.
 
-- **Launchpad**: the day at a glance, and what needs you.
-- **Properties, Applicants, Viewings**: the agency's books.
-- **Reception**: where enquiries land. Texts from people the agency doesn't know and anything Linkbot passes on arrive by themselves; calls, emails and portal enquiries are added by hand. Each is triaged by plain rules (`lib/reception/triage.ts`) and sent to Swarmp, which drafts a reply for someone to check, or to Teamline, the agency's own people. A new source only has to call `receiveEnquiry`.
-- **Linkbot**: texts matched applicants about viewings in waves, books the first to reply YES, sends reminders and asks how it went. The office can text it too; anything that changes something waits for YES and a code.
+- **Today**: the day at a glance, and what needs you.
+- **Platform**: what everything else works from.
+  - **Properties**: every property on the books. **Listings**: the ones on the market, and what each advert still lacks. Nothing is sent to the portals yet.
+  - **Teamline**: the agency's own staff, what each has on, and (for admins) who can sign in.
+  - **Partners**: people outside the agency: contractors, solicitors, referencing firms.
+  - **Calendar**: viewings, appointments, repair visits, and compliance, tenancy and offer deadlines in one month view. A feature with dates of its own adds a source in `lib/calendar.ts`. `/viewings`, where viewings are marked, opens from it.
+- **Applicants**: who's looking, and how far along they are.
+- **Reception**: where enquiries land. Texts from people the agency doesn't know and anything Swarmp Push passes on arrive by themselves; calls, emails and portal enquiries are added by hand. Each is triaged by plain rules (`lib/reception/triage.ts`) and sent to Swarmp, which drafts a reply for someone to check, or to Teamline. A new source only has to call `receiveEnquiry`.
+- **Swarmp Push** (once Linkbot; the code still says `linkbot`): texts and calls people for the office: Teamline, applicants, partners or any UK number (`lib/push`). A call says it's automated, waits for 1, reads the office's message, and takes an answer in words or puts them through to the office phone. A colleague's answer goes back to whoever asked; anyone else's lands in Reception. It also texts matched applicants about viewings in waves, books the first to reply YES, sends reminders and asks how it went. The office can text it too; anything that changes something waits for YES and a code.
 - **Swarmp**: ask about the agency in plain English; changes it proposes wait for your approval.
 - **Docs**: drafts particulars, viewing confirmations and letters. What Tenurage doesn't hold is left as `[add …]`, never guessed. No tenancy agreements or legal notices.
-- **Compliance**: for properties to let in England: gas, electrical, EPC, alarms, licences, the rental register, and the agency's own memberships. Opens on what's due. The rules and their GOV.UK and HSE sources are in `lib/compliance.ts`; a date or rule that changes is changed there. It doesn't cover anything that belongs to a tenancy (right to rent, deposits, notices).
+- **Compliance**: for properties to let in England: gas, electrical, EPC, alarms, licences, the rental register, and the agency's own memberships. Opens on what's due. The rules and their GOV.UK and HSE sources are in `lib/compliance.ts`; a date or rule that changes is changed there. Anything that belongs to a tenancy is in Legals.
+- **Maintenance**: repairs, from the report to fixed, each with a history. Opened by hand or from a repair in Reception, then given to a partner or someone in Teamline and booked in. The targets (1, 7 and 28 days) are Tenurage's own, in `lib/maintenance/rules.ts`, not the law.
+- **Legals**: tenancies in England and what each still needs: right to rent, written terms, the deposit, and the dates on rent increases, notices to leave and tenants' notices. It keeps dates and refuses ones that are too soon; it doesn't write notices or give advice. The rules and their GOV.UK sources are in `lib/legals/rules.ts`.
+- **Disposition**: offers on sales and lets, through to sold or let. Accepting one takes the property off the market; if it falls through, it goes back on. An offer over the advertised rent is refused. A finished let starts its tenancy in Legals. The steps are in `lib/disposition/rules.ts`.
 - **Import**: properties, applicants and certificate expiry dates from a CSV file.
 - **Integrations**: Reapit (imports properties and applicants), Gateway in Aultrum Elements, Aultrum ID (next).
 
-Linkbot starts conversations between 8am and 8pm UK time only; it answers people who text it at any time. Days and times are always UK time (`lib/time.ts`).
+Swarmp Push invites and reminds people, and rings anyone outside Teamline, between 8am and 8pm UK time only; it answers people who text it at any time. Days and times are always UK time (`lib/time.ts`).
 
 ## Run it locally
 
@@ -32,12 +40,13 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:contract`
 | `DATABASE_URL` | Everything. Migrations run on each deploy. |
 | `AUTH_SECRET` | Sign-in sessions and sealing integration secrets. 32+ random characters. |
 | `APP_URL` | Links and Twilio webhooks, e.g. `https://app.tenurage.com`. When it starts with `app.`, the same domain without it (tenurage.com, www.tenurage.com) serves the landing page and sends sign-in and the app to APP_URL. |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Linkbot texting. Tenurage buys each agency's UK mobile number itself, under the account's approved UK mobile regulatory bundle, which it finds through Twilio's API. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Swarmp Push's texts and calls. Tenurage buys each agency's UK mobile number itself, under the account's approved UK mobile regulatory bundle, which it finds through Twilio's API. |
 | `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` | Recommended: a Twilio API key (Console → Account → API keys & tokens → Create API key, Standard). Requests to Twilio use it instead of the auth token, which then only checks incoming texts. |
 | `TWILIO_FROM` | Optional: a shared number to text from until an agency's own number is bought. |
-| `ANTHROPIC_API_KEY` | Swarmp, Linkbot's replies, and AI-written Docs. Without it, the rest still works. |
+| `ANTHROPIC_API_KEY` | Swarmp, Swarmp Push's replies, and AI-written Docs. Without it, the rest still works. |
 | `CRON_SECRET` | Runs `/api/cron/linkbot` on the schedule in `vercel.json`: once a day, the most Vercel's Hobby plan allows. On Pro, change it to `*/5 * * * *`, so waves and reminders go out on time when nobody has Tenurage open. The same run does the daily Reapit sync. |
 | `LINKBOT_NUMBERS_PER_DAY` | Optional: the most phone numbers bought in a day, across all agencies (20). |
+| `PUSH_PER_DAY` | Optional: the most calls an agency can have made in a day, and the most texts to people who aren't in Teamline or applicants (50 each). |
 | `PREVIEW_MIGRATIONS` | Previews never migrate the database, because Vercel gives them the production one. Set to `true` only once previews have a database of their own. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Password links by email, and emailing the office when an applicant asks for them. Without them, an admin copies a password link from Settings, and messages show on Today. |
 
