@@ -8,7 +8,7 @@ import { londonDay } from "@/lib/time";
 export const TRACKED = { market: "LET", status: { not: "WITHDRAWN" } } as const;
 
 /** A DATE column comes back as midnight UTC. */
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+export const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 export const toDate = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`) : null);
 
 export type SavedRecord = RecordLike & Pick<ComplianceRecord, "id" | "propertyId" | "reference" | "link" | "notes" | "createdById" | "createdAt">;
