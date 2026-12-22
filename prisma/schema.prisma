@@ -39,6 +39,8 @@ model Agency {
   botMessages  BotMessage[]
   enquiries    Enquiry[]
   compliance   ComplianceRecord[]
+  partners     Partner[]
+  events       CalendarEvent[]
 }
 
 model User {
@@ -65,6 +67,7 @@ model User {
   linkbotJobs LinkbotAction[]
   botMessages BotMessage[]
   enquiries   Enquiry[]
+  events      CalendarEvent[]
 
   @@index([agencyId])
 }
@@ -103,6 +106,7 @@ model Property {
   documents  Document[]
   compliance ComplianceRecord[]
   enquiries  Enquiry[]
+  events     CalendarEvent[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -431,6 +435,63 @@ model ComplianceRecord {
 
   @@index([agencyId, kind])
   @@index([propertyId])
+}
+
+/// A person or firm outside the agency that it works with. Its own people are
+/// Users (Teamline). The kinds are in lib/partners.ts.
+model Partner {
+  id         String    @id @default(cuid())
+  agencyId   String
+  /// The firm, or the person if they work alone.
+  name       String
+  /// contractor | solicitor | referencing | inventory | mortgage | photographer | other
+  kind       String    @default("contractor")
+  /// What they do, in the office's words: "Gas engineer", "Landlord's solicitor".
+  trade      String    @default("")
+  /// Who to ask for.
+  contact    String    @default("")
+  phone      String?
+  email      String?
+  website    String?
+  /// Postcode districts or towns they cover. Empty means anywhere.
+  areas      String[]  @default([])
+  notes      String    @default("")
+  /// No longer used: hidden from lists and pickers, kept for what refers to it.
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  agency Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  events CalendarEvent[]
+
+  @@index([agencyId, archivedAt])
+}
+
+/// Something the office put in the Calendar itself. Viewings, certificates and
+/// the rest come from their own tables: see lib/calendar.ts.
+model CalendarEvent {
+  id          String   @id @default(cuid())
+  agencyId    String
+  title       String
+  startAt     DateTime
+  endAt       DateTime
+  /// Midnight to midnight, UK time.
+  allDay      Boolean  @default(false)
+  notes       String   @default("")
+  propertyId  String?
+  partnerId   String?
+  /// Who in Teamline it's for; the whole office when null.
+  userId      String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  partner  Partner?  @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, startAt])
 }
 
 model AuditEvent {
