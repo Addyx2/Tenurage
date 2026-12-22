@@ -10,7 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD } from "@/lib/linkbot/sms";
-import { answersItself, pickUp, startTalking, talk } from "@/lib/reception/auto";
+import { answersItself, pickUp, pickUpWaiting, startTalking, talk } from "@/lib/reception/auto";
 import { claimForDraft, MAX_REPLY, writeDraft } from "@/lib/reception/draft";
 import { giveToTeam, pickOf, receiveEnquiry, textReply } from "@/lib/reception/enquiries";
 import { nextTextingTime } from "@/lib/time";
@@ -69,6 +69,19 @@ export async function routeAction(form: FormData): Promise<void> {
   } else if (!(await giveToTeam(user.agencyId, id, String(form.get("assigneeId") ?? "") || null, user.id))) back(id, form, "That enquiry has already moved on.");
   await recordAudit(user, { action: "enquiry.route", summary: `Sent an enquiry to ${to === "TALK" ? "Swarmp to answer" : to === "AI" ? "Swarmp for a draft" : "Teamline"}`, targetType: "enquiry", targetId: id });
   back(id, form);
+}
+
+/** The Auto-Swarmp switch. On, Swarmp also takes what's waiting. Off, it finishes the conversations it's having and starts no more. */
+export async function autoSwarmpAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const on = form.get("auto") === "on";
+  const { count } = await prisma.linkbot.updateMany({ where: { agencyId: user.agencyId, reception: on ? "approve" : "auto" }, data: { reception: on ? "auto" : "approve" } });
+  if (count) {
+    await recordAudit(user, { action: "reception.auto", summary: `Turned Auto-Swarmp ${on ? "on" : "off"} in Reception` });
+    if (on) await pickUpWaiting(user.agencyId, (work) => after(work));
+  }
+  revalidatePath("/reception");
+  redirect("/reception");
 }
 
 /** Sends the enquiries waiting in Reception where it picked, oldest first. */

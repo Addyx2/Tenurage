@@ -64,8 +64,8 @@ async function cantText(e: Enquiry): Promise<boolean> {
   return (await personByPhone(e.agencyId, phone))?.kind === "team";
 }
 
-/** What happens to a new enquiry when nobody has to triage it. Does nothing if the agency would rather check each one. `tellOffice` is false when they've been emailed already. */
-export async function pickUp(agencyId: string, id: string, later: Later, tellOffice = true): Promise<void> {
+/** What happens to a new enquiry when nobody has to triage it. Does nothing if the agency would rather check each one. `tellOffice` is false when they've been emailed already, and `waited` true when it isn't new, so nobody is suddenly answered at night. */
+export async function pickUp(agencyId: string, id: string, later: Later, tellOffice = true, waited = false): Promise<void> {
   if (!(await answersItself(agencyId))) return;
   const e = await prisma.enquiry.findFirst({ where: { id, agencyId, status: "NEW" } });
   if (!e) return;
@@ -80,7 +80,14 @@ export async function pickUp(agencyId: string, id: string, later: Later, tellOff
     });
   }
   // Someone who texts first is answered at any hour. Anyone else isn't texted at night.
-  if (await startTalking(agencyId, id, e.source === "text" ? new Date() : nextTextingTime())) later(() => talk(id));
+  if (await startTalking(agencyId, id, e.source === "text" && !waited ? new Date() : nextTextingTime())) later(() => talk(id));
+}
+
+/** Auto-Swarmp has just been switched on: it takes the enquiries waiting from the last week, urgent ones first. Older ones are left for a person to look at. */
+export async function pickUpWaiting(agencyId: string, later: Later): Promise<number> {
+  const waiting = await prisma.enquiry.findMany({ where: { agencyId, status: "NEW", createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } }, orderBy: [{ urgent: "desc" }, { createdAt: "asc" }], take: 20, select: { id: true } });
+  for (const e of waiting) await pickUp(agencyId, e.id, later, false, true);
+  return waiting.length;
 }
 
 /** Gives an open enquiry to Swarmp to answer itself. False when it's closed, or can't be texted. */

@@ -25,7 +25,6 @@ export async function saveLinkbotAction(form: FormData): Promise<void> {
     waveSize: Math.min(20, Math.max(1, Math.round(Number(form.get("waveSize")) || 5))),
     waveGapMins: Math.min(480, Math.max(5, Math.round(Number(form.get("waveGapMins")) || 30))),
     reminderHours: Math.min(72, Math.max(1, Math.round(Number(form.get("reminderHours")) || 24))),
-    reception: form.get("reception") === "approve" ? "approve" : "auto",
   };
   const existing = await prisma.linkbot.findUnique({ where: { agencyId: user.agencyId } });
   const bot = await prisma.linkbot.upsert({ where: { agencyId: user.agencyId }, create: { agencyId: user.agencyId, ...data }, update: data });
