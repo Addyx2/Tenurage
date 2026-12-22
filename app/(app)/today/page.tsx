@@ -1,6 +1,6 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, ConciergeBell, Flame, Home, MessageSquare, Plug, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ConciergeBell, Flame, Home, KeyRound, MessageSquare, Plug, Scale, ShieldCheck, Sparkles, Users, Wrench } from "lucide-react";
 
 import { AskBot } from "@/components/AskBot";
 import { Avatar, ContactButtons, Source } from "@/components/people";
@@ -10,6 +10,8 @@ import { requireUser } from "@/lib/auth";
 import { complianceItems, countStates } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { candidates, maybeTick } from "@/lib/linkbot/campaign";
+import { legalItems } from "@/lib/legals/store";
+import { stageOf, targetStatus } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
 import { KIND_LABEL, nameOf, type Kind } from "@/lib/reception/triage";
 import { directionsUrl } from "@/lib/media";
@@ -109,6 +111,11 @@ export default async function TodayPage() {
     prisma.smsMessage.count({ where: { agencyId, status: "FAILED", createdAt: { gte: new Date(now.getTime() - 86_400_000) } } }),
     Promise.all([prisma.property.count({ where: { agencyId } }), prisma.applicant.count({ where: { agencyId } }), prisma.viewing.count({ where: { agencyId } })]),
   ]);
+  const [repairs, legals, deals] = await Promise.all([
+    prisma.repair.findMany({ where: { agencyId, status: "OPEN" }, include: { property: { select: { address: true } } }, orderBy: { createdAt: "asc" } }),
+    legalItems(agencyId),
+    prisma.deal.findMany({ where: { agencyId, stage: { in: ["OFFERED", "ACCEPTED"] } }, orderBy: { offeredOn: "asc" } }),
+  ]);
   // A new agency's first steps, until each is done.
   const steps = [
     { title: "Add your properties", detail: "One at a time, from a spreadsheet, or from Reapit", href: "/import", done: totals[0] > 0 },
@@ -137,6 +144,14 @@ export default async function TodayPage() {
   if (drafts) needs.push({ key: "drafts", title: `${ASSISTANT} drafted ${count(drafts, "reply", "replies")}`, detail: "Check and send them in Reception", href: "/reception", action: "Review", icon: Sparkles });
   const overdue = countStates(await complianceItems(agencyId)).overdue;
   if (overdue) needs.push({ key: "compliance", hot: true, title: `${cap(count(overdue, "compliance item"))} overdue`, detail: "Certificates, licences or registrations past their date", href: "/compliance", action: "See", icon: ShieldCheck });
+  // Maintenance: what nobody has taken on, or is past its target. Legals and Disposition: what's late.
+  const late = repairs.filter((r) => targetStatus(r).state === "overdue");
+  for (const r of repairs.filter((x) => x.urgency === "EMERGENCY" && stageOf(x) === "ARRANGE").slice(0, 3)) needs.push({ key: `repair-${r.id}`, hot: true, title: `${r.title} at ${street(r.property.address)}`, detail: "An emergency repair with nobody on it", href: `/maintenance/${r.id}`, action: "Arrange", icon: Wrench });
+  if (late.length) needs.push({ key: "repairs", title: `${cap(count(late.length, "repair"))} past ${late.length === 1 ? "its" : "their"} target`, detail: "Chase the contractor or book a visit", href: "/maintenance", action: "See", icon: Wrench });
+  const legalLate = legals.filter((i) => i.status.state === "overdue").length;
+  if (legalLate) needs.push({ key: "legals", hot: true, title: `${cap(count(legalLate, "legal deadline"))} missed`, detail: "Tenancy paperwork, deposits or notices", href: "/legals", action: "See", icon: Scale });
+  const untold = deals.filter((d) => !d.toldOn);
+  if (untold.length) needs.push({ key: "offers", hot: true, title: `${cap(count(untold.length, "offer"))} to pass on`, detail: untold.length === 1 ? `${untold[0]!.name}, ${money(untold[0]!.amount, untold[0]!.market)}` : "Tell the sellers and landlords", href: untold.length === 1 ? `/disposition/${untold[0]!.id}` : "/disposition", action: "Open", icon: KeyRound });
   if (failedTexts) needs.push({ key: "failed-texts", title: `${cap(count(failedTexts, "text"))} didn't go through today`, detail: "They show in red in the conversation", href: "/push/texts", action: "See texts", icon: MessageSquare });
   for (const v of hot) {
     if (!v.applicant) continue;

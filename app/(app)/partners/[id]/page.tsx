@@ -5,11 +5,12 @@ import { ArrowLeft, CalendarPlus } from "lucide-react";
 import { PageTitle } from "@/components/PageTitle";
 import { ContactButtons } from "@/components/people";
 import { street } from "@/components/PropertyCard";
-import { subtleButtonClass } from "@/components/ui";
+import { Badge, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { slotLabel } from "@/lib/linkbot/campaign";
+import { STAGES, stageOf } from "@/lib/maintenance/rules";
 import { partnerTrade } from "@/lib/partners";
 
 import { archivePartnerAction } from "../actions";
@@ -24,7 +25,7 @@ const allDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", wee
 export default async function PartnerPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
-  const p = await prisma.partner.findFirst({ where: { id, agencyId: user.agencyId }, include: { events: { where: { endAt: { gte: new Date() } }, include: { property: { select: { address: true } } }, orderBy: { startAt: "asc" }, take: 20 } } });
+  const p = await prisma.partner.findFirst({ where: { id, agencyId: user.agencyId }, include: { events: { where: { endAt: { gte: new Date() } }, include: { property: { select: { address: true } } }, orderBy: { startAt: "asc" }, take: 20 }, repairs: { include: { property: { select: { address: true } } }, orderBy: [{ status: "desc" }, { createdAt: "desc" }], take: 30 } } });
   if (!p) notFound();
   const rows: [string, React.ReactNode][] = [
     ["Ask for", p.contact],
@@ -69,6 +70,18 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
             </ul>
           )}
         </section>
+        {p.repairs.length ? (
+          <section className={panel}>
+            <h2 className={h2}>Repairs</h2>
+            <ul className="mt-2">
+              {p.repairs.map((r) => (
+                <li key={r.id} className="border-t border-slate-100 first:border-t-0">
+                  <Link href={`/maintenance/${r.id}`} className="group flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="min-w-0"><span className="block break-words font-medium group-hover:underline">{r.title}</span><span className="text-slate-500">{street(r.property.address)}</span></span><Badge tone={r.status === "OPEN" ? "amber" : "slate"}>{STAGES[stageOf(r)]}</Badge></Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </>
   );

@@ -1,6 +1,9 @@
 import { KINDS } from "@/lib/compliance";
-import { complianceItems } from "@/lib/compliance-store";
+import { complianceItems, day, toDate } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
+import { nextOn } from "@/lib/disposition/rules";
+import { dealFacts } from "@/lib/disposition/store";
+import { legalItems } from "@/lib/legals/store";
 import { londonDay, londonTime } from "@/lib/time";
 
 // Everything with a date, for the Calendar. Each feature that has dates adds a
@@ -11,6 +14,9 @@ export const CALENDAR_KINDS = {
   viewing: { label: "Viewings", dot: "bg-sky-500" },
   event: { label: "Appointments", dot: "bg-slate-900" },
   compliance: { label: "Compliance", dot: "bg-amber-500" },
+  repair: { label: "Repair visits", dot: "bg-emerald-500" },
+  legal: { label: "Legals", dot: "bg-violet-500" },
+  deal: { label: "Offers", dot: "bg-rose-400" },
 } as const;
 
 export type CalendarKind = keyof typeof CALENDAR_KINDS;
@@ -81,7 +87,53 @@ const compliance: Source = async (agencyId, from, to) => {
   });
 };
 
-const SOURCES: Source[] = [viewings, events, compliance];
+/** Contractors' visits. Finished repairs keep theirs, so the past still reads right. */
+const repairs: Source = async (agencyId, from, to) => {
+  const rows = await prisma.repair.findMany({
+    where: { agencyId, visitAt: { gte: from, lt: to }, status: { not: "CANCELLED" } },
+    include: { property: { select: { address: true } }, partner: { select: { name: true } }, assignee: { select: { firstName: true, lastName: true } } },
+  });
+  return rows.map((r) => ({
+    key: `repair-${r.id}`,
+    kind: "repair",
+    at: r.visitAt!,
+    title: `${r.title} at ${street(r.property.address)}`,
+    detail: [r.partner?.name, r.assignee ? `${r.assignee.firstName} ${r.assignee.lastName}` : null].filter(Boolean).join(" · ") || undefined,
+    href: `/maintenance/${r.id}`,
+    userId: r.assigneeId,
+  }));
+};
+
+/** Tenancies starting, and each deadline on their paperwork and notices. */
+const legals: Source = async (agencyId, from, to) => {
+  const within = (d: string | null) => {
+    const at = d ? londonTime(d) : null;
+    return at && at >= from && at < to ? at : null;
+  };
+  const [items, starting] = await Promise.all([
+    legalItems(agencyId),
+    prisma.tenancy.findMany({ where: { agencyId, startOn: { gte: toDate(londonDay(from))!, lt: toDate(londonDay(to))! } }, include: { property: { select: { address: true } } } }),
+  ]);
+  return [
+    ...items.flatMap((i): CalendarItem[] => {
+      const at = i.status.state === "none" ? null : within(i.status.date);
+      return at ? [{ key: `legal-${i.key}`, kind: "legal", at, allDay: true, title: `${i.label}: ${i.status.label.charAt(0).toLowerCase()}${i.status.label.slice(1)}`, detail: `${street(i.address)} · ${i.tenants}`, href: `/legals/${i.tenancyId}` }] : [];
+    }),
+    ...starting.map((t): CalendarItem => ({ key: `tenancy-${t.id}`, kind: "legal", at: londonTime(day(t.startOn)!)!, allDay: true, title: `Tenancy starts at ${street(t.property.address)}`, detail: t.tenants, href: `/legals/${t.id}` })),
+  ];
+};
+
+/** The next deadline on each open offer. */
+const deals: Source = async (agencyId, from, to) => {
+  const rows = await prisma.deal.findMany({ where: { agencyId, stage: { in: ["OFFERED", "ACCEPTED"] } }, include: { property: { select: { address: true } } } });
+  return rows.flatMap((d): CalendarItem[] => {
+    const next = nextOn(dealFacts(d), londonDay());
+    const at = next?.date ? londonTime(next.date) : null;
+    return next && at && at >= from && at < to ? [{ key: `deal-${d.id}`, kind: "deal", at, allDay: true, title: next.label, detail: `${street(d.property.address)} · ${d.name}`, href: `/disposition/${d.id}` }] : [];
+  });
+};
+
+const SOURCES: Source[] = [viewings, events, compliance, repairs, legals, deals];
 
 /** Everything dated in the agency between two instants, all-day items first within a day. */
 export async function calendarItems(agencyId: string, from: Date, to: Date): Promise<CalendarItem[]> {

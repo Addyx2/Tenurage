@@ -94,6 +94,8 @@ export async function deleteApplicantAction(form: FormData): Promise<void> {
     prisma.viewingInvite.deleteMany({ where: { applicantId: id, campaign: { agencyId: user.agencyId } } }),
     prisma.viewing.updateMany({ where: { agencyId: user.agencyId, applicantId: id }, data: { feedback: null } }),
     prisma.enquiry.deleteMany({ where: { agencyId: user.agencyId, OR: [{ applicantId: id }, ...(a.phone ? [{ phone: a.phone }] : []), ...(a.email ? [{ email: { equals: a.email, mode: "insensitive" as const } }] : [])] } }),
+    // An offer stays on the property's record, without who made it.
+    prisma.deal.updateMany({ where: { agencyId: user.agencyId, applicantId: id }, data: { name: "Someone", phone: null, email: null, conditions: "" } }),
     prisma.auditEvent.deleteMany({ where: { agencyId: user.agencyId, targetType: "applicant", targetId: id } }),
     prisma.applicant.delete({ where: { id } }),
   ]);
