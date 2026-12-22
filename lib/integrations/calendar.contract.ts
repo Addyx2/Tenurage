@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { calendarItems } from "@/lib/calendar";
 import { prisma } from "@/lib/db";
 import { londonTime } from "@/lib/time";
+import { bookAt } from "@/lib/viewings";
 
 // The Calendar against a real database: every source lands on the right UK
 // day, in order, and one agency never sees another's.
@@ -53,4 +54,21 @@ test("deleting a partner keeps the appointment", async () => {
   await prisma.partner.deleteMany({ where: { agencyId: ids[0]! } });
   const boiler = (await calendarItems(ids[0]!, from, to)).find((i) => i.title === "Boiler");
   assert.equal(boiler?.detail, "1 calendar-a Road");
+});
+
+test("a viewing can be booked at any time, but never twice or for another agency", async () => {
+  const [a, b] = ids as [string, string];
+  const property = await prisma.property.findFirstOrThrow({ where: { agencyId: a } });
+  const [one, two] = await Promise.all(["One", "Two"].map((lastName) => prisma.applicant.create({ data: { agencyId: a, firstName: "Viewer", lastName, market: "LET", maxPrice: 1200 } })));
+  const at = (time: string) => londonTime("2031-07-20", time)!;
+  const slots = () => prisma.viewing.count({ where: { agencyId: a, startAt: { gte: at("00:00") }, status: { in: ["OPEN", "BOOKED"] } } });
+  assert.ok(!(await bookAt(b, property.id, one!.id, at("10:00"), at("10:20"))).ok);
+  assert.ok(!(await bookAt(a, property.id, "nobody", at("10:00"), at("10:20"))).ok);
+  assert.equal(await slots(), 0, "a failed booking leaves no slot behind");
+  assert.ok((await bookAt(a, property.id, one!.id, at("10:00"), at("10:20"))).ok);
+  assert.ok(!(await bookAt(a, property.id, two!.id, at("10:10"), at("10:30"))).ok);
+  // An open slot at that time is used, not doubled.
+  const open = await prisma.viewing.create({ data: { agencyId: a, propertyId: property.id, startAt: at("12:00"), endAt: at("12:20") } });
+  assert.deepEqual(await bookAt(a, property.id, two!.id, at("12:00"), at("12:20")), { ok: true, viewingId: open.id });
+  assert.equal(await slots(), 2);
 });
