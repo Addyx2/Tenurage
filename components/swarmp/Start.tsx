@@ -30,7 +30,10 @@ const IDEAS: [RegExp, string[]][] = [
 export function Start({ swarmp, name, ready }: { swarmp: Swarmp; name: string; ready: boolean }) {
   const page = usePathname();
   const ideas = IDEAS.find(([at]) => at.test(page))![1];
-  const skills = skillsHere(useSkills(), page).slice(0, 3);
+  const { skills: all, browse } = useSkills();
+  // On its own page there's no page to go by, so the first few.
+  const own = page.startsWith("/swarmp");
+  const skills = (own ? all : skillsHere(all, page)).slice(0, 3);
   const ask = (idea: string) => {
     let model: string | undefined;
     try {
@@ -47,6 +50,7 @@ export function Start({ swarmp, name, ready }: { swarmp: Swarmp; name: string; r
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           {ideas.map((idea) => <button key={idea} type="button" onClick={() => ask(idea)} className="rounded-full border border-slate-200 px-3.5 py-2 text-sm text-slate-700 transition hover:border-slate-900">{idea}</button>)}
           {skills.map((s) => <button key={s.key} type="button" title={s.about} onClick={() => ask(askFor(s).trim())} className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3.5 py-2 text-sm text-slate-700 transition hover:border-slate-900"><BookOpen className="h-4 w-4 text-ai-500" aria-hidden="true" />{s.name}</button>)}
+          {own ? <button type="button" onClick={() => browse((words) => ask(words.trim()))} className="rounded-full px-3.5 py-2 text-sm text-slate-700 underline underline-offset-4 hover:text-slate-900">All skills</button> : null}
         </div>
       ) : null}
     </div>

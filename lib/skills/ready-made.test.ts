@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isSkillPage, READY_MADE } from "./ready-made";
-import { MOST_SKILLS, SKILL_LIMITS } from "./store";
+import { isSkillPage, READY_MADE, SKILL_LIMITS } from "./ready-made";
+import { MOST_SKILLS } from "./store";
 
 test("every ready-made skill can be changed and saved as it is", () => {
   assert.equal(new Set(READY_MADE.flatMap((s) => [s.slug, s.name.toLowerCase()])).size, READY_MADE.length * 2);

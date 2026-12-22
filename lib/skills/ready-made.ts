@@ -13,6 +13,8 @@ export interface ReadyMade {
   steps: string;
 }
 
+export const SKILL_LIMITS = { name: 60, about: 300, steps: 8000 };
+
 /** Where a skill can be offered. Swarmp can use any skill anywhere. */
 export const SKILL_PAGES = { properties: "Properties", applicants: "Applicants", calendar: "Calendar", reception: "Reception", maintenance: "Maintenance", compliance: "Compliance", legals: "Legals", disposition: "Disposition", walkthroughs: "Walkthroughs", teamline: "Teamline", partners: "Partners", docs: "Docs" } as const;
 export const isSkillPage = (p: string): p is keyof typeof SKILL_PAGES => Object.hasOwn(SKILL_PAGES, p);

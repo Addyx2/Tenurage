@@ -6,7 +6,7 @@ import { inflateRawSync } from "node:zlib";
 const MOST = 20 * 1024 * 1024;
 
 /** The files in a zip whose names match, unpacked. */
-function unzip(bytes: Uint8Array, wanted: RegExp): Map<string, string> {
+export function unzip(bytes: Uint8Array, wanted: RegExp, most = Infinity): Map<string, string> {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const found = new Map<string, string>();
   // The list of what's inside is at the end, before a comment of up to 64 KB.
@@ -14,7 +14,7 @@ function unzip(bytes: Uint8Array, wanted: RegExp): Map<string, string> {
   if (end < 0) return found;
   let at = b.readUInt32LE(end + 16);
   let room = MOST;
-  for (let i = b.readUInt16LE(end + 10); i > 0 && b.readUInt32LE(at) === 0x02014b50; i--) {
+  for (let i = b.readUInt16LE(end + 10); i > 0 && found.size < most && b.readUInt32LE(at) === 0x02014b50; i--) {
     const [method, size, nameLength, extra, comment, start] = [b.readUInt16LE(at + 10), b.readUInt32LE(at + 20), b.readUInt16LE(at + 28), b.readUInt16LE(at + 30), b.readUInt16LE(at + 32), b.readUInt32LE(at + 42)];
     const name = b.toString("utf8", at + 46, at + 46 + nameLength);
     if (wanted.test(name)) {

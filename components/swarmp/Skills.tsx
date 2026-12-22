@@ -1,19 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { BookOpen } from "lucide-react";
 
 import type { SkillLine } from "@/lib/skills/store";
 import { cn } from "@/lib/utils";
 
-export const SkillsContext = createContext<SkillLine[]>([]);
-/** The skills that are on, for wherever Swarmp is. */
+/** Takes the start of a message that asks for a skill. */
+export type UseWords = (words: string) => void;
+/** The skills that are on, and the window for finding, reading and adding them, wherever Swarmp is. */
+export const SkillsContext = createContext<{ skills: SkillLine[]; browse: (use: UseWords) => void }>({ skills: [], browse: () => {} });
 export const useSkills = () => useContext(SkillsContext);
 export const askFor = (s: Pick<SkillLine, "name">) => `Use the “${s.name}” skill. `;
 
 /** Those offered on this page come first. */
-const forPage = (skills: SkillLine[], page: string) => {
+export const forPage = (skills: SkillLine[], page: string) => {
   const area = page.split("/")[1] ?? "";
   const here = skills.filter((s) => s.pages.includes(area));
   return { here, rest: skills.filter((s) => !here.includes(s)) };
@@ -21,8 +22,8 @@ const forPage = (skills: SkillLine[], page: string) => {
 export const skillsHere = (skills: SkillLine[], page: string) => forPage(skills, page).here;
 
 /** Beside the paperclip: picks a skill, and starts the message with it. */
-export function SkillPicker({ page, className, onPick }: { page: string; className: string; onPick: (words: string) => void }) {
-  const skills = useSkills();
+export function SkillPicker({ page, className, onPick }: { page: string; className: string; onPick: UseWords }) {
+  const { skills, browse } = useSkills();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -66,7 +67,7 @@ export function SkillPicker({ page, className, onPick }: { page: string; classNa
             ))}
             {skills.length ? null : <li className="px-3 py-2 text-sm text-slate-500">No skills are turned on.</li>}
           </ul>
-          <Link href="/skills" onClick={() => setOpen(false)} className="mt-1 block border-t border-slate-100 px-3 pb-1.5 pt-2.5 text-sm text-slate-700 hover:text-slate-900">See all skills</Link>
+          <button type="button" onClick={() => (setOpen(false), browse(onPick))} className="mt-1 block w-full border-t text-left border-slate-100 px-3 pb-1.5 pt-2.5 text-sm text-slate-700 hover:text-slate-900">Search, read or add skills</button>
         </div>
       ) : null}
     </div>

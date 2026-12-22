@@ -3,14 +3,14 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
 import { PageTitle } from "@/components/PageTitle";
+import { SkillForm } from "@/components/swarmp/SkillForm";
 import { aiButtonClass, Badge, Card, subtleButtonClass } from "@/components/ui";
 import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { isSkillPage, SKILL_PAGES } from "@/lib/skills/ready-made";
-import { allSkills, SKILL_LIMITS } from "@/lib/skills/store";
+import { allSkills } from "@/lib/skills/store";
 
 import { removeSkillAction, turnSkillAction } from "../actions";
-import { SkillForm } from "../SkillForm";
 
 export const metadata = { title: "Skill" };
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export default async function SkillPage({ params, searchParams }: { params: Prom
       {editing ? (
         <>
           <PageTitle title="Change this skill" description={s.ready && !s.changed ? "This changes it for your agency only. You can put it back as it came at any time." : "This changes it for everyone in the agency."} />
-          <SkillForm skill={s.key} initial={s} limits={SKILL_LIMITS} />
+          <SkillForm skill={s.key} initial={s} />
         </>
       ) : (
         <>

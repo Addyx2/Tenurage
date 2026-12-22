@@ -1,7 +1,7 @@
 import type { Tool } from "@/lib/ai";
 import { bool, list, oneOf, optional, shape, str } from "@/lib/schema";
-import { SKILL_PAGES } from "@/lib/skills/ready-made";
-import { allSkills, pickSkill, saveSkill, SKILL_LIMITS, skillsOn, turnSkill } from "@/lib/skills/store";
+import { SKILL_PAGES, SKILL_LIMITS } from "@/lib/skills/ready-made";
+import { allSkills, pickSkill, saveSkill, skillsOn, turnSkill } from "@/lib/skills/store";
 
 import { done, refused, type Change, type OfficeCtx } from "../action";
 

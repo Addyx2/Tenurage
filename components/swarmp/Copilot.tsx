@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 
 import { Composer, type ModelOption } from "./Composer";
 import { Conversation } from "./Conversation";
-import { SkillsContext } from "./Skills";
+import { SkillsContext, type UseWords } from "./Skills";
+import { SkillsWindow } from "./SkillsWindow";
 import { Start } from "./Start";
 import { MODEL_KEY, useSwarmp } from "./useSwarmp";
 
@@ -26,7 +27,7 @@ const icon = "flex h-9 w-9 items-center justify-center rounded-full text-slate-5
  * Swarmp on every page: a button in the corner that opens it beside whatever
  * you're looking at. The conversation carries on as you move around.
  */
-export function Copilot({ name, models, skills, className, children }: { name: string; models: ModelOption[]; skills: SkillLine[]; className?: string; children: React.ReactNode }) {
+export function Copilot({ name, admin, models, skills, className, children }: { name: string; admin: boolean; models: ModelOption[]; skills: SkillLine[]; className?: string; children: React.ReactNode }) {
   const page = usePathname();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -80,8 +81,12 @@ export function Copilot({ name, models, skills, className, children }: { name: s
 
   const waiting = useMemo(() => swarmp.messages.some((m) => m.proposal?.status === "pending"), [swarmp.messages]);
 
+  // The skills window, for whichever message box asked for it.
+  const [use, setUse] = useState<{ words: UseWords } | null>(null);
+  const library = useMemo(() => ({ skills, browse: (words: UseWords) => setUse({ words }) }), [skills]);
+
   return (
-    <SkillsContext.Provider value={skills}>
+    <SkillsContext.Provider value={library}>
     <Ask.Provider value={ask}>
       <div className={cn(className, shown && "xl:pr-[420px]")}>{children}</div>
       {ownPage ? null : (
@@ -111,6 +116,7 @@ export function Copilot({ name, models, skills, className, children }: { name: s
           <Composer swarmp={swarmp} models={models} autoFocus />
         </aside>
       ) : null}
+      {use ? <SkillsWindow skills={skills} admin={admin} page={page} onUse={use.words} onClose={() => setUse(null)} /> : null}
     </Ask.Provider>
     </SkillsContext.Provider>
   );

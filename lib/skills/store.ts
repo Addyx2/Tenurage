@@ -4,7 +4,7 @@ import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 
-import { isSkillPage, READY_MADE } from "./ready-made";
+import { isSkillPage, READY_MADE, SKILL_LIMITS } from "./ready-made";
 
 // An agency's skills: the ready-made ones, as they come or as it changed them,
 // and its own. Everyone uses them; admins change them, because a skill tells
@@ -26,7 +26,6 @@ export interface Skill {
 }
 export type SkillLine = Pick<Skill, "key" | "name" | "about" | "pages">;
 
-export const SKILL_LIMITS = { name: 60, about: 300, steps: 8000 };
 /** Swarmp reads every name before each answer, so there's a sensible number of them. */
 export const MOST_SKILLS = 60;
 
