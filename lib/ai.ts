@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { BetaContentBlockParam, BetaMessageParam, BetaToolResultBlockParam, BetaToolUnion } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { z } from "zod";
 
-// One tool-using turn with Claude, shared by Linkbot (applicants and office)
+// One tool-using turn with Claude, shared by Swarmp Push (applicants and office)
 // and Swarmp. Tools validate their input before they run; the caller decides
 // what each tool may do. Returns what the model said last.
 

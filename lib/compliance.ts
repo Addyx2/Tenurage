@@ -172,7 +172,7 @@ export function statusOf(kind: Kind, record: RecordLike | null, property: { stat
 export type RecordInput = Omit<RecordLike, "kind"> & { reference: string; link: string | null; notes: string };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const isDay = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+export const isDay = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 /** Checks the form, and works out the expiry date if it was left blank. */
 export function readRecord(kind: Kind, form: Record<string, string>, previous: RecordLike | null, today: string): { data: RecordInput } | { error: string } {

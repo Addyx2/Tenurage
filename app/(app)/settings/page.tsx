@@ -25,7 +25,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <div className="space-y-6">
         <Card className="p-5">
           <h2 className="text-base font-semibold text-slate-900">Agency</h2>
-          <p className="text-sm text-slate-500">Linkbot signs its texts with this name. The phone and email go on viewing confirmations.</p>
+          <p className="text-sm text-slate-500">Swarmp Push signs its texts and calls with this name, and puts callers through to the phone. The phone and email go on viewing confirmations.</p>
           <form action={saveAgencyAction} className="mt-4 grid gap-3 sm:grid-cols-3">
             <label className="text-xs font-medium text-slate-600">Name<input name="name" required defaultValue={user.agency.name} className={field} /></label>
             <label className="text-xs font-medium text-slate-600">Office phone<input name="phone" defaultValue={user.agency.phone ?? ""} className={field} /></label>
