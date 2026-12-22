@@ -56,6 +56,8 @@ model Agency {
   inbox        InboxItem[]
   chats        Chat[]
   walkthroughs Walkthrough[]
+  signOffs     WalkthroughSignOff[]
+  comparisons  WalkthroughComparison[]
 }
 
 model User {
@@ -423,7 +425,7 @@ model Walkthrough {
   id          String    @id @default(cuid())
   agencyId    String
   propertyId  String
-  /// tour | move_in | assets
+  /// tour | move_in | move_out | assets
   kind        String
   /// OPEN while rooms and items can change, then LOCKED for good.
   status      String    @default("OPEN")
@@ -442,10 +444,13 @@ model Walkthrough {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  agency   Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  property Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  agency   Agency                  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property                @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   rooms    WalkthroughRoom[]
   items    WalkthroughItem[]
+  signOffs WalkthroughSignOff[]
+  asBefore WalkthroughComparison[] @relation("before")
+  asAfter  WalkthroughComparison[] @relation("after")
 
   @@index([agencyId, createdAt])
   @@index([propertyId])
@@ -511,6 +516,87 @@ model WalkthroughPhoto {
   items WalkthroughItem[]
 
   @@index([roomId, shot])
+}
+
+/// One tenant, asked to agree a locked move-in record. See lib/walkthroughs/sign.ts.
+model WalkthroughSignOff {
+  id            String    @id @default(cuid())
+  agencyId      String
+  walkthroughId String
+  tenancyId     String?
+  /// Who was asked, and where their link was texted.
+  name          String
+  phone         String?
+  /// In their link. Null once the office has turned it off.
+  token         String?   @unique
+  textedAt      DateTime?
+  openedAt      DateTime?
+  signedAt      DateTime?
+  /// The name they typed.
+  signedName    String?
+  /// What they said isn't right: [{ room, text }], with room null for the whole home.
+  notes         Json      @default("[]")
+  ip            String?
+  browser       String?
+  /// The record's own seal when they signed, and a SHA-256 of the signing.
+  seal          String?
+  proof         String?
+  createdAt     DateTime  @default(now())
+
+  agency      Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  walkthrough Walkthrough @relation(fields: [walkthroughId], references: [id], onDelete: Cascade)
+  tenancy     Tenancy?    @relation(fields: [tenancyId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, signedAt])
+  @@index([walkthroughId])
+  @@index([tenancyId])
+}
+
+/// Two locked records of one property, side by side. See lib/walkthroughs/compare.ts.
+model WalkthroughComparison {
+  id          String   @id @default(cuid())
+  agencyId    String
+  beforeId    String
+  afterId     String
+  /// [{ after, before, turn, by }]: which rooms are the same, and how many
+  /// degrees round the later photos start. `by` is auto or person.
+  rooms       Json     @default("[]")
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  agency  Agency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  before  Walkthrough         @relation("before", fields: [beforeId], references: [id], onDelete: Cascade)
+  after   Walkthrough         @relation("after", fields: [afterId], references: [id], onDelete: Cascade)
+  changes WalkthroughChange[]
+
+  @@unique([beforeId, afterId])
+  @@index([agencyId])
+  @@index([afterId])
+}
+
+/// Something that's different. Photos are named by id alone: both records are locked, so they stay.
+model WalkthroughChange {
+  id            String   @id @default(cuid())
+  comparisonId  String
+  /// The later record's room.
+  roomId        String
+  /// See CHANGES in lib/walkthroughs/rules.ts.
+  kind          String
+  what          String
+  beforePhotoId String?
+  /// In thousandths of the photo: [x, y, width, height].
+  beforeBox     Json?
+  afterPhotoId  String?
+  afterBox      Json?
+  /// SUGGESTED by Swarmp until someone says it's right, then CONFIRMED.
+  status        String   @default("CONFIRMED")
+  /// Who confirmed it.
+  byName        String   @default("")
+  createdAt     DateTime @default(now())
+
+  comparison WalkthroughComparison @relation(fields: [comparisonId], references: [id], onDelete: Cascade)
+
+  @@index([comparisonId, roomId])
 }
 
 /// Something in a room, named and priced.
@@ -895,10 +981,11 @@ model Tenancy {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  property Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  deal     Deal?         @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  agency   Agency               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  deal     Deal?                @relation(fields: [dealId], references: [id], onDelete: SetNull)
   notices  LegalNotice[]
+  signOffs WalkthroughSignOff[]
 
   @@index([agencyId, endOn])
   @@index([propertyId])

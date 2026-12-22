@@ -11,7 +11,7 @@ import { fingerprint } from "./capture";
 // changed. It's kept on the walkthrough and in the audit trail.
 
 /** The same thing always gives the same text, whatever order its fields come back in. */
-const plain = (v: unknown): string => {
+export const plain = (v: unknown): string => {
   if (v instanceof Date) return JSON.stringify(v.toISOString());
   if (Array.isArray(v)) return `[${v.map(plain).join(",")}]`;
   if (v && typeof v === "object") return `{${Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => `${JSON.stringify(k)}:${plain(x)}`).join(",")}}`;
