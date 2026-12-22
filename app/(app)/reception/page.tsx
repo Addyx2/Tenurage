@@ -9,13 +9,13 @@ import { aiAvailable } from "@/lib/ai";
 import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { answersItself } from "@/lib/reception/auto";
 import { draftState } from "@/lib/reception/draft";
 import { pickOf, sourceLabel } from "@/lib/reception/enquiries";
 import { talkState } from "@/lib/reception/state";
 import { KIND_LABEL, TEAMLINE, nameOf, type Kind } from "@/lib/reception/triage";
 import { cn } from "@/lib/utils";
 
+import { AutoSwarmp } from "./AutoSwarmp";
 import { followPicksAction, routeAction } from "./actions";
 import { Refresh } from "./Refresh";
 
@@ -38,13 +38,14 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const { show, error } = await searchParams;
   const ai = aiAvailable();
-  const [open, done, doneCount, auto] = await Promise.all([
+  const [open, done, doneCount, push] = await Promise.all([
     // Urgent first, then whoever has waited longest.
     prisma.enquiry.findMany({ where: { agencyId: user.agencyId, status: { not: "DONE" } }, include, orderBy: [{ urgent: "desc" }, { createdAt: "asc" }], take: 300 }),
     show === "done" ? prisma.enquiry.findMany({ where: { agencyId: user.agencyId, status: "DONE" }, include, orderBy: { doneAt: "desc" }, take: 60 }) : [],
     prisma.enquiry.count({ where: { agencyId: user.agencyId, status: "DONE" } }),
-    answersItself(user.agencyId),
+    prisma.linkbot.findUnique({ where: { agencyId: user.agencyId }, select: { reception: true } }),
   ]);
+  const auto = push?.reception === "auto";
   const by = (status: string) => open.filter((e) => e.status === status);
   const waiting = by("NEW");
   const tab = TABS.find((t) => t.key === show)?.key ?? "NEW";
@@ -64,6 +65,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
           </>
         }
       />
+      <AutoSwarmp on={auto} ready={!!push && ai} setUp={!!push} waiting={waiting.length} />
       {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
       {!ai ? <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{ASSISTANT} can&apos;t take enquiries until AI is set up for Tenurage, so everything goes to {TEAMLINE} for now.</p> : null}
 

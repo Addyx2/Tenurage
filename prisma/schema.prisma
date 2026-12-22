@@ -248,8 +248,8 @@ model Linkbot {
   waveGapMins   Int      @default(30)
   /// Hours before a viewing to text a reminder.
   reminderHours Int      @default(24)
-  /// New enquiries: "auto" (Swarmp answers and books) or "approve" (it drafts, a person sends).
-  reception     String   @default("auto")
+  /// The Auto-Swarmp switch in Reception: "auto" (Swarmp triages, answers and books) or "approve" (a person triages, and sends what it drafts).
+  reception     String   @default("approve")
   number        String?
   numberSid     String?
   /// none | buying | active | failed

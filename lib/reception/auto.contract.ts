@@ -7,7 +7,7 @@ import { inboundToLinkbot } from "@/lib/linkbot/inbound";
 import { slotLabel } from "@/lib/linkbot/campaign";
 import { calendarItems } from "@/lib/calendar";
 
-import { pickUp, runDue, startTalking, talk } from "./auto";
+import { pickUp, pickUpWaiting, runDue, startTalking, talk } from "./auto";
 import { giveToTeam, receiveEnquiry, textReply } from "./enquiries";
 import { freeTimes } from "./times";
 
@@ -76,7 +76,7 @@ before(async () => {
   Object.assign(process.env, { TWILIO_API_URL: url, TWILIO_ACCOUNT_SID: `AC${"0".repeat(32)}`, TWILIO_AUTH_TOKEN: "test", ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "test", PUSH_PER_DAY: "500" });
   agencyId = (await prisma.agency.create({ data: { name: "Auto Lettings", slug: `auto-${Date.now()}` } })).id;
   userId = (await prisma.user.create({ data: { agencyId, email: `auto-${Date.now()}@contract.test`, passwordHash: "x", firstName: "Off", lastName: "Ice" } })).id;
-  linkbotId = (await prisma.linkbot.create({ data: { agencyId, number: "+447700900997", numberStatus: "active" } })).id;
+  linkbotId = (await prisma.linkbot.create({ data: { agencyId, number: "+447700900997", numberStatus: "active", reception: "auto" } })).id;
   propertyId = (await prisma.property.create({ data: { agencyId, market: "LET", address: ADDRESS, postcode: "BS6 6AL", kind: "flat", bedrooms: 2, price: 1450 } })).id;
 });
 
@@ -249,6 +249,21 @@ test("two auto-replies can't text each other for ever", async () => {
   }
   assert.equal((await latest(phone)).status, "TEAM");
   assert.ok(texts.length <= 11);
+});
+
+test("switching Auto-Swarmp on takes the week's waiting enquiries, and leaves older ones", async () => {
+  await prisma.linkbot.update({ where: { id: linkbotId }, data: { reception: "approve" } });
+  const [asks, complains, old] = [newPhone(), newPhone(), newPhone()];
+  for (const p of [asks, old]) await text(p, "Is 14 Cotham Grove still available?");
+  await text(complains, "I want to make a complaint");
+  await prisma.enquiry.updateMany({ where: { agencyId, phone: old }, data: { createdAt: new Date(Date.now() - 8 * 86_400_000) } });
+  await prisma.linkbot.update({ where: { id: linkbotId }, data: { reception: "auto" } });
+  script = [say("It's Auto Lettings. Yes it is.")];
+  await pickUpWaiting(agencyId, later);
+  await settle();
+  assert.deepEqual(await Promise.all([asks, complains, old].map(async (p) => (await latest(p)).status)), ["AI", "TEAM", "NEW"]);
+  // Answered now in the daytime, or at 8am.
+  assert.equal(texts.length, (await latest(asks)).nextAt ? 0 : 1);
 });
 
 test("an agency that checks replies first is left to triage, and one with no way to text gets a draft for Teamline", async () => {
