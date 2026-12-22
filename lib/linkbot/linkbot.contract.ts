@@ -198,7 +198,7 @@ test("without AI, an applicant's message reaches the office and they're told so 
   await inboundToLinkbot(linkbotId, phone, "Are you there?", "in13", later);
   await settle();
   const messages = await prisma.enquiry.findMany({ where: { agencyId, source: "linkbot" }, orderBy: { createdAt: "asc" } });
-  assert.deepEqual(messages.map((m) => [m.message, m.kind, m.status]), [["I'd like to offer £1,350", "offer", "NEW"], ["Are you there?", "other", "NEW"]]);
+  assert.deepEqual(messages.map((m) => [m.message, m.kind, m.status]), [["I'd like to offer £1,350", "offer", "TEAM"], ["Are you there?", "other", "TEAM"]]);
   assert.equal(texts.slice(from).filter((t) => /passed your message/.test(t.body)).length, 1);
 });
 

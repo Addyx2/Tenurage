@@ -10,8 +10,10 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD } from "@/lib/linkbot/sms";
+import { answersItself, pickUp, startTalking, talk } from "@/lib/reception/auto";
 import { claimForDraft, MAX_REPLY, writeDraft } from "@/lib/reception/draft";
 import { giveToTeam, pickOf, receiveEnquiry, textReply } from "@/lib/reception/enquiries";
+import { nextTextingTime } from "@/lib/time";
 
 export interface FormState {
   error?: string;
@@ -40,6 +42,7 @@ export async function addEnquiryAction(prev: FormState, form: FormData): Promise
   if (d.phone && !toE164(d.phone)) return fail("That phone number doesn't look right, e.g. 07700 900123");
   const e = await receiveEnquiry(user.agencyId, d);
   await recordAudit(user, { action: "enquiry.create", summary: "Added an enquiry to Reception", targetType: "enquiry", targetId: e.id });
+  await pickUp(user.agencyId, e.id, (work) => after(work));
   redirect(`/reception/${e.id}`);
 }
 
@@ -51,15 +54,19 @@ const back = (id: string, form: FormData, error?: string): never => {
   redirect(error ? `${page}?error=${encodeURIComponent(error)}` : page);
 };
 
-/** Sends one enquiry to the assistant, or to Teamline (and one person there, if chosen). */
+/** Gives one enquiry to Swarmp to answer itself (TALK) or to draft a reply for (AI), or to Teamline and one person there, if chosen. */
 export async function routeAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = String(form.get("enquiryId") ?? "");
-  const to = form.get("to") === "AI" ? "AI" : "TEAM";
-  const ok = to === "AI" ? await claimForDraft(user.agencyId, id) : await giveToTeam(user.agencyId, id, String(form.get("assigneeId") ?? "") || null, user.id);
-  if (!ok) back(id, form, "That enquiry has already moved on.");
-  if (to === "AI") after(() => writeDraft(user.agencyId, id));
-  await recordAudit(user, { action: "enquiry.route", summary: `Sent an enquiry to ${to === "AI" ? "the assistant" : "Teamline"}`, targetType: "enquiry", targetId: id });
+  const to = String(form.get("to"));
+  if (to === "TALK") {
+    if (!(await startTalking(user.agencyId, id))) back(id, form, "Swarmp can't text them, or it has already moved on.");
+    after(() => talk(id));
+  } else if (to === "AI") {
+    if (!(await claimForDraft(user.agencyId, id))) back(id, form, "That enquiry has already moved on.");
+    after(() => writeDraft(user.agencyId, id));
+  } else if (!(await giveToTeam(user.agencyId, id, String(form.get("assigneeId") ?? "") || null, user.id))) back(id, form, "That enquiry has already moved on.");
+  await recordAudit(user, { action: "enquiry.route", summary: `Sent an enquiry to ${to === "TALK" ? "Swarmp to answer" : to === "AI" ? "Swarmp for a draft" : "Teamline"}`, targetType: "enquiry", targetId: id });
   back(id, form);
 }
 
@@ -68,12 +75,17 @@ export async function followPicksAction(): Promise<void> {
   const user = await requireUser();
   const waiting = await prisma.enquiry.findMany({ where: { agencyId: user.agencyId, status: "NEW" }, orderBy: { createdAt: "asc" }, take: 100 });
   const toAI = waiting.filter((e) => pickOf(e).pick === "AI").slice(0, AT_ONCE);
+  const auto = await answersItself(user.agencyId);
   const claimed: string[] = [];
-  for (const e of toAI) if (await claimForDraft(user.agencyId, e.id)) claimed.push(e.id);
+  const talking: string[] = [];
+  for (const e of toAI) {
+    if (auto && (await startTalking(user.agencyId, e.id, nextTextingTime()))) talking.push(e.id);
+    else if (await claimForDraft(user.agencyId, e.id)) claimed.push(e.id);
+  }
   let team = 0;
   for (const e of waiting) if (pickOf(e).pick === "TEAM" && (await giveToTeam(user.agencyId, e.id, null, user.id))) team++;
-  after(() => Promise.all(claimed.map((id) => writeDraft(user.agencyId, id))));
-  await recordAudit(user, { action: "enquiry.route_all", summary: `Sent ${claimed.length} enquiries to the assistant and ${team} to Teamline` });
+  after(() => Promise.all([...claimed.map((id) => writeDraft(user.agencyId, id)), ...talking.map(talk)]));
+  await recordAudit(user, { action: "enquiry.route_all", summary: `Sent ${claimed.length + talking.length} enquiries to the assistant and ${team} to Teamline` });
   revalidatePath("/reception");
   redirect("/reception");
 }
@@ -96,7 +108,7 @@ export async function setDoneAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = String(form.get("enquiryId") ?? "");
   const done = form.get("done") === "1";
-  await prisma.enquiry.updateMany({ where: { id, agencyId: user.agencyId, status: done ? { not: "DONE" } : "DONE" }, data: done ? { status: "DONE", doneAt: new Date() } : { status: "TEAM", doneAt: null, assigneeId: user.id } });
+  await prisma.enquiry.updateMany({ where: { id, agencyId: user.agencyId, status: done ? { not: "DONE" } : "DONE" }, data: done ? { status: "DONE", doneAt: new Date(), nextAt: null } : { status: "TEAM", doneAt: null, assigneeId: user.id } });
   back(id, form);
 }
 

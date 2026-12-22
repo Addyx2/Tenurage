@@ -49,7 +49,7 @@ before(async () => {
   agencyId = (await prisma.agency.create({ data: { name: "Reception Lettings", slug: `reception-${Date.now()}` } })).id;
   otherAgencyId = (await prisma.agency.create({ data: { name: "Other Lettings", slug: `reception-other-${Date.now()}` } })).id;
   userId = (await prisma.user.create({ data: { agencyId, email: `reception-${Date.now()}@contract.test`, passwordHash: "x", firstName: "Off", lastName: "Ice" } })).id;
-  linkbotId = (await prisma.linkbot.create({ data: { agencyId, number: "+447700900998", numberStatus: "active" } })).id;
+  linkbotId = (await prisma.linkbot.create({ data: { agencyId, number: "+447700900998", numberStatus: "active", reception: "approve" } })).id;
   await prisma.property.create({ data: { agencyId, market: "LET", address: "14 Cotham Grove, Bristol", postcode: "BS6 6AL", kind: "flat", bedrooms: 2, price: 1450 } });
 });
 

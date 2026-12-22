@@ -120,7 +120,7 @@ test("an applicant's answer lands in Reception once, and pressing 2 puts them th
   await step(id, "through", { DialCallStatus: "no-answer" });
   await settle();
   const got = await prisma.enquiry.findMany({ where: { agencyId, applicantId } });
-  assert.deepEqual(got.map((e) => [e.source, e.name, e.status]), [["phone", "Priya Shah", "NEW"]]);
+  assert.deepEqual(got.map((e) => [e.source, e.name, e.status]), [["phone", "Priya Shah", "TEAM"]]);
   await step(id, "status", { CallStatus: "completed" });
 });
 

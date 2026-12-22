@@ -5,6 +5,7 @@ import { sendEmail } from "@/lib/email";
 import { displayPhone, toE164, ukNumber } from "@/lib/integrations/phone";
 import { ask, dial, pause, redirectTo, say, voice } from "@/lib/integrations/twilio";
 import { sendAndKeep, smsSender, stopPhone } from "@/lib/linkbot/sms";
+import { pickUp } from "@/lib/reception/auto";
 import { emailOffice, receiveEnquiry } from "@/lib/reception/enquiries";
 import { absoluteUrl } from "@/lib/url";
 
@@ -90,7 +91,8 @@ async function passOn(call: Call, said: string) {
   if (call.userId) return tellColleague(call.agencyId, call.userId, call.sentById, said, "on the phone");
   const person = await personByPhone(call.agencyId, call.phone, call.name);
   const name = person?.kind === "other" && !call.name ? "" : (person?.name ?? call.name);
-  await receiveEnquiry(call.agencyId, { source: "phone", externalId: call.id, name, phone: call.phone, message: said, ...(person?.kind === "applicant" ? { applicantId: person.id } : {}) });
+  const e = await receiveEnquiry(call.agencyId, { source: "phone", externalId: call.id, name, phone: call.phone, message: said, ...(person?.kind === "applicant" ? { applicantId: person.id } : {}) });
+  await pickUp(call.agencyId, e.id, (work) => void work(), false);
   await emailOffice(call.agencyId, `Answer from ${name || displayPhone(call.phone)}`, `Swarmp Push rang ${name || displayPhone(call.phone)} to say:\n\n"${call.message}"\n\nThey answered:\n\n"${said}"\n\nIt's waiting in Reception in Tenurage.`);
 }
 

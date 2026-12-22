@@ -18,7 +18,7 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
     prisma.linkbot.findUnique({ where: { agencyId: user.agencyId } }),
     prisma.user.findMany({ where: { agencyId: user.agencyId, deactivatedAt: null }, orderBy: [{ role: "asc" }, { lastName: "asc" }] }),
   ]);
-  const b = bot ?? { name: "Swarmp Push", tone: "friendly", enabled: true, officeTexts: true, waveSize: 5, waveGapMins: 30, reminderHours: 24 };
+  const b = bot ?? { name: "Swarmp Push", tone: "friendly", enabled: true, officeTexts: true, waveSize: 5, waveGapMins: 30, reminderHours: 24, reception: "auto" };
   const shared = sharedSender();
   return (
     <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -38,6 +38,7 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
                 <div><label className={labelClass} htmlFor="waveGapMins">Minutes before asking more</label><input id="waveGapMins" name="waveGapMins" type="number" min={5} max={480} defaultValue={b.waveGapMins} className={`mt-1 ${inputClass}`} /></div>
                 <div><label className={labelClass} htmlFor="reminderHours">Reminder, hours before</label><input id="reminderHours" name="reminderHours" type="number" min={1} max={72} defaultValue={b.reminderHours} className={`mt-1 ${inputClass}`} /></div>
               </div>
+              <div><label className={labelClass} htmlFor="reception">New enquiries in Reception</label><select id="reception" name="reception" defaultValue={b.reception} className={`mt-1 ${inputClass}`}><option value="auto">Swarmp answers and books them itself</option><option value="approve">Swarmp drafts a reply and you send it</option></select><p className="mt-1 text-xs text-slate-500">Either way, anything urgent, offers, complaints and legal matters go straight to Teamline.</p></div>
               <label className="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="enabled" defaultChecked={b.enabled} className="mt-0.5" /><span><span className="font-medium">Text and call people.</span> Off: nobody is texted or rung.</span></label>
               <label className="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="officeTexts" defaultChecked={b.officeTexts} className="mt-0.5" /><span><span className="font-medium">Take jobs from the office by text,</span> only from the mobiles below. Changes wait for YES and a code.</span></label>
             </fieldset>
