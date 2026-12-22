@@ -12,11 +12,11 @@ import { CHANGES, DRAFT_TOOL, READS, runChange, type OfficeCtx } from "@/lib/off
 export async function askBotAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const text = String(form.get("q") ?? "").trim().slice(0, 2000);
-  if (!text) redirect("/swarm");
+  if (!text) redirect("/swarmp");
   await prisma.botMessage.create({ data: { agencyId: user.agencyId, userId: user.id, role: "user", body: text } });
   if (!aiAvailable()) {
     await prisma.botMessage.create({ data: { agencyId: user.agencyId, userId: user.id, role: "bot", body: "I can't answer yet: AI isn't set up on this deployment (ANTHROPIC_API_KEY)." } });
-    redirect("/swarm");
+    redirect("/swarmp");
   }
   const ctx: OfficeCtx = { agencyId: user.agencyId, user };
   const proposals: { tool: string; input: Record<string, unknown>; summary: string }[] = [];
@@ -51,8 +51,8 @@ export async function askBotAction(form: FormData): Promise<void> {
   for (const p of proposals) {
     await prisma.botMessage.create({ data: { agencyId: user.agencyId, userId: user.id, role: "bot", body: p.summary, proposal: { tool: p.tool, input: p.input } as object, status: "pending" } });
   }
-  revalidatePath("/swarm");
-  redirect("/swarm");
+  revalidatePath("/swarmp");
+  redirect("/swarmp");
 }
 
 export async function decideProposalAction(form: FormData): Promise<void> {
@@ -60,18 +60,18 @@ export async function decideProposalAction(form: FormData): Promise<void> {
   const id = String(form.get("id") ?? "");
   const approve = form.get("decision") === "approve";
   const msg = await prisma.botMessage.findFirst({ where: { id, userId: user.id, status: "pending" } });
-  if (!msg?.proposal) redirect("/swarm");
+  if (!msg?.proposal) redirect("/swarmp");
   const claimed = await prisma.botMessage.updateMany({ where: { id, status: "pending" }, data: { status: approve ? "approved" : "declined" } });
-  if (!claimed.count) redirect("/swarm");
+  if (!claimed.count) redirect("/swarmp");
   const p = msg.proposal as { tool: string; input: Record<string, unknown> };
   const result = approve ? await runChange(p.tool, p.input, { agencyId: user.agencyId, user }).catch(() => "That didn't work.") : "OK, left as it is.";
   await prisma.botMessage.create({ data: { agencyId: user.agencyId, userId: user.id, role: "bot", body: result } });
-  revalidatePath("/swarm");
-  redirect("/swarm");
+  revalidatePath("/swarmp");
+  redirect("/swarmp");
 }
 
 export async function clearBotAction(): Promise<void> {
   const user = await requireUser();
   await prisma.botMessage.deleteMany({ where: { userId: user.id } });
-  redirect("/swarm");
+  redirect("/swarmp");
 }

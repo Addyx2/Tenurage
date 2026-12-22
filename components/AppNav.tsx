@@ -14,7 +14,7 @@ const TOP = [
   { href: "/properties", label: "Properties" },
   { href: "/applicants", label: "Applicants" },
   { href: "/viewings", label: "Viewings" },
-  { href: "/swarm", label: ASSISTANT },
+  { href: "/swarmp", label: ASSISTANT },
   { href: "/linkbot", label: "Linkbot" },
   { href: "/docs", label: "Docs" },
 ];
@@ -45,7 +45,7 @@ const TABS = [
   { href: "/today", label: "Today", icon: CalendarDays },
   { href: "/properties", label: "Properties", icon: Home },
   { href: "/applicants", label: "Applicants", icon: Users },
-  { href: "/swarm", label: ASSISTANT, icon: Sparkles, ai: true },
+  { href: "/swarmp", label: ASSISTANT, icon: Sparkles, ai: true },
 ];
 
 /** Phones (under 760px): four tabs along the bottom. */

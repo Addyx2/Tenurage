@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { maybeTick } from "@/lib/linkbot/campaign";
 
 import { logoutAction } from "../login/actions";
-import { askBotAction } from "./swarm/actions";
+import { askBotAction } from "./swarmp/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
