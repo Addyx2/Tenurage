@@ -5,10 +5,14 @@ import { stoppedTextsAt } from "@/lib/linkbot/sms";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 import { applicantSchema } from "@/lib/validation";
 
-/** Adds an applicant, or saves changes to one when the values have their recordId. With an enquiryId, that enquiry and its texts become theirs. */
+/** Adds an applicant, or saves changes to one when the values have their recordId. With an enquiryId, that enquiry and its texts become theirs. A new one has to be for a listing: listingId, or the one the enquiry is about. */
 export async function saveApplicant(by: Actor, values: Record<string, string>): Promise<Saved> {
   const { agencyId } = by;
-  const parsed = applicantSchema.safeParse(values);
+  const about = !values.recordId && !values.listingId && values.enquiryId ? await prisma.enquiry.findFirst({ where: { id: values.enquiryId, agencyId }, select: { propertyId: true } }) : null;
+  const listingId = values.recordId ? null : values.listingId || about?.propertyId;
+  const listing = listingId ? await prisma.property.findFirst({ where: { id: listingId, agencyId, status: { notIn: ["SOLD", "LET"] } }, select: { id: true, market: true } }) : null;
+  if (!values.recordId && !listing) return wrong("Choose the listing they're interested in.");
+  const parsed = applicantSchema.safeParse(listing ? { market: listing.market, ...values } : values);
   if (!parsed.success) return wrong(parsed.error.issues[0]?.message ?? "Check the details");
   const d = parsed.data;
   const phone = d.phone ? toE164(d.phone) : null;
@@ -20,6 +24,7 @@ export async function saveApplicant(by: Actor, values: Record<string, string>): 
   // A second record with the same mobile would split their texts between two people.
   const twin = phone ? await prisma.applicant.findFirst({ where: { agencyId, phone, status: { not: "ARCHIVED" }, ...(id ? { id: { not: id } } : {}) } }) : null;
   if (twin && twin.phone !== before?.phone) return wrong(`${twin.firstName} ${twin.lastName} already has that mobile.`);
+  if (listing && listing.market !== d.market) return wrong(`That listing is ${listing.market === "SALE" ? "for sale, so choose Buy" : "to let, so choose Rent"}.`);
   const data = {
     firstName: d.firstName,
     lastName: d.lastName,
@@ -34,7 +39,7 @@ export async function saveApplicant(by: Actor, values: Record<string, string>): 
   // STOP belongs to the number, not the record: a new number starts afresh, unless it too has opted out.
   const moved = phone !== (before?.phone ?? null);
   const optOut = moved ? { smsOptOutAt: phone ? await stoppedTextsAt(agencyId, phone) : null } : {};
-  const applicant = before ? await prisma.applicant.update({ where: { id }, data: { ...data, ...optOut } }) : await prisma.applicant.create({ data: { agencyId, ...data, ...optOut } });
+  const applicant = before ? await prisma.applicant.update({ where: { id }, data: { ...data, ...optOut } }) : await prisma.applicant.create({ data: { agencyId, ...data, ...optOut, listings: { create: { propertyId: listing!.id } } } });
   await recordAudit(by, { action: before ? "applicant.update" : "applicant.create", summary: `${before ? "Edited" : "Added"} applicant ${applicant.firstName} ${applicant.lastName}`, targetType: "applicant", targetId: applicant.id });
   // Added from an enquiry: it's theirs now, and so are the texts sent from that number before Tenurage knew them.
   if (values.enquiryId && !before) {
