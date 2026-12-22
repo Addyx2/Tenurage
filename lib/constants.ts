@@ -7,3 +7,4 @@ export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true" || process
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_MINUTES = 15;
+export const CONNECT_COOKIE = "tenurage_connect";

@@ -112,3 +112,10 @@ export async function pauseMessages(agencyId: string, tenancyId: string, reason:
   await prisma.rentMessage.deleteMany({ where: { tenancyId, status: "READY" } });
   return true;
 }
+
+/** Lets messages about a tenancy's rent go again. False when they weren't paused. */
+export async function resumeMessages(agencyId: string, tenancyId: string): Promise<boolean> {
+  const { count } = await prisma.rentPause.deleteMany({ where: { tenancyId, agencyId } });
+  if (count) await prepareMessages(agencyId);
+  return count > 0;
+}

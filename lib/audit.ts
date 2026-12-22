@@ -4,9 +4,12 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
 export interface AuditActor {
-  id: string;
+  /** Null when Swarmp did it by itself. */
+  id: string | null;
   email: string;
   agencyId: string;
+  /** What did it for them, when they approved it rather than pressing the button themselves. */
+  via?: string;
 }
 
 export interface AuditInput {
@@ -40,7 +43,7 @@ export async function recordAudit(actor: AuditActor, input: AuditInput): Promise
         actorId: actor.id,
         actorEmail: actor.email,
         action: input.action,
-        summary: input.summary,
+        summary: actor.via ? `${input.summary} (through ${actor.via})` : input.summary,
         targetType: input.targetType,
         targetId: input.targetId,
         metadata: input.metadata,

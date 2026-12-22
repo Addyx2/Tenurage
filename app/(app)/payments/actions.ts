@@ -11,7 +11,7 @@ import { decodeCsv } from "@/lib/csv";
 import { prisma } from "@/lib/db";
 import { formValues } from "@/lib/form-state";
 import { addStatement, confirmBank, followAccount, linkBank, readBanks, refreshPayments, unlinkBank } from "@/lib/payments/bank";
-import { pauseMessages, prepareMessages, sendRentMessage } from "@/lib/payments/messages";
+import { pauseMessages, prepareMessages, resumeMessages, sendRentMessage } from "@/lib/payments/messages";
 import { settingsOf } from "@/lib/payments/store";
 import { poundsLabel, toPence } from "@/lib/pounds";
 import { londonDay } from "@/lib/time";
@@ -197,8 +197,7 @@ export async function pauseAction(form: FormData): Promise<void> {
   const v = formValues(form);
   const path = `/payments/${v.tenancyId}`;
   if (v.do === "resume") {
-    await prisma.rentPause.deleteMany({ where: { tenancyId: v.tenancyId ?? "", agencyId: user.agencyId } });
-    await prepareMessages(user.agencyId);
+    await resumeMessages(user.agencyId, v.tenancyId ?? "");
     await recordAudit(user, { action: "payments.resume", summary: "Started late-rent messages again", targetType: "tenancy", targetId: v.tenancyId });
     back(path, { ok: "Messages can go again." });
   }

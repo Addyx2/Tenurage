@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { after, before, mock, test } from "node:test";
 
 import { prisma } from "@/lib/db";
+import { CHANGES, READS, runChange, swarmpCtx } from "@/lib/office";
 
 import { addStatement, confirmBank, finishBank, followAccount, linkBank, readBanks, tickPayments, unlinkBank } from "./bank";
 import { landlordRent } from "./landlords";
@@ -31,6 +32,7 @@ const OWNER = "+447700900932";
 
 const tx = (date: string, amount: number, description: string, name?: string): Tx => ({ date: `${date}T00:00:00Z`, amount, currency: "GBP", status: "BOOKED", description, payerDetails: name ? { name } : undefined });
 const on = (day: string, time = "12:00") => mock.timers.setTime(Date.parse(`${day}T${time}:00Z`));
+const office = (id = agencyId) => ({ agencyId: id, user: { ...user, email: "alex@rent.test", agencyId: id, role: "NEGOTIATOR" } });
 const ready = () => prisma.rentMessage.findMany({ where: { agencyId, status: "READY" }, orderBy: { audience: "asc" } });
 
 before(async () => {
@@ -135,7 +137,7 @@ test("late rent waits for approval, and is texted once", async () => {
   assert.equal((await sendRentMessage(agencyId, m!.id, user)).ok, false, "not at night");
   on("2026-12-04");
   assert.equal((await sendRentMessage(other, m!.id, user)).ok, false, "not another agency's");
-  const both = await Promise.all([sendRentMessage(agencyId, m!.id, user), sendRentMessage(agencyId, m!.id, user)]);
+  const both = await Promise.all([sendRentMessage(agencyId, m!.id, user), runChange("send_rent_text", { messageId: m!.id, text: m!.body }, office())]);
   assert.equal(both.filter((r) => r.ok).length, 1, "pressing twice sends once");
   assert.deepEqual([texts.length, texts[0]!.to], [1, LIN]);
   assert.match(texts[0]!.body, /^Rent Test: Hi Grace, the rent of £1,850 for 3 Ashley Hill was due on 1 December/);
@@ -166,6 +168,27 @@ test("a pause stops messages until it ends", async () => {
   on("2026-12-11");
   await readBanks(agencyId);
   assert.equal((await ready()).length, 2);
+});
+
+test("asked, Swarmp says who's late, shows the whole text, and needs someone to approve it", async () => {
+  const rent = async () => (await READS.rent!.run({ owing: true }, office())) as { tenancies: { tenancyId: string; owed: string; textsWaiting: { messageId: string; text: string }[] }[] };
+  const row = (await rent()).tenancies.find((t) => t.tenancyId === lin)!;
+  assert.equal(row.owed, "£850");
+  assert.equal(row.textsWaiting.length, 2);
+  const [m] = row.textsWaiting;
+  const send = { messageId: m!.messageId, text: m!.text };
+  assert.ok((await CHANGES.send_rent_text!.describe(send, office()))!.includes(m!.text));
+  assert.equal(await CHANGES.send_rent_text!.describe(send, office(other)), null);
+  assert.equal((await runChange("send_rent_text", send, swarmpCtx(agencyId))).ok, false, "not by itself");
+  assert.equal((await runChange("send_rent_text", send, office(other))).ok, false);
+  assert.equal((await runChange("pause_rent_texts", { tenancyId: lin, reason: "x" }, office(other))).ok, false);
+  assert.ok((await runChange("pause_rent_texts", { tenancyId: lin, reason: "Agreed a plan" }, office())).ok);
+  assert.equal((await ready()).length, 0);
+  assert.equal((await runChange("resume_rent_texts", { tenancyId: lin }, office(other))).ok, false);
+  assert.ok((await runChange("resume_rent_texts", { tenancyId: lin }, office())).ok);
+  assert.equal((await ready()).length, 2);
+  const { landlords } = (await READS.landlord_rent!.run({}, office())) as { landlords: { name: string }[] };
+  assert.deepEqual(landlords.map((l) => l.name), ["Ada Okoro"]);
 });
 
 test("switched on, Swarmp sends them itself, and tells the landlord when it's in", async () => {

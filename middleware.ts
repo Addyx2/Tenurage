@@ -3,8 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "./lib/constants";
 import { siteFor, staysOnMarketing } from "./lib/hosts";
 
-// The office app needs a session; texts, webhooks and the health check don't.
-const PROTECTED = ["/today", "/launchpad", "/properties", "/applicants", "/viewings", "/push", "/swarmp", "/bot", "/reception", "/docs", "/integrations", "/settings", "/account", "/import", "/compliance", "/teamline", "/payments"];
+// The office app needs a session; texts, webhooks, shared tours and the health check don't.
+const PROTECTED = ["/today", "/launchpad", "/properties", "/applicants", "/listings", "/teamline", "/partners", "/calendar", "/maintenance", "/legals", "/disposition", "/viewings", "/push", "/swarmp", "/bot", "/reception", "/docs", "/integrations", "/settings", "/account", "/import", "/compliance", "/walkthroughs", "/payments"];
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -27,5 +27,5 @@ export function middleware(request: NextRequest) {
 export const config = {
   // Everything except Next's own files, and files kept in Docs: those check who's
   // asking themselves, and Next cuts uploads short when they pass through here.
-  matcher: ["/((?!_next/|favicon.ico|api/files).*)"],
+  matcher: ["/((?!_next/|favicon.ico|api/files|api/walkthroughs).*)"],
 };

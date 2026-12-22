@@ -21,8 +21,8 @@ import { addDays, londonDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { draftAction } from "../../docs/actions";
+import { bookViewingAction, cancelViewingAction, moveViewingAction } from "../../calendar/viewing-actions";
 import { fillViewingsAction, stopFillingAction } from "../../push/actions";
-import { bookViewingAction, cancelViewingAction, moveViewingAction } from "../../viewings/actions";
 import { addSlotsAction, removeSlotAction, setPropertyStatusAction } from "../actions";
 
 export const dynamic = "force-dynamic";
