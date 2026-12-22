@@ -55,7 +55,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                         <div className="flex flex-wrap items-start justify-end gap-1.5">
                         {m.deactivatedAt ? null : <MemberLink id={m.id} />}
                         <form action={updateMemberAction} className="flex justify-end gap-1.5">
-                          <input type="hidden" name="id" value={m.id} />
+                          <input type="hidden" name="recordId" value={m.id} />
                           {m.deactivatedAt ? <button name="op" value="reactivate" className={small}>Reactivate</button> : <>
                             <button name="op" value={m.role === "ADMIN" ? "NEGOTIATOR" : "ADMIN"} className={small}>Make {m.role === "ADMIN" ? "negotiator" : "admin"}</button>
                             <button name="op" value="deactivate" className={`${small} hover:border-red-300 hover:text-red-700`}>Deactivate</button>

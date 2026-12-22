@@ -24,7 +24,7 @@ export async function savePropertyAction(prev: FormState, form: FormData): Promi
   const parsed = propertySchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the details", values: Object.fromEntries([...form].map(([k, v]) => [k, String(v)])), attempt: (prev.attempt ?? 0) + 1 };
   const d = parsed.data;
-  const id = String(form.get("id") ?? "");
+  const id = String(form.get("recordId") ?? "");
   if (id && !(await prisma.property.findFirst({ where: { id, agencyId: user.agencyId }, select: { id: true } }))) return { error: "That property isn't there any more." };
   const data = {
     market: d.market,
