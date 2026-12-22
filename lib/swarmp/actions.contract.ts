@@ -173,6 +173,7 @@ test("another agency's records can't be read, proposed or changed", async () => 
     set_property_status: { propertyId, status: "SOLD" },
     update_applicant: { applicantId, notes: "x" },
     set_applicant_status: { applicantId, status: "ARCHIVED" },
+    set_applicant_on_listing: { propertyId, applicantId, on: true },
     log_repair: { propertyId, title: "x", urgency: "ROUTINE" },
     record_offer: { propertyId, applicantId, amount: 1 },
     add_tenancy: { propertyId, tenants: "x", rent: 1, startOn: soon },

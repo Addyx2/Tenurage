@@ -10,6 +10,7 @@ const address = { property: { select: { address: true } } } as const;
 const RECORDS: Record<string, Look> = {
   properties: async (agencyId, id) => prisma.property.findFirst({ where: { id, agencyId } }).then((p) => p && `the property ${p.address} (propertyId ${id})`),
   applicants: async (agencyId, id) => prisma.applicant.findFirst({ where: { id, agencyId } }).then((a) => a && `the applicant ${a.firstName} ${a.lastName} (applicantId ${id})`),
+  listings: async (agencyId, id) => prisma.property.findFirst({ where: { id, agencyId } }).then((p) => p && `who's interested in ${p.address} (propertyId ${id})`),
   partners: async (agencyId, id) => prisma.partner.findFirst({ where: { id, agencyId } }).then((p) => p && `the partner ${p.name} (partnerId ${id})`),
   reception: async (agencyId, id) => prisma.enquiry.findFirst({ where: { id, agencyId } }).then((e) => e && `an enquiry from ${e.name || "someone"} (enquiryId ${id})`),
   maintenance: async (agencyId, id) => prisma.repair.findFirst({ where: { id, agencyId }, include: address }).then((r) => r && `the repair "${r.title}" at ${r.property.address} (repairId ${id})`),
@@ -28,7 +29,7 @@ const LEGALS: Record<string, Look> = {
   other: async (agencyId, id) => prisma.legalMatter.findFirst({ where: { id, agencyId } }).then((m) => m && `the legal record "${m.title}"`),
 };
 
-const PAGES: Record<string, string> = { today: "Today", properties: "Properties", listings: "Listings", teamline: "Teamline", partners: "Partners", calendar: "the Calendar", reception: "Reception", maintenance: "Maintenance", compliance: "Compliance", legals: "Legals", payments: "Payments", disposition: "Disposition", applicants: "Applicants", push: "Swarmp Push", docs: "Docs", integrations: "Integrations", settings: "Settings", import: "Import", account: "their account", skills: "Skills", walkthroughs: "Walkthroughs" };
+const PAGES: Record<string, string> = { today: "Today", properties: "Properties", listings: "Listings", teamline: "Teamline", partners: "Partners", calendar: "the Calendar", reception: "Reception", maintenance: "Maintenance", compliance: "Compliance", legals: "Legals", payments: "Payments", disposition: "Disposition", applicants: "Applicants", push: "Swarmp Push", docs: "Docs", cornerstone: "Docs in Cornerstone", integrations: "Integrations", settings: "Settings", import: "Import", account: "their account", skills: "Skills", walkthroughs: "Walkthroughs" };
 
 /** "the property 14 Cotham Grove (propertyId …), in Properties", or null when there's nothing worth saying. */
 export async function onScreen(agencyId: string, page: string | undefined): Promise<string | null> {

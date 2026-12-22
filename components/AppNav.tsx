@@ -3,7 +3,7 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Box, CalendarDays, ConciergeBell, FileText, Handshake, Home, KeyRound, Megaphone, MessageSquare, Plug, PoundSterling, Scale, Settings, ShieldCheck, Sparkles, Sun, Upload, UserSearch, UsersRound, Wrench } from "lucide-react";
+import { Box, CalendarDays, ConciergeBell, FileText, Handshake, Home, KeyRound, Megaphone, Plug, PoundSterling, Scale, Settings, ShieldCheck, Sparkles, Sun, Upload, UsersRound, Wrench } from "lucide-react";
 
 import { CATEGORIES } from "@/lib/compliance";
 import { TEAMLINE } from "@/lib/reception/triage";
@@ -18,6 +18,8 @@ interface NavLink {
   also?: string[];
   /** Its own pages, listed under it while you're there. The first is its main screen. */
   pages?: { href: string; label: string }[];
+  /** Its pages are features of their own, so they're always listed, on phones too. */
+  open?: boolean;
 }
 
 const LEGALS_PAGES = [
@@ -40,18 +42,19 @@ const NAV: { title?: string; links: NavLink[] }[] = [
   {
     links: [
       { href: "/today", label: "Today", icon: Sun, also: ["/launchpad"] },
-      { href: "/swarmp", label: ASSISTANT, icon: Sparkles, also: ["/skills"], pages: [{ href: "/swarmp", label: "Chat" }, { href: "/skills", label: "Skills" }] },
+      { href: "/swarmp", label: ASSISTANT, icon: Sparkles, also: ["/push", "/skills"], open: true, pages: [{ href: "/swarmp", label: "Chat" }, { href: "/push", label: "Swarmp Push" }, { href: "/skills", label: "Skills" }] },
     ],
   },
   {
     title: "Cornerstone",
     links: [
       { href: "/properties", label: "Properties", icon: Home },
-      { href: "/listings", label: "Listings", icon: Megaphone },
+      { href: "/listings", label: "Listings", icon: Megaphone, also: ["/applicants"], open: true, pages: [{ href: "/listings", label: "All listings" }, { href: "/applicants", label: "Applicants" }] },
       { href: "/teamline/inbox", label: TEAMLINE, icon: UsersRound, also: ["/teamline"] },
       { href: "/partners", label: "Partners", icon: Handshake },
       { href: "/calendar", label: "Calendar", icon: CalendarDays },
       { href: "/disposition", label: "Disposition", icon: KeyRound, pages: DISPOSITION_PAGES },
+      { href: "/cornerstone/docs", label: "Docs", icon: FileText },
     ],
   },
   {
@@ -61,12 +64,6 @@ const NAV: { title?: string; links: NavLink[] }[] = [
       { href: "/compliance", label: "Compliance", icon: ShieldCheck, pages: [{ href: "/compliance", label: "Due" }, ...CATEGORIES.map((c) => ({ href: `/compliance/${c.slug}`, label: c.label }))] },
       { href: "/legals", label: "Legals", icon: Scale, pages: LEGALS_PAGES },
       { href: "/payments", label: "Payments", icon: PoundSterling, pages: [{ href: "/payments", label: "Rent" }, { href: "/payments/match", label: "To match" }, { href: "/payments/landlords", label: "Landlords" }, { href: "/payments/banks", label: "Bank accounts" }] },
-    ],
-  },
-  {
-    links: [
-      { href: "/applicants", label: "Applicants", icon: UserSearch },
-      { href: "/push", label: "Swarmp Push", icon: MessageSquare },
       { href: "/walkthroughs", label: "Walkthroughs", icon: Box },
       { href: "/docs", label: "Docs", icon: FileText },
     ],
@@ -106,7 +103,7 @@ export function SideNav({ admin, waiting }: { admin: boolean; waiting: Waiting }
                     {l.label}
                     <Count n={waiting[l.href]} />
                   </Link>
-                  {l.pages && on ? (
+                  {l.pages && (on || l.open) ? (
                     <ul className="my-1 ml-[21px] border-l border-slate-200 pl-3">
                       {l.pages.map((p) => {
                         const here = p.href === l.href ? pathname === p.href : under(pathname, p.href);
@@ -127,8 +124,8 @@ export function SideNav({ admin, waiting }: { admin: boolean; waiting: Waiting }
 const TABS = [
   { href: "/today", label: "Today", icon: Sun, also: ["/launchpad"] },
   { href: "/properties", label: "Properties", icon: Home },
-  { href: "/applicants", label: "Applicants", icon: UserSearch },
-  { href: "/swarmp", label: ASSISTANT, icon: Sparkles, ai: true },
+  { href: "/listings", label: "Listings", icon: Megaphone, also: ["/applicants"] },
+  { href: "/swarmp", label: ASSISTANT, icon: Sparkles, also: ["/push", "/skills"], ai: true },
 ];
 
 /** Phones and tablets: four tabs along the bottom. */
@@ -166,10 +163,15 @@ export function AccountMenu({ initials, name, agency, admin, waiting, signOut }:
           <p className="truncate text-xs text-slate-500">{agency}</p>
         </div>
         <div className="lg:hidden">
-          {groupsFor(admin).map((g) => ({ ...g, links: g.links.filter((l) => !TABS.some((t) => t.href === l.href)) })).filter((g) => g.links.length).map((g) => (
+          {groupsFor(admin).map((g) => ({ ...g, links: g.links.filter((l) => l.open || !TABS.some((t) => t.href === l.href)) })).filter((g) => g.links.length).map((g) => (
             <div key={g.links[0]!.href} className="mt-1 border-t border-slate-100 pt-1">
               {g.title ? <p className="px-3 pb-0.5 pt-2 text-xs font-medium text-slate-500">{g.title}</p> : null}
-              <ul aria-label={g.title}>{g.links.map((l) => <li key={l.href}>{item(l)}</li>)}</ul>
+              <ul aria-label={g.title}>{g.links.map((l) => (
+                <li key={l.href}>
+                  {item(l)}
+                  {l.open ? <ul className="ml-3 border-l border-slate-200 pl-1">{l.pages?.slice(1).map((p) => <li key={p.href}>{item(p)}</li>)}</ul> : null}
+                </li>
+              ))}</ul>
             </div>
           ))}
         </div>

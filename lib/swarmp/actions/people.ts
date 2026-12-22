@@ -3,6 +3,7 @@ import { saveApplicant } from "@/lib/applicants";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { slotLabel } from "@/lib/linkbot/campaign";
+import { couldSuit, interestedIn, setOnListing } from "@/lib/listing-applicants";
 import { matches, money } from "@/lib/matching";
 import { PARTNER_KINDS, partnerTrade } from "@/lib/partners";
 import { archivePartner, savePartner } from "@/lib/partners-store";
@@ -10,7 +11,7 @@ import { callPerson, textPerson, type From } from "@/lib/push/push";
 import { bool, id, int, oneOf, optional, shape, str } from "@/lib/schema";
 
 import { asValues, details, done, from, over, refused, type Actor, type Change, type OfficeCtx } from "../action";
-import { applicantName, at, partnerName, whoLine, whoTo } from "./common";
+import { addressOf, applicantName, at, partnerName, whoLine, whoTo } from "./common";
 
 // Applicants, partners, and texting and calling anyone.
 
@@ -65,6 +66,22 @@ export const peopleReads: Record<string, Tool<OfficeCtx>> = {
       const where = { agencyId: ctx.agencyId, status: String(status ?? "ACTIVE"), ...(market ? { market: String(market) } : {}) };
       const [total, rows] = await Promise.all([prisma.applicant.count({ where }), prisma.applicant.findMany({ where, orderBy: { updatedAt: "desc" }, take: 40 })]);
       return { total, showing: rows.length, applicants: rows.map((a) => ({ applicantId: a.id, name: `${a.firstName} ${a.lastName}`, wants: `${a.market === "SALE" ? "buy" : "rent"}, ${a.minBedrooms}+ beds, up to ${money(a.maxPrice, a.market)}, ${a.areas.join(", ") || "anywhere"}`, stage: a.offerStage })) };
+    },
+  },
+  listing_applicants: {
+    description: "Who's interested in one listing and how far along they are, keenest first, and the other active applicants it would suit.",
+    input: shape({ propertyId: id("Property id") }),
+    run: async ({ propertyId }, ctx) => {
+      const p = await prisma.property.findFirst({ where: { id: String(propertyId), agencyId: ctx.agencyId } });
+      if (!p) return { error: "Not found" };
+      const [on, active] = await Promise.all([interestedIn(ctx.agencyId, [p.id]).then((m) => m.get(p.id)!), prisma.applicant.findMany({ where: { agencyId: ctx.agencyId, status: "ACTIVE", market: p.market } })]);
+      const suit = couldSuit(p, active, on);
+      return {
+        listing: p.address,
+        interested: on.length,
+        applicants: on.slice(0, 40).map((i) => ({ ...(i.applicantId ? { applicantId: i.applicantId } : { notAnApplicantYet: true, ...(i.enquiryId ? { enquiryId: i.enquiryId } : {}) }), name: i.name, how: i.how, wants: i.wants })),
+        couldAlsoSuit: suit.slice(0, 15).map((a) => ({ applicantId: a.id, name: `${a.firstName} ${a.lastName}` })),
+      };
     },
   },
   partners: {
@@ -159,6 +176,16 @@ export const peopleChanges: Record<string, Change> = {
       const r = await prisma.applicant.updateMany({ where: { id: String(i.applicantId), agencyId: ctx.agencyId }, data: { status: String(i.status) } });
       return r.count ? done("Done.") : refused("That applicant isn't there any more.");
     },
+  },
+  set_applicant_on_listing: {
+    description: "Put an applicant on a listing they're interested in, or take off one the office put there. Enquiring, viewing or offering puts them on by itself.",
+    input: shape({ propertyId: id("Property id"), applicantId: id("Applicant id"), on: bool("True to put them on, false to take them off") }),
+    logged: true,
+    describe: async (i, ctx) => {
+      const [who, where] = await Promise.all([applicantName(ctx.agencyId, i.applicantId), addressOf(ctx.agencyId, i.propertyId)]);
+      return who && where && `${i.on ? "put" : "take"} ${who} ${i.on ? "on" : "off"} the listing at ${where}`;
+    },
+    run: async (i, ctx) => from(await setOnListing(ctx.user, String(i.propertyId), String(i.applicantId), !!i.on), "Done.", (x) => `/listings/${x}/applicants`),
   },
   add_partner: {
     description: "Add an outside person or firm the agency works with, such as a contractor.",

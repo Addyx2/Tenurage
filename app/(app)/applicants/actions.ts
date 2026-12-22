@@ -7,6 +7,7 @@ import { saveApplicant } from "@/lib/applicants";
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { setOnListing } from "@/lib/listing-applicants";
 import { cancelBooking } from "@/lib/viewings";
 
 export interface FormState {
@@ -21,6 +22,7 @@ export async function saveApplicantAction(prev: FormState, form: FormData): Prom
   const values = Object.fromEntries([...form].map(([k, v]) => [k, String(v)]));
   const r = await saveApplicant(user, values);
   if (!r.ok) return { error: r.error, values, attempt: (prev.attempt ?? 0) + 1 };
+  if (values.listingId && !values.recordId) redirect(`/listings/${encodeURIComponent(values.listingId)}/applicants`);
   redirect(values.enquiryId && !values.recordId ? `/reception/${values.enquiryId}` : `/applicants/${r.id}`);
 }
 
@@ -43,6 +45,17 @@ export async function setApplicantStageAction(form: FormData): Promise<void> {
   if (r.count) await recordAudit(user, { action: "applicant.stage", summary: stage ? `Moved an applicant to ${stage === "OFFER" ? "offer" : "let/sold"}` : "Moved an applicant back to their viewings stage", targetType: "applicant", targetId: id });
   revalidatePath(`/applicants/${id}`);
   revalidatePath("/applicants");
+}
+
+/** Puts an applicant on a listing, or takes off one the office put there. */
+export async function setOnListingAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const propertyId = String(form.get("propertyId") ?? "");
+  const r = await setOnListing(user, propertyId, String(form.get("applicantId") ?? ""), form.get("on") === "yes");
+  const page = `/listings/${encodeURIComponent(propertyId)}/applicants`;
+  if (!r.ok) redirect(`${page}?error=${encodeURIComponent(r.error)}`);
+  revalidatePath(page);
+  redirect(page);
 }
 
 /** Erases someone who asks for it: their record, texts and invitations, and any booking they hold. */

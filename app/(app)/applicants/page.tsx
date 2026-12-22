@@ -11,20 +11,23 @@ import { money } from "@/lib/matching";
 import { STAGES, STAGE_TITLES, stageOf, type Stage } from "@/lib/pipeline";
 import { cn } from "@/lib/utils";
 
+import { ByListing } from "./ByListing";
+
 export const metadata = { title: "Applicants" };
 export const dynamic = "force-dynamic";
 
 const slot = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-export default async function ApplicantsPage({ searchParams }: { searchParams: Promise<{ stage?: string; deleted?: string }> }) {
+export default async function ApplicantsPage({ searchParams }: { searchParams: Promise<{ stage?: string; view?: string; deleted?: string }> }) {
   const user = await requireUser();
-  const { stage: only, deleted } = await searchParams;
+  const { stage: only, view, deleted } = await searchParams;
   const now = new Date();
   const applicants = await prisma.applicant.findMany({
     where: { agencyId: user.agencyId, status: { not: "ARCHIVED" } },
     include: { viewings: { where: { status: { in: ["BOOKED", "DONE", "NO_SHOW"] } }, include: { property: true }, orderBy: { startAt: "desc" } } },
     orderBy: { updatedAt: "desc" },
   });
+  const byStage = view === "stage" || !!only;
   const columns = new Map<Stage, typeof applicants>(STAGES.map((s) => [s, []]));
   for (const a of applicants) columns.get(stageOf(a, now))!.push(a);
   const shown = STAGES.filter((s) => !only || only === s);
@@ -41,9 +44,13 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
         <EmptyState icon={Users} title="No applicants yet" description="Add one, import a spreadsheet, or connect Reapit to bring yours in." action={<Link href="/applicants/new" className={buttonClass}>Add an applicant</Link>} />
       ) : (
         <>
+          <nav aria-label="Applicants" className="mb-5 flex gap-1.5">
+            {([["/applicants", "By listing", !byStage], ["/applicants?view=stage", "By stage", byStage]] as const).map(([href, label, on]) => <Link key={href} href={href} aria-current={on ? "page" : undefined} className={cn("shrink-0 rounded-full px-3.5 py-1.5 text-sm", on ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900")}>{label}</Link>)}
+          </nav>
+          {byStage ? <>
           {/* Phones: one stage at a time. */}
           <nav aria-label="Stages" className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:hidden">
-            <Link href="/applicants" className={cn("shrink-0 rounded-full px-3.5 py-1.5 text-sm", !only ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600")}>All</Link>
+            <Link href="/applicants?view=stage" className={cn("shrink-0 rounded-full px-3.5 py-1.5 text-sm", !only ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600")}>All</Link>
             {STAGES.map((s) => (
               <Link key={s} href={`/applicants?stage=${s}`} className={cn("shrink-0 rounded-full px-3.5 py-1.5 text-sm", only === s ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600")}>
                 {STAGE_TITLES[s]} <span className="opacity-60">{columns.get(s)!.length}</span>
@@ -86,6 +93,7 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
               </section>
             ))}
           </div>
+          </> : <ByListing agencyId={user.agencyId} applicants={applicants} />}
         </>
       )}
     </>
