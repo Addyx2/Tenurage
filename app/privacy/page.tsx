@@ -15,7 +15,7 @@ export default function PrivacyPage() {
       <Section title="If an agency has texted you">
         <p>Estate and letting agencies use Tenurage to keep their records and to text people about viewings. If you&apos;re looking to rent or buy, <strong>the agency decides what is held about you and why</strong>. It is the &ldquo;controller&rdquo; of your information, and we handle it on the agency&apos;s instructions.</p>
         <p>Ask the agency to see, correct or delete your details; its own privacy policy explains how it uses them. If you write to us instead, we&apos;ll pass your request to the agency. To stop the texts, reply <strong>STOP</strong>.</p>
-        <p>An agency may hold your name, mobile, email, what you&apos;re looking for and your budget, its notes, your viewings and feedback, the texts between you, and what was said to you and what you answered when Swarmp Push rang you (in writing; calls aren&apos;t recorded). Some replies are written by an AI assistant called Swarmp Push, or by the name the agency has given it. It suggests viewings by comparing your budget, bedrooms and areas with the agency&apos;s properties. It can&apos;t accept an offer or decide whether you get a property: people at the agency do that.</p>
+        <p>An agency may hold your name, mobile, email, documents and photos to do with you, what you&apos;re looking for and your budget, its notes, your viewings and feedback, the texts between you, and what was said to you and what you answered when Swarmp Push rang you (in writing; calls aren&apos;t recorded). Some replies are written by an AI assistant called Swarmp Push, or by the name the agency has given it. It suggests viewings by comparing your budget, bedrooms and areas with the agency&apos;s properties. It can&apos;t accept an offer or decide whether you get a property: people at the agency do that.</p>
       </Section>
 
       <Section title="If you work at an agency that uses Tenurage">
@@ -40,7 +40,7 @@ export default function PrivacyPage() {
       <Section id="suppliers" title="Who else handles it">
         <p>These suppliers handle information for us, only to run Tenurage:</p>
         <ul>
-          <li><strong>Vercel:</strong> hosts the site and app, in the United States.</li>
+          <li><strong>Vercel:</strong> hosts the site and app, in the United States, and stores the files agencies keep in Docs, in the UK.</li>
           <li><strong>Neon:</strong> hosts the database, in the United States.</li>
           <li><strong>Twilio:</strong> carries texts and automated calls, turns spoken answers into writing and provides phone numbers.</li>
           <li><strong>Yapily Connect:</strong> if your agency links its bank, reads the accounts it chooses, under its own authorisation from the Financial Conduct Authority. We keep money coming in, with the payer&apos;s name and reference, to match it to rent. We don&apos;t keep money going out, and can&apos;t move money.</li>

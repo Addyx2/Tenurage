@@ -7,3 +7,6 @@ next-env.d.ts
 .vercel
 test-results
 playwright-report
+
+# Files uploaded in development
+.files

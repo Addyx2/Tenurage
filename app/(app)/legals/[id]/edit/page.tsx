@@ -29,7 +29,7 @@ export default async function EditTenancyPage({ params }: { params: Promise<{ id
   return (
     <>
       <PageTitle title={street(t.property.address)} subtitle="Edit the tenancy" />
-      <Card className="max-w-2xl p-6"><TenancyForm tenancyId={t.id} initial={initial} today={londonDay()} /></Card>
+      <Card className="max-w-2xl p-6"><TenancyForm tenancyId={t.id} propertyId={t.propertyId} initial={initial} today={londonDay()} /></Card>
     </>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 
+import { DocumentField } from "@/components/files/DocumentField";
 import { buttonClass, inputClass, labelClass } from "@/components/ui";
 import { addMonths, dayLabel, isDay } from "@/lib/compliance";
 import type { FormState } from "@/lib/form-state";
@@ -9,7 +10,7 @@ import { earliestPossession, earliestRent, FORMS_URL, GROUNDS, GROUNDS_URL, next
 
 import { saveNoticeAction } from "../../actions";
 
-interface Props { tenancyId: string; facts: TenancyDates; today: string; unprotected: boolean }
+interface Props { tenancyId: string; propertyId: string; facts: TenancyDates; today: string; unprotected: boolean }
 
 export function NoticeForm(props: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveNoticeAction, {});
@@ -22,7 +23,7 @@ const HELP: Record<NoticeKind, React.ReactNode> = {
   TENANT: <>Two months is the usual notice, unless the agreement says less or the landlord agrees.</>,
 };
 
-function Fields({ tenancyId, facts, today, unprotected, state, action, pending }: Props & { state: FormState; action: (form: FormData) => void; pending: boolean }) {
+function Fields({ tenancyId, propertyId, facts, today, unprotected, state, action, pending }: Props & { state: FormState; action: (form: FormData) => void; pending: boolean }) {
   const v = state.values ?? {};
   const [kind, setKind] = useState<NoticeKind>((v.kind as NoticeKind) || "RENT");
   const [servedOn, setServedOn] = useState(v.servedOn || today);
@@ -68,7 +69,7 @@ function Fields({ tenancyId, facts, today, unprotected, state, action, pending }
         <div><label className={labelClass} htmlFor="servedOn">{kind === "TENANT" ? "Day they gave it" : "Day you gave it"}</label><input id="servedOn" name="servedOn" type="date" required max={today} value={servedOn} onChange={(e) => { setServedOn(e.target.value); setPicked(""); }} className={`mt-1 ${inputClass}`} />{kind !== "TENANT" ? <p className="mt-1 text-xs text-slate-500">If it was posted, use the day it arrived.</p> : null}</div>
         <div><label className={labelClass} htmlFor="effectiveOn">{NOTICE_KINDS[kind].effective}</label><input id="effectiveOn" name="effectiveOn" type="date" required value={picked || suggested} onChange={(e) => setPicked(e.target.value)} aria-describedby="effective-hint" className={`mt-1 ${inputClass}`} /><p id="effective-hint" className="mt-1 text-xs text-slate-500">{hint}</p></div>
       </div>
-      <div><label className={labelClass} htmlFor="link">Link to the notice (optional)</label><input id="link" name="link" type="url" placeholder="https://…" defaultValue={v.link} className={`mt-1 ${inputClass}`} /></div>
+      <DocumentField label="The notice (optional)" initial={v.link} source="legals" propertyId={propertyId} />
       <div><label className={labelClass} htmlFor="notes">Notes (optional)</label><textarea id="notes" name="notes" rows={2} maxLength={2000} defaultValue={v.notes} placeholder="How it was given, and who by" className={`mt-1 ${inputClass}`} /></div>
       {state.error && kind === v.kind ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       <button disabled={pending} className={buttonClass}>{pending ? "Saving…" : "Record it"}</button>

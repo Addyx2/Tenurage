@@ -13,7 +13,7 @@ The AI-run estate and letting agency, part of Aultrum.
 - **Teamline inbox and chat**: what needs a person lands in the inbox, for one of the staff or whoever's free, and colleagues chat with the whole office, one to one or in groups. Anything that hands work to a person calls `sendToInbox` in `lib/teamline/inbox.ts`.
 - **Swarmp Push** (once Linkbot; the code still says `linkbot`): texts and calls people for the office: Teamline, applicants, partners or any UK number (`lib/push`). A call says it's automated, waits for 1, reads the office's message, and takes an answer in words or puts them through to the office phone. A colleague's answer goes back to whoever asked; anyone else's lands in Reception. It also texts matched applicants about viewings in waves, books the first to reply YES, sends reminders and asks how it went. The office can text it too; anything that changes something waits for YES and a code.
 - **Swarmp**: ask about the agency in plain English; changes it proposes wait for your approval.
-- **Docs**: drafts particulars, viewing confirmations and letters. What Tenurage doesn't hold is left as `[add …]`, never guessed. No tenancy agreements or legal notices.
+- **Docs**: everything the agency keeps: photos, tour videos, certificates, files from Swarmp, and documents written here. Drafts particulars, viewing confirmations and letters. What Tenurage doesn't hold is left as `[add …]`, never guessed. No tenancy agreements or legal notices.
 - **Compliance**: for properties to let in England: gas, electrical, EPC, alarms, licences, the rental register, and the agency's own memberships. Opens on what's due. The rules and their GOV.UK and HSE sources are in `lib/compliance.ts`; a date or rule that changes is changed there. Anything that belongs to a tenancy is in Legals.
 - **Maintenance**: repairs, from the report to fixed, each with a history. Opened by hand or from a repair in Reception, then given to a partner or someone in Teamline and booked in. The targets (1, 7 and 28 days) are Tenurage's own, in `lib/maintenance/rules.ts`, not the law.
 - **Legals**: tenancies in England and what each still needs: right to rent, written terms, the deposit, and the dates on rent increases, notices to leave and tenants' notices. It keeps dates and refuses ones that are too soon; it doesn't write notices or give advice. The rules and their GOV.UK sources are in `lib/legals/rules.ts`.
@@ -46,11 +46,15 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:contract`
 | `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` | Recommended: a Twilio API key (Console → Account → API keys & tokens → Create API key, Standard). Requests to Twilio use it instead of the auth token, which then only checks incoming texts. |
 | `TWILIO_FROM` | Optional: a shared number to text from until an agency's own number is bought. |
 | `ANTHROPIC_API_KEY` | Swarmp, Swarmp Push's replies, and AI-written Docs. Without it, the rest still works. |
+| `BLOB_READ_WRITE_TOKEN` | Files in Docs. Vercel adds it when a **private** Blob store is connected to the project. Without it, uploads are off in production; in development, files go in `.files` (or `FILES_DIR`). |
+| `FILES_LIMIT_GB` | Optional: the most all agencies' files can take up together. It's 0.9 unless set, because Vercel's free plan locks every file for 30 days past 1 GB. Raise it on a paid plan. Each agency can have 5 GB. |
 | `YAPILY_APP_ID`, `YAPILY_APP_SECRET` | Linking agencies' banks in Payments, from the application in the Yapily Console. Without them, agencies upload statements. |
 | `CRON_SECRET` | Runs `/api/cron/linkbot` on the schedule in `vercel.json`: once a day, the most Vercel's Hobby plan allows. On Pro, change it to `*/5 * * * *`, so waves and reminders go out on time when nobody has Tenurage open. The same run does the daily Reapit sync and reads linked banks. |
 | `LINKBOT_NUMBERS_PER_DAY` | Optional: the most phone numbers bought in a day, across all agencies (20). |
 | `PUSH_PER_DAY` | Optional: the most calls an agency can have made in a day, and the most texts to people who aren't in Teamline or applicants (50 each). |
 | `PREVIEW_MIGRATIONS` | Previews never migrate the database, because Vercel gives them the production one. Set to `true` only once previews have a database of their own. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Password links by email, and emailing the office when an applicant asks for them. Without them, an admin copies a password link from Settings, and messages show on Today. |
+
+When you delete an agency by hand, delete its files too: they're in the Blob store, in the folder named with the agency's id.
 
 Reapit credentials are per agency, entered by an admin under Integrations, and stored encrypted.

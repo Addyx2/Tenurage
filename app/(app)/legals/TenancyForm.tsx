@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { DocumentField } from "@/components/files/DocumentField";
 import { buttonClass, inputClass, labelClass } from "@/components/ui";
 import type { FormState } from "@/lib/form-state";
 
@@ -9,7 +10,7 @@ import { saveTenancyAction } from "./actions";
 
 const legend = "col-span-full border-t border-slate-200 pt-5 text-[15px] font-semibold";
 
-export function TenancyForm({ properties, initial = {}, tenancyId, dealId, today }: { properties?: { id: string; address: string }[]; initial?: Record<string, string>; tenancyId?: string; dealId?: string; today: string }) {
+export function TenancyForm({ properties, initial = {}, tenancyId, dealId, propertyId, today }: { properties?: { id: string; address: string }[]; initial?: Record<string, string>; tenancyId?: string; dealId?: string; propertyId?: string; today: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveTenancyAction, {});
   const v = (name: string) => state.values?.[name] ?? initial[name] ?? "";
   const field = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, hint?: string) => (
@@ -47,7 +48,7 @@ export function TenancyForm({ properties, initial = {}, tenancyId, dealId, today
       {field("depositScheme", "Scheme and reference", { maxLength: 120 })}
       {field("depositInfoOn", "Details given to the tenant", done)}
 
-      <div className="col-span-full border-t border-slate-200 pt-5">{field("link", "Link to the agreement (optional)", { type: "url", placeholder: "https://…" }, "Where you already keep it, such as Google Drive or SharePoint.")}</div>
+      <div className="col-span-full border-t border-slate-200 pt-5"><DocumentField label="The agreement (optional)" initial={v("link")} source="legals" propertyId={propertyId} /></div>
       <div className="col-span-full"><label className={labelClass} htmlFor="notes">Notes (optional)</label><textarea id="notes" name="notes" rows={2} maxLength={2000} defaultValue={v("notes")} className={`mt-1 ${inputClass}`} /></div>
       {state.error ? <p role="alert" className="col-span-full text-sm text-red-700">{state.error}</p> : null}
       <div className="col-span-full"><button disabled={pending} className={buttonClass}>{pending ? "Saving…" : tenancyId ? "Save" : "Add the tenancy"}</button></div>
