@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MessagesSquare } from "lucide-react";
 
 import { PageTitle } from "@/components/PageTitle";
 import { Avatar, ContactButtons } from "@/components/people";
@@ -7,8 +8,10 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { TEAMLINE } from "@/lib/reception/triage";
+import { teamlinePulse } from "@/lib/teamline/pulse";
 
 import { updateMemberAction } from "./actions";
+import { startChatAction } from "./chat/actions";
 import { AddMemberForm } from "./AddMemberForm";
 import { MemberLink } from "./MemberLink";
 
@@ -24,15 +27,15 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
   const { error } = await searchParams;
   const admin = user.role === "ADMIN";
   const now = new Date();
-  const [members, enquiries, events, unclaimed] = await Promise.all([
+  const [members, inbox, events, { free }] = await Promise.all([
     prisma.user.findMany({ where: { agencyId: user.agencyId, ...(admin ? {} : { deactivatedAt: null }) }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
-    prisma.enquiry.groupBy({ by: ["assigneeId"], where: { agencyId: user.agencyId, status: "TEAM", assigneeId: { not: null } }, _count: true }),
+    prisma.inboxItem.groupBy({ by: ["userId"], where: { agencyId: user.agencyId, doneAt: null, userId: { not: null } }, _count: true }),
     prisma.calendarEvent.groupBy({ by: ["userId"], where: { agencyId: user.agencyId, userId: { not: null }, endAt: { gte: now }, startAt: { lt: new Date(now.getTime() + 7 * 86_400_000) } }, _count: true }),
-    prisma.enquiry.count({ where: { agencyId: user.agencyId, status: "TEAM", assigneeId: null } }),
+    teamlinePulse(user.id, user.agencyId),
   ]);
   const active = members.filter((m) => !m.deactivatedAt);
   const former = members.filter((m) => m.deactivatedAt);
-  const enquiriesOf = (id: string) => enquiries.find((e) => e.assigneeId === id)?._count ?? 0;
+  const inboxOf = (id: string) => inbox.find((i) => i.userId === id)?._count ?? 0;
   const eventsOf = (id: string) => events.find((e) => e.userId === id)?._count ?? 0;
 
   return (
@@ -44,7 +47,7 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
         actions={admin ? <Link href="/push/settings" className={subtleButtonClass}>Set mobiles</Link> : undefined}
       />
       {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
-      {unclaimed ? <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{unclaimed} {unclaimed === 1 ? "enquiry has" : "enquiries have"} been sent to {TEAMLINE} with nobody on {unclaimed === 1 ? "it" : "them"} yet. <Link href="/reception?show=TEAM" className="font-medium underline">Open Reception</Link></p> : null}
+      {free ? <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{free} {free === 1 ? "thing is" : "things are"} in the inbox with nobody on {free === 1 ? "it" : "them"} yet. <Link href="/teamline/inbox?show=free" className="font-medium underline">Open the inbox</Link></p> : null}
 
       <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
         {active.map((m) => (
@@ -59,11 +62,14 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
               <Badge tone={m.role === "ADMIN" ? "brand" : "neutral"}>{m.role === "ADMIN" ? "Admin" : "Negotiator"}</Badge>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-sm">
-              <div><dt className="text-xs text-slate-500">Open enquiries</dt><dd className="tabular font-medium">{enquiriesOf(m.id)}</dd></div>
+              <div><dt className="text-xs text-slate-500">In their inbox</dt><dd className="tabular font-medium">{inboxOf(m.id)}</dd></div>
               <div><dt className="text-xs text-slate-500">Appointments, next 7 days</dt><dd className="tabular font-medium">{eventsOf(m.id)}</dd></div>
             </dl>
             <div className="mt-4 flex flex-wrap items-start justify-between gap-2">
-              {m.mobile && m.id !== user.id ? <ContactButtons compact push={`user:${m.id}`} phone={m.mobile} name={`${m.firstName} ${m.lastName}`} /> : <span />}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {m.mobile && m.id !== user.id ? <ContactButtons compact push={`user:${m.id}`} phone={m.mobile} name={`${m.firstName} ${m.lastName}`} /> : null}
+                {m.id !== user.id ? <form action={startChatAction}><input type="hidden" name="people" value={m.id} /><button className={`${subtleButtonClass} h-9 px-3.5 py-0 text-[13px]`}><MessagesSquare className="h-4 w-4" /> Message</button></form> : null}
+              </div>
               {admin && m.id !== user.id ? (
                 <details className="text-sm">
                   <summary className="cursor-pointer py-2 text-right text-xs text-slate-500 hover:text-slate-900">Manage access</summary>

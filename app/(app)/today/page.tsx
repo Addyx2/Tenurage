@@ -1,6 +1,6 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, ConciergeBell, Flame, Home, KeyRound, MessageSquare, Plug, Scale, ShieldCheck, Sparkles, Users, Wrench } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ConciergeBell, Flame, Home, Inbox, KeyRound, MessageSquare, MessagesSquare, Plug, Scale, ShieldCheck, Sparkles, Users, Wrench } from "lucide-react";
 
 import { AskBot } from "@/components/AskBot";
 import { Avatar, ContactButtons, Source } from "@/components/people";
@@ -15,6 +15,7 @@ import { stageOf, targetStatus } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
 import { KIND_LABEL, nameOf, type Kind } from "@/lib/reception/triage";
 import { directionsUrl } from "@/lib/media";
+import { teamlinePulse } from "@/lib/teamline/pulse";
 import { londonDayRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -111,10 +112,13 @@ export default async function TodayPage() {
     prisma.smsMessage.count({ where: { agencyId, status: "FAILED", createdAt: { gte: new Date(now.getTime() - 86_400_000) } } }),
     Promise.all([prisma.property.count({ where: { agencyId } }), prisma.applicant.count({ where: { agencyId } }), prisma.viewing.count({ where: { agencyId } })]),
   ]);
-  const [repairs, legals, deals] = await Promise.all([
+  const [repairs, legals, deals, asked, { unread }] = await Promise.all([
     prisma.repair.findMany({ where: { agencyId, status: "OPEN" }, include: { property: { select: { address: true } } }, orderBy: { createdAt: "asc" } }),
     legalItems(agencyId),
     prisma.deal.findMany({ where: { agencyId, stage: { in: ["OFFERED", "ACCEPTED"] } }, orderBy: { offeredOn: "asc" } }),
+    // Enquiries are listed on their own below.
+    prisma.inboxItem.findMany({ where: { agencyId, userId: user.id, doneAt: null, kind: { not: "enquiry" } }, orderBy: [{ urgent: "desc" }, { sentAt: "asc" }], select: { title: true, urgent: true } }),
+    teamlinePulse(user.id, agencyId),
   ]);
   // A new agency's first steps, until each is done.
   const steps = [
@@ -133,6 +137,8 @@ export default async function TodayPage() {
   // Needs a person.
   const needs: Need[] = [];
   if (pendingProposals) needs.push({ key: "proposals", title: `${ASSISTANT} is waiting for your approval`, detail: `${count(pendingProposals, "change")} proposed in your conversation`, href: "/swarmp", action: "Review", icon: Sparkles });
+  if (asked.length) needs.push({ key: "inbox", hot: asked[0]!.urgent, title: asked.length === 1 ? asked[0]!.title : `${cap(count(asked.length, "thing"))} in your inbox`, detail: asked.length === 1 ? "In your Teamline inbox" : asked[0]!.title, href: "/teamline/inbox", action: "Open", icon: Inbox });
+  if (unread) needs.push({ key: "chat", title: `${cap(count(unread, "new message"))}`, detail: "From your colleagues in Teamline", href: "/teamline/chat", action: "Read", icon: MessagesSquare });
   // Reception: what nobody has picked up, urgent or yours by name; drafts waiting to be checked together.
   const waiting = enquiries.filter((e) => e.status === "NEW" || (e.status === "TEAM" && (e.urgent || e.assigneeId === user.id)));
   for (const e of waiting.slice(0, 5)) {

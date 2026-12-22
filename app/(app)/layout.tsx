@@ -5,14 +5,18 @@ import { LogOut } from "lucide-react";
 import { AccountMenu, SideNav, TabBar } from "@/components/AppNav";
 import { AskBot } from "@/components/AskBot";
 import { TenurageWordmark } from "@/components/Brand";
+import { TeamlinePulse } from "@/components/TeamlinePulse";
 import { requireUser } from "@/lib/auth";
 import { maybeTick } from "@/lib/linkbot/campaign";
+import { teamlinePulse } from "@/lib/teamline/pulse";
 
 import { logoutAction } from "../login/actions";
 import { askBotAction } from "./swarmp/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  const pulse = await teamlinePulse(user.id, user.agencyId);
+  const waiting = { "/teamline/inbox": pulse.waiting };
   // Swarmp Push moves on (next waves, reminders, feedback) whenever the office is using Tenurage.
   after(() => maybeTick());
   const signOut = (
@@ -24,14 +28,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="min-h-screen lg:pl-60">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-white lg:flex">
         <Link href="/today" aria-label="Tenurage, today" className="px-6 pb-6 pt-6"><TenurageWordmark /></Link>
-        <SideNav admin={user.role === "ADMIN"} />
+        <SideNav admin={user.role === "ADMIN"} waiting={waiting} />
       </aside>
       <header className="sticky top-0 z-20 border-b border-transparent bg-white/82 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1440px] items-center gap-4 px-4 py-3.5 md:px-10 md:py-4">
           <Link href="/today" aria-label="Tenurage, today" className="lg:hidden"><TenurageWordmark /></Link>
           <div className="ml-auto flex items-center gap-3">
             <AskBot action={askBotAction} variant="top" />
-            <AccountMenu initials={`${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()} name={`${user.firstName} ${user.lastName}`} agency={user.agency.name} admin={user.role === "ADMIN"} signOut={signOut} />
+            <AccountMenu initials={`${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()} name={`${user.firstName} ${user.lastName}`} agency={user.agency.name} admin={user.role === "ADMIN"} waiting={waiting} signOut={signOut} />
           </div>
         </div>
       </header>
@@ -40,6 +44,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {children}
       </main>
       <TabBar />
+      <TeamlinePulse stamp={pulse.stamp} />
     </div>
   );
 }

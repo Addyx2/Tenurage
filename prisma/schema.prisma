@@ -46,6 +46,8 @@ model Agency {
   tenancies    Tenancy[]
   notices      LegalNotice[]
   deals        Deal[]
+  inbox        InboxItem[]
+  chats        Chat[]
 }
 
 model User {
@@ -74,6 +76,10 @@ model User {
   enquiries   Enquiry[]
   events      CalendarEvent[]
   repairs     Repair[]
+  inbox       InboxItem[]     @relation("InboxFor")
+  inboxDone   InboxItem[]     @relation("InboxDoneBy")
+  chats       ChatMember[]
+  chatPosts   ChatMessage[]
 
   @@index([agencyId])
 }
@@ -153,6 +159,7 @@ model Applicant {
   smsMessages SmsMessage[]
   enquiries   Enquiry[]
   deals       Deal[]
+  inbox       InboxItem[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -448,10 +455,11 @@ model Enquiry {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  agency    Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  assignee  User?      @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
-  applicant Applicant? @relation(fields: [applicantId], references: [id], onDelete: SetNull)
-  property  Property?  @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  agency    Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  assignee  User?       @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  applicant Applicant?  @relation(fields: [applicantId], references: [id], onDelete: SetNull)
+  property  Property?   @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  inbox     InboxItem[]
 
   @@unique([agencyId, source, externalId])
   @@index([agencyId, status, createdAt])
@@ -583,6 +591,7 @@ model Repair {
   partner  Partner?     @relation(fields: [partnerId], references: [id], onDelete: SetNull)
   assignee User?        @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
   notes    RepairNote[]
+  inbox    InboxItem[]
 
   @@index([agencyId, status])
   @@index([propertyId])
@@ -721,6 +730,101 @@ model LegalNotice {
 
   @@index([agencyId, status])
   @@index([tenancyId])
+}
+
+/// Something for a person in Teamline to handle, sent by Reception, Swarmp,
+/// Swarmp Push or a colleague. Everything comes in through sendToInbox in
+/// lib/teamline/inbox.ts.
+model InboxItem {
+  id          String    @id @default(cuid())
+  agencyId    String
+  /// What it's about, so sending it again updates this one: "enquiry:<id>".
+  key         String
+  /// Who has it; whoever's free when null.
+  userId      String?
+  /// reception | swarmp | push | office
+  source      String
+  /// Who in the office sent it, when a person did.
+  sentById    String?
+  /// enquiry | viewing | repair | offer | task
+  kind        String    @default("task")
+  title       String
+  body        String    @default("")
+  /// Where to deal with it: a page in Tenurage, "/reception/abc".
+  href        String?
+  urgent      Boolean   @default(false)
+  /// The record it's about. Erasing that erases this too.
+  enquiryId   String?
+  repairId    String?
+  applicantId String?
+  /// When whoever has it first looked.
+  readAt      DateTime?
+  doneAt      DateTime?
+  doneById    String?
+  /// When it last arrived or changed hands.
+  sentAt      DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+
+  agency    Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user      User?      @relation("InboxFor", fields: [userId], references: [id], onDelete: SetNull)
+  doneBy    User?      @relation("InboxDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+  enquiry   Enquiry?   @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  repair    Repair?    @relation(fields: [repairId], references: [id], onDelete: Cascade)
+  applicant Applicant? @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, key])
+  @@index([agencyId, doneAt, userId])
+}
+
+/// A conversation between people in Teamline. Only its members can read it.
+model Chat {
+  id          String   @id @default(cuid())
+  agencyId    String
+  /// "everyone" for the whole office, "<userId>:<userId>" for two people, none for a group.
+  key         String?
+  /// A group's name.
+  name        String   @default("")
+  createdById String?
+  /// When something was last said, for the order of the list.
+  lastAt      DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@unique([agencyId, key])
+  @@index([agencyId, lastAt])
+}
+
+model ChatMember {
+  chatId   String
+  userId   String
+  /// Messages after this are unread.
+  readAt   DateTime @default(now())
+  joinedAt DateTime @default(now())
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([chatId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  chatId    String
+  /// Null when Swarmp said it.
+  userId    String?
+  /// Their name at the time, so it still reads after they leave.
+  byName    String
+  body      String
+  createdAt DateTime @default(now())
+
+  chat Chat  @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([chatId, createdAt])
 }
 
 model AuditEvent {

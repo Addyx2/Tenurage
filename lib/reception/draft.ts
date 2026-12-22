@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { slotLabel } from "@/lib/linkbot/campaign";
 import { mismatch, money } from "@/lib/matching";
 import { int, oneOf, optional, shape, str } from "@/lib/schema";
+import { enquiryKey, withdrawInbox } from "@/lib/teamline/inbox";
 
 // The assistant's side of Reception: it reads an enquiry, looks up the
 // agency's properties and drafts a reply. Nothing is sent until someone in
@@ -55,6 +56,7 @@ export async function claimForDraft(agencyId: string, id: string, now = new Date
     where: { id, agencyId, status: { not: "DONE" }, OR: [{ draftStatus: null }, { draftStatus: { not: "DRAFTING" } }, { draftAt: { lt: new Date(now.getTime() - STUCK_MS) } }] },
     data: { status: "AI", auto: false, nextAt: null, assigneeId: null, routedAt: now, draftStatus: "DRAFTING", draftAt: now },
   });
+  if (claimed.count) await withdrawInbox(agencyId, enquiryKey(id));
   return claimed.count > 0;
 }
 

@@ -6,6 +6,8 @@ import { sendEmail } from "@/lib/email";
 import { displayPhone, toE164 } from "@/lib/integrations/phone";
 import { sendAndKeep, stoppedTextsAt, textApplicant, type SmsResult } from "@/lib/linkbot/sms";
 
+import { closeInbox, enquiryKey, renewInbox, sendEnquiryToInbox } from "@/lib/teamline/inbox";
+
 import { propertyMentioned, triage, type Kind, type Pick } from "./triage";
 
 // Reception. Every enquiry comes in through receiveEnquiry, whichever way it
@@ -106,6 +108,7 @@ export async function receiveText(agencyId: string, phone: string, body: string)
     // A person already has it: why they were given it still stands.
     data: { ...(open.status === "TEAM" ? { urgent: open.urgent || t.urgent } : { kind: t.kind, urgent: t.urgent, pick: t.pick, pickReason: t.reason }), propertyId: open.propertyId ?? propertyMentioned(message, properties)?.id ?? null },
   });
+  if (enquiry.status === "TEAM") await renewInbox(agencyId, enquiryKey(enquiry.id));
   return { enquiry, isNew: false };
 }
 
@@ -130,9 +133,10 @@ export async function giveToTeam(agencyId: string, id: string, assigneeId: strin
   const e = await prisma.enquiry.findFirst({ where: { id, agencyId, status: { not: "DONE" } } });
   if (!e) return false;
   const moved = await prisma.enquiry.updateMany({ where: { id, agencyId, status: { not: "DONE" } }, data: { status: "TEAM", assigneeId: to?.id ?? null, routedAt: new Date(), nextAt: null, ...(e.draftStatus === "READY" ? {} : { draftStatus: null }) } });
+  if (moved.count) await sendEnquiryToInbox(e, to?.id ?? null, byUserId);
   if (moved.count && to && to.id !== byUserId && to.id !== e.assigneeId) {
-    await sendEmail({ to: to.email, subject: `Enquiry for you: ${e.name || e.phone || e.email || "someone new"}`, text: `You've been given an enquiry in Tenurage:\n\n"${e.message}"\n\nIt's in Reception, under Teamline.` });
-    if (to.mobile) await sendAndKeep(agencyId, { userId: to.id }, to.mobile, `${e.urgent ? "Urgent enquiry" : "Enquiry"} for you from ${e.name || (e.phone ? displayPhone(e.phone) : "someone new")}: "${e.message.length > 200 ? `${e.message.slice(0, 200)}…` : e.message}" It's in Reception in Tenurage.`);
+    await sendEmail({ to: to.email, subject: `Enquiry for you: ${e.name || e.phone || e.email || "someone new"}`, text: `You've been given an enquiry in Tenurage:\n\n"${e.message}"\n\nIt's in your Teamline inbox.` });
+    if (to.mobile) await sendAndKeep(agencyId, { userId: to.id }, to.mobile, `${e.urgent ? "Urgent enquiry" : "Enquiry"} for you from ${e.name || (e.phone ? displayPhone(e.phone) : "someone new")}: "${e.message.length > 200 ? `${e.message.slice(0, 200)}…` : e.message}" It's in your Teamline inbox.`);
   }
   return moved.count > 0;
 }
@@ -151,5 +155,6 @@ export async function textReply(agencyId: string, id: string, body: string): Pro
   const applicant = e.applicantId ? await prisma.applicant.findFirst({ where: { id: e.applicantId, agencyId }, select: { phone: true } }) : null;
   const r = applicant && toE164(applicant.phone) === phone ? await textApplicant(agencyId, e.applicantId!, body) : await sendAndKeep(agencyId, {}, phone, body);
   if (!r.sent) await prisma.enquiry.updateMany({ where: { id, repliedAt: now }, data: { status: e.status, doneAt: null, reply: null, repliedAt: null } });
+  else await closeInbox(agencyId, enquiryKey(id));
   return r;
 }
