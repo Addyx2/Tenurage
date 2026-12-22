@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 
 import { giveToTeam, receiveEnquiry } from "../lib/reception/enquiries";
 import { chatsFor, messageColleague, sendMessage } from "../lib/teamline/chat";
+import { addStatement } from "../lib/payments/bank";
 import { sendToInbox } from "../lib/teamline/inbox";
 
 import { addDays, londonDay, londonTime } from "../lib/time";
@@ -125,6 +126,20 @@ async function main() {
   // Legals: a tenancy with everything done and a rent increase on its way, and one with gaps.
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: ashley!.id, tenants: "Grace Lin and Owen Price", phone: "+447700900203", rent: 1850, startOn: on(-500), rightToRentOn: on(-510), termsOn: new Date("2026-05-12T00:00:00Z"), depositPence: 213400, depositOn: on(-505), protectedOn: on(-490), depositScheme: "DPS 88213", depositInfoOn: on(-490), notices: { create: { agencyId: agency.id, kind: "RENT", newRent: 1925, servedOn: on(-20), effectiveOn: on(52) } } } });
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: whiteladies!.id, tenants: "Noor Aziz", phone: "+447700900204", rent: 1100, startOn: on(9), rightToRentOn: on(-3), rightToRentUntil: on(400), depositPence: 126900, depositOn: on(-4) } });
+
+  // Payments: one tenancy paid, one late with a message waiting, and money nobody has matched.
+  const clifton = await prisma.property.create({ data: { agencyId: agency.id, market: "LET", status: "LET", address: "27 Clifton Vale, Bristol", postcode: "BS8 4PT", kind: "house", bedrooms: 3, price: 1600 } });
+  await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: clifton.id, tenants: "Marta Silva", phone: "+447700900205", rent: 1600, rentDay: Number(day(-5).slice(8)), startOn: on(-300) } });
+  const owner = await prisma.landlord.create({ data: { agencyId: agency.id, name: "Ada Okoro", phone: "+447700900401" } });
+  const partner = await prisma.landlord.create({ data: { agencyId: agency.id, name: "Ben Okoro", phone: "+447700900402" } });
+  for (const p of [ashley!, clifton]) {
+    await prisma.ownership.create({ data: { agencyId: agency.id, propertyId: p.id, held: "COMMON", owners: { create: [{ landlordId: owner.id, shareBp: 6000 }, { landlordId: partner.id, shareBp: 4000 }] } } });
+    await prisma.agreement.create({ data: { agencyId: agency.id, propertyId: p.id, landlordId: owner.id, kind: "MANAGED", signedOn: on(-520), startOn: on(-520), feeBp: 1200 } });
+  }
+  await prisma.paymentSettings.create({ data: { agencyId: agency.id, trackFrom: on(-32), checkedAt: new Date() } });
+  const line = (n: number, text: string, amount: string) => `${day(n).split("-").reverse().join("/")},${text},${amount}`;
+  const rentDays = [...Array(33).keys()].map((n) => -n).filter((n) => day(n).endsWith("-01"));
+  await addStatement(agency.id, ["Date,Description,Amount", ...rentDays.map((n) => line(n, "LIN G ASHLEY HILL RENT", "1850.00")), line(-3, "R OKONKWO KEYS DEPOSIT", "75.00"), line(-2, "BRISTOL WATER", "-48.20")].join("\n"), { from: day(-32), to: day(0) }, { name: "Client account" });
 
   // Disposition: an offer to pass on, and a sale and a let under way.
   await prisma.deal.createMany({

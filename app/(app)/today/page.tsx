@@ -1,6 +1,6 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, ConciergeBell, Flame, Home, Inbox, KeyRound, MessageSquare, MessagesSquare, Plug, Scale, ShieldCheck, Sparkles, Users, Wrench } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ConciergeBell, Flame, Home, Inbox, KeyRound, MessageSquare, MessagesSquare, Plug, PoundSterling, Scale, ShieldCheck, Sparkles, Users, Wrench } from "lucide-react";
 
 import { AskBot } from "@/components/AskBot";
 import { Avatar, ContactButtons, Source } from "@/components/people";
@@ -14,6 +14,8 @@ import { legalItems } from "@/lib/legals/store";
 import { stageOf, targetStatus } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
 import { KIND_LABEL, nameOf, type Kind } from "@/lib/reception/triage";
+import { rentRows } from "@/lib/payments/store";
+import { poundsLabel } from "@/lib/pounds";
 import { directionsUrl } from "@/lib/media";
 import { teamlinePulse } from "@/lib/teamline/pulse";
 import { londonDayRange } from "@/lib/time";
@@ -112,13 +114,16 @@ export default async function TodayPage() {
     prisma.smsMessage.count({ where: { agencyId, status: "FAILED", createdAt: { gte: new Date(now.getTime() - 86_400_000) } } }),
     Promise.all([prisma.property.count({ where: { agencyId } }), prisma.applicant.count({ where: { agencyId } }), prisma.viewing.count({ where: { agencyId } })]),
   ]);
-  const [repairs, legals, deals, asked, { unread }] = await Promise.all([
+  const [repairs, legals, deals, asked, { unread }, rents, rentTexts, badBanks] = await Promise.all([
     prisma.repair.findMany({ where: { agencyId, status: "OPEN" }, include: { property: { select: { address: true } } }, orderBy: { createdAt: "asc" } }),
     legalItems(agencyId),
     prisma.deal.findMany({ where: { agencyId, stage: { in: ["OFFERED", "ACCEPTED"] } }, orderBy: { offeredOn: "asc" } }),
     // Enquiries are listed on their own below.
     prisma.inboxItem.findMany({ where: { agencyId, userId: user.id, doneAt: null, kind: { not: "enquiry" } }, orderBy: [{ urgent: "desc" }, { sentAt: "asc" }], select: { title: true, urgent: true } }),
     teamlinePulse(user.id, agencyId),
+    rentRows(agencyId),
+    prisma.rentMessage.count({ where: { agencyId, status: "READY" } }),
+    prisma.bankLink.findMany({ where: { agencyId, OR: [{ status: { in: ["EXPIRED", "ERROR"] } }, { status: "LIVE", confirmBy: { lt: new Date(now.getTime() + 7 * 86_400_000) } }] }, select: { id: true, bankName: true, status: true } }),
   ]);
   // A new agency's first steps, until each is done.
   const steps = [
@@ -156,6 +161,9 @@ export default async function TodayPage() {
   if (late.length) needs.push({ key: "repairs", title: `${cap(count(late.length, "repair"))} past ${late.length === 1 ? "its" : "their"} target`, detail: "Chase the contractor or book a visit", href: "/maintenance", action: "See", icon: Wrench });
   const legalLate = legals.filter((i) => i.status.state === "overdue").length;
   if (legalLate) needs.push({ key: "legals", hot: true, title: `${cap(count(legalLate, "legal deadline"))} missed`, detail: "Tenancy paperwork, deposits or notices", href: "/legals", action: "See", icon: Scale });
+  const lateRent = rents.filter((r) => r.status.state === "overdue");
+  if (lateRent.length || rentTexts) needs.push({ key: "rent", hot: lateRent.length > 0, title: lateRent.length ? `${cap(count(lateRent.length, "tenancy", "tenancies"))} late with rent` : `${cap(count(rentTexts, "message"))} about rent to check`, detail: [lateRent.length ? `${poundsLabel(lateRent.reduce((n, r) => n + r.ledger.owedPence, 0))} owed` : null, rentTexts && lateRent.length ? `${count(rentTexts, "message")} to check` : null].filter(Boolean).join(", ") || `${ASSISTANT} wrote ${rentTexts === 1 ? "it" : "them"}`, href: "/payments", action: "See", icon: PoundSterling });
+  for (const b of badBanks) needs.push({ key: `bank-${b.id}`, title: b.status === "LIVE" ? `Confirm you still want ${b.bankName} linked` : `${b.bankName} can't be read`, detail: "So Tenurage can see who has paid their rent", href: "/payments/banks", action: b.status === "LIVE" ? "Confirm" : "Fix", icon: PoundSterling });
   const untold = deals.filter((d) => !d.toldOn);
   if (untold.length) needs.push({ key: "offers", hot: true, title: `${cap(count(untold.length, "offer"))} to pass on`, detail: untold.length === 1 ? `${untold[0]!.name}, ${money(untold[0]!.amount, untold[0]!.market)}` : "Tell the sellers and landlords", href: untold.length === 1 ? `/disposition/${untold[0]!.id}` : "/disposition", action: "Open", icon: KeyRound });
   if (failedTexts) needs.push({ key: "failed-texts", title: `${cap(count(failedTexts, "text"))} didn't go through today`, detail: "They show in red in the conversation", href: "/push/texts", action: "See texts", icon: MessageSquare });

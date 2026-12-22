@@ -43,6 +43,7 @@ export default function PrivacyPage() {
           <li><strong>Vercel:</strong> hosts the site and app, in the United States.</li>
           <li><strong>Neon:</strong> hosts the database, in the United States.</li>
           <li><strong>Twilio:</strong> carries texts and automated calls, turns spoken answers into writing and provides phone numbers.</li>
+          <li><strong>Yapily Connect:</strong> if your agency links its bank, reads the accounts it chooses, under its own authorisation from the Financial Conduct Authority. We keep money coming in, with the payer&apos;s name and reference, to match it to rent. We don&apos;t keep money going out, and can&apos;t move money.</li>
           <li><strong>Anthropic:</strong> provides the AI behind {ASSISTANT}, Swarmp Push&apos;s replies and drafting in Docs. It is sent the records and messages needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
           <li><strong>Resend:</strong> sends emails, such as password links.</li>
         </ul>

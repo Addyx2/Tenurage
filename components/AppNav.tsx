@@ -3,7 +3,7 @@
 import { ASSISTANT } from "@/lib/assistant";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ConciergeBell, FileText, Handshake, Home, KeyRound, Megaphone, MessageSquare, Plug, Scale, Settings, ShieldCheck, Sparkles, Sun, Upload, UserSearch, UsersRound, Wrench } from "lucide-react";
+import { CalendarDays, ConciergeBell, FileText, Handshake, Home, KeyRound, Megaphone, MessageSquare, Plug, PoundSterling, Scale, Settings, ShieldCheck, Sparkles, Sun, Upload, UserSearch, UsersRound, Wrench } from "lucide-react";
 
 import { CATEGORIES } from "@/lib/compliance";
 import { TEAMLINE } from "@/lib/reception/triage";
@@ -44,6 +44,7 @@ const NAV: { title?: string; links: NavLink[] }[] = [
       { href: "/maintenance", label: "Maintenance", icon: Wrench },
       { href: "/compliance", label: "Compliance", icon: ShieldCheck, pages: [{ href: "/compliance", label: "Due" }, ...CATEGORIES.map((c) => ({ href: `/compliance/${c.slug}`, label: c.label }))] },
       { href: "/legals", label: "Legals", icon: Scale },
+      { href: "/payments", label: "Payments", icon: PoundSterling, pages: [{ href: "/payments", label: "Rent" }, { href: "/payments/match", label: "To match" }, { href: "/payments/landlords", label: "Landlords" }, { href: "/payments/banks", label: "Bank accounts" }] },
       { href: "/disposition", label: "Disposition", icon: KeyRound },
     ],
   },
