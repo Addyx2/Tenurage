@@ -34,7 +34,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-slate-900">Reapit</h2>
-              <p className="text-sm text-slate-500">Import properties and applicants from Reapit, so Linkbot can match and invite them.</p>
+              <p className="text-sm text-slate-500">Import properties and applicants from Reapit, so Swarmp Push can match and invite them.</p>
             </div>
             {reapit ? <Badge tone={reapit.status === "ERROR" ? "red" : "green"}>{reapit.status === "ERROR" ? "Sync failed" : "Connected"}</Badge> : <Badge tone="slate">Not connected</Badge>}
           </div>
@@ -44,7 +44,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
               <p className="text-slate-600">Customer <span className="font-mono">{rc.customerId}</span>{reapit.lastSyncAt ? <> · last synced {when.format(reapit.lastSyncAt)} · {rc.properties ?? 0} properties, {rc.applicants ?? 0} applicants</> : null}. It syncs by itself about once a day.</p>
               {rc.capped ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">Reapit has more than 10,000 properties or applicants, and only the first 10,000 of each come across.</p> : null}
               {reapit.lastError ? <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700">{reapit.lastError}</p> : null}
-              <p className="text-xs text-slate-500">Tenurage reads from Reapit; it doesn&apos;t write to it yet. Bookings Linkbot makes stay in Tenurage, and an applicant who texted STOP stays opted out after a sync.</p>
+              <p className="text-xs text-slate-500">Tenurage reads from Reapit; it doesn&apos;t write to it yet. Bookings Swarmp Push makes stay in Tenurage, and an applicant who texted STOP stays opted out after a sync.</p>
               {admin ? (
                 <div className="flex flex-wrap gap-2">
                   <form action={syncReapitAction}><button className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"><RefreshCw className="h-4 w-4" /> Sync now</button></form>
@@ -65,7 +65,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
 
         <Card className="p-5">
           <div className="flex items-center justify-between gap-2"><h2 className="text-base font-semibold text-slate-900">Gateway</h2><Badge tone="slate">In Aultrum Elements</Badge></div>
-          <p className="mt-1 text-sm text-slate-500">One conversation layer for web chat, calls and texts. Set Gateway up in Elements to answer enquiries on your website; Linkbot handles texting applicants here.</p>
+          <p className="mt-1 text-sm text-slate-500">One conversation layer for web chat, calls and texts. Set Gateway up in Elements to answer enquiries on your website; Swarmp Push handles texting applicants here.</p>
           <a href="https://canvas.aultrum.co.uk" target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">Open Elements <ExternalLink className="h-3.5 w-3.5" /></a>
         </Card>
 

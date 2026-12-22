@@ -14,10 +14,10 @@ function authorised(request: Request): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-// Moves Linkbot on (next waves, reminders, feedback, numbers still being set up)
+// Moves Swarmp Push on (next waves, reminders, feedback, numbers still being set up)
 // and syncs Reapit for agencies due their daily sync. Call it every few minutes
 // with `Authorization: Bearer $CRON_SECRET` (Vercel cron or any scheduler).
-// Without it Linkbot still moves on whenever the office uses Tenurage or a text arrives.
+// Without it Swarmp Push still moves on whenever the office uses Tenurage or a text arrives.
 export async function GET(request: Request) {
   if (!process.env.CRON_SECRET) return Response.json({ error: "CRON_SECRET isn't set, so this scheduled run is off." }, { status: 503 });
   if (!authorised(request)) return Response.json({ error: "Unauthorised" }, { status: 401 });

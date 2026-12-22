@@ -13,7 +13,7 @@ import { mismatch, money } from "@/lib/matching";
 import { STAGES, stageLabel, stageOf } from "@/lib/pipeline";
 import { cn } from "@/lib/utils";
 
-import { textApplicantAction } from "../../linkbot/actions";
+import { textApplicantAction } from "../../push/actions";
 import { setApplicantStageAction, setApplicantStatusAction } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -88,7 +88,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                         <Link href={`/properties/${v.propertyId}`} className="font-medium hover:underline">{street(v.property.address)}</Link>
-                        <span className="text-xs text-slate-500">{v.status.toLowerCase().replace("_", " ")}{v.bookedVia === "linkbot" ? " · by Linkbot" : ""}</span>
+                        <span className="text-xs text-slate-500">{v.status.toLowerCase().replace("_", " ")}{v.bookedVia === "linkbot" ? " · by Swarmp Push" : ""}</span>
                       </p>
                       <p className="tabular text-sm text-slate-500">{when.format(v.startAt)}{v.interest ? ` · interest ${v.interest}/5` : ""}</p>
                       {v.feedback ? <p className="mt-1 font-serif text-[18px] leading-snug">“{v.feedback}”</p> : null}
@@ -101,8 +101,8 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
 
           <section className={panel}>
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className={h2}><Sparkles className="h-4 w-4 self-center text-ai-500" /> Linkbot conversation</h2>
-              <Link href={`/linkbot/texts/${a.id}`} className="text-sm font-medium text-slate-500 hover:text-slate-900">All texts</Link>
+              <h2 className={h2}><Sparkles className="h-4 w-4 self-center text-ai-500" /> Swarmp Push conversation</h2>
+              <Link href={`/push/texts/${a.id}`} className="text-sm font-medium text-slate-500 hover:text-slate-900">All texts</Link>
             </div>
             {texts.length === 0 ? <p className="mt-3 text-sm text-slate-500">No texts yet.</p> : (
               <div className="mt-4 space-y-2">
@@ -115,7 +115,7 @@ export default async function ApplicantPage({ params, searchParams }: { params: 
             )}
             {error ? <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
             {sent ? <p role="status" className="mt-4 text-sm text-emerald-700">Sent.</p> : null}
-            {a.smsOptOutAt ? <p className="mt-4 text-sm text-slate-500">{a.firstName} texted STOP, so Linkbot won&apos;t text them until they text START.</p> : a.phone ? (
+            {a.smsOptOutAt ? <p className="mt-4 text-sm text-slate-500">{a.firstName} texted STOP, so Swarmp Push won&apos;t text them until they text START.</p> : a.phone ? (
               <form action={textApplicantAction} className="mt-4 flex gap-2 border-t border-slate-200 pt-4">
                 <input type="hidden" name="applicantId" value={a.id} />
                 <input type="hidden" name="back" value={`/applicants/${a.id}`} />

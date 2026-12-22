@@ -9,7 +9,7 @@ import { smsSender } from "@/lib/linkbot/sms";
 
 import { stopFillingAction } from "./actions";
 
-export const metadata = { title: "Linkbot" };
+export const metadata = { title: "Swarmp Push" };
 export const dynamic = "force-dynamic";
 
 const OUTCOME: Record<string, { label: string; tone: "green" | "amber" | "slate" | "red" }> = {
@@ -32,20 +32,20 @@ export default async function LinkbotPage() {
     <div className="space-y-6">
       {!bot ? (
         <Card className="flex flex-wrap items-center justify-between gap-3 border-ai-200 bg-ai-50/60 p-4">
-          <p className="text-sm text-ai-700"><span className="font-semibold">Create your agency&apos;s Linkbot</span> to text applicants from a number of its own. It takes a minute.</p>
-          <Link href="/linkbot/settings" className={buttonClass}>Create it</Link>
+          <p className="text-sm text-ai-700"><span className="font-semibold">Set up Swarmp Push</span> to text applicants from a number of its own. It takes a minute.</p>
+          <Link href="/push/settings" className={buttonClass}>Set it up</Link>
         </Card>
       ) : !sender ? (
         <Card className="flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50/60 p-4">
           <p className="text-sm text-amber-900"><span className="font-semibold">{bot.enabled ? `${bot.name} can't text yet.` : `${bot.name}'s texting is off.`}</span></p>
-          <Link href="/linkbot/settings" className={subtleButtonClass}>Settings</Link>
+          <Link href="/push/settings" className={subtleButtonClass}>Settings</Link>
         </Card>
       ) : null}
 
       <section>
         <h2 className="mb-2 text-sm font-semibold text-slate-900">Filling viewings now</h2>
         {running.length === 0 ? (
-          <EmptyState icon={MessageSquareText} title="Nothing being filled" description="Open viewing slots on a property, then press Fill with Linkbot." />
+          <EmptyState icon={MessageSquareText} title="Nothing being filled" description="Open viewing slots on a property, then press Fill with Swarmp Push." />
         ) : (
           <div className="space-y-3">
             {running.map((c) => (

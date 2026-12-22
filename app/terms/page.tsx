@@ -31,17 +31,17 @@ export default function TermsPage() {
       </Section>
 
       <Section title="4. Texting people">
-        <p>Linkbot sends texts for you, in your agency&apos;s name. Texts about properties can count as marketing. You are responsible for making sure that:</p>
+        <p>Swarmp Push sends texts for you, in your agency&apos;s name. Texts about properties can count as marketing. You are responsible for making sure that:</p>
         <ul>
           <li>the law lets you text each person, which usually means they have agreed to it, or came to you about a property and were given a clear chance to say no;</li>
           <li>your privacy policy tells people that you use Tenurage and an AI assistant to contact them;</li>
-          <li>you act on any request to stop, however it reaches you. Linkbot does this itself when someone replies STOP.</li>
+          <li>you act on any request to stop, however it reaches you. Swarmp Push does this itself when someone replies STOP.</li>
         </ul>
-        <p>We provide the phone number Linkbot uses, and it stays ours. We may change or withdraw it if a phone network or regulator requires that, or when your account closes.</p>
+        <p>We provide the phone number Swarmp Push uses, and it stays ours. We may change or withdraw it if a phone network or regulator requires that, or when your account closes.</p>
       </Section>
 
       <Section title="5. AI">
-        <p>{ASSISTANT}, Linkbot and Docs use AI, which can make mistakes. Check drafts before you use them, and check what {ASSISTANT} proposes before you approve it. Particulars you publish are your responsibility, including the material information the law requires. Tenurage doesn&apos;t give legal advice, and doesn&apos;t draft tenancy agreements or legal notices.</p>
+        <p>{ASSISTANT}, Swarmp Push and Docs use AI, which can make mistakes. Check drafts before you use them, and check what {ASSISTANT} proposes before you approve it. Particulars you publish are your responsibility, including the material information the law requires. Tenurage doesn&apos;t give legal advice, and doesn&apos;t draft tenancy agreements or legal notices.</p>
       </Section>
 
       <Section title="6. What you mustn't do">

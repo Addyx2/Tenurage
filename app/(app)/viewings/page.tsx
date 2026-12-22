@@ -30,10 +30,10 @@ export default async function ViewingsPage({ searchParams }: { searchParams: Pro
   for (const v of viewings) days.set(day.format(v.startAt), [...(days.get(day.format(v.startAt)) ?? []), v]);
   return (
     <>
-      <PageTitle title="Viewings." subtitle="From two days ago onwards." description="Mark how each one went; Linkbot asks for feedback after." />
+      <PageTitle title="Viewings." subtitle="From two days ago onwards." description="Mark how each one went; Swarmp Push asks for feedback after." />
       {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
       {done ? <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{done}</p> : null}
-      {viewings.length === 0 ? <EmptyState icon={CalendarClock} title="No viewings booked" description="Open slots on a property and let Linkbot fill them." /> : (
+      {viewings.length === 0 ? <EmptyState icon={CalendarClock} title="No viewings booked" description="Open slots on a property and let Swarmp Push fill them." /> : (
         <div className="space-y-8">
           {[...days].map(([label, list]) => (
             <section key={label}>
@@ -50,7 +50,7 @@ export default async function ViewingsPage({ searchParams }: { searchParams: Pro
                       <Link href={`/properties/${v.propertyId}`} className="block truncate text-sm font-medium hover:underline">{street(v.property.address)}</Link>
                       <p className="truncate text-sm text-slate-500">
                         {v.applicant ? <Link href={`/applicants/${v.applicant.id}`} className="hover:text-slate-900">{v.applicant.firstName} {v.applicant.lastName}</Link> : "—"}
-                        {v.bookedVia === "linkbot" ? <span className="text-ai-600"> · by Linkbot</span> : null}
+                        {v.bookedVia === "linkbot" ? <span className="text-ai-600"> · by Swarmp Push</span> : null}
                       </p>
                       {v.interest || v.feedback ? <p className="mt-1 text-sm text-slate-600">{v.interest ? `${v.interest}/5` : ""}{v.feedback ? <span className="font-serif text-base"> “{v.feedback.slice(0, 80)}”</span> : null}</p> : null}
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">

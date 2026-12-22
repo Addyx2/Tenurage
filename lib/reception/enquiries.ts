@@ -16,7 +16,7 @@ import { propertyMentioned, triage, type Kind, type Pick } from "./triage";
 
 export const SOURCE_LABEL = {
   text: "Text",
-  linkbot: "Passed on by Linkbot",
+  linkbot: "Passed on by Swarmp Push",
   phone: "Phone call",
   email: "Email",
   walk_in: "Walk-in",

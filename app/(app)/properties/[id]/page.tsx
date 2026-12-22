@@ -18,7 +18,7 @@ import { addDays, londonDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { draftAction } from "../../docs/actions";
-import { fillViewingsAction, stopFillingAction } from "../../linkbot/actions";
+import { fillViewingsAction, stopFillingAction } from "../../push/actions";
 import { bookViewingAction, cancelViewingAction, moveViewingAction } from "../../viewings/actions";
 import { addSlotsAction, removeSlotAction, setPropertyMediaAction, setPropertyStatusAction } from "../actions";
 
@@ -40,7 +40,7 @@ export default async function PropertyPage({ params, searchParams }: { params: P
     candidates(user.agencyId, p.id),
     prisma.viewingCampaign.findMany({ where: { propertyId: p.id }, include: { invites: { orderBy: { createdAt: "desc" } } }, orderBy: { createdAt: "desc" }, take: 2 }),
   ]);
-  // Linkbot's conversations about this property: everyone it invited, with their latest text.
+  // Swarmp Push's conversations about this property: everyone it invited, with their latest text.
   const invites = lastCampaigns.flatMap((c) => c.invites).filter((inv, i, all) => all.findIndex((x) => x.applicantId === inv.applicantId) === i).slice(0, 12);
   const ids = invites.map((i) => i.applicantId);
   const [invited, texts] = ids.length
@@ -101,7 +101,7 @@ export default async function PropertyPage({ params, searchParams }: { params: P
 
       <div className="mt-5 space-y-2">
         {error ? <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
-        {filling ? <p role="status" className="rounded-xl bg-ai-50 px-4 py-3 text-sm text-ai-700">Linkbot is on it: {filling === "later" ? "it starts texting at 8am." : `${filling} applicant${filling === "1" ? "" : "s"} invited.`}</p> : null}
+        {filling ? <p role="status" className="rounded-xl bg-ai-50 px-4 py-3 text-sm text-ai-700">Swarmp Push is on it: {filling === "later" ? "it starts texting at 8am." : `${filling} applicant${filling === "1" ? "" : "s"} invited.`}</p> : null}
         {done ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{done}</p> : null}
         {slots ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{slots} slot{slots === "1" ? "" : "s"} opened.</p> : null}
         {media ? <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Photos and video saved.</p> : null}
@@ -113,20 +113,20 @@ export default async function PropertyPage({ params, searchParams }: { params: P
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h2 className={h2}>Viewings <span className="text-[13px] font-normal text-slate-500">{open} open, {bookedAhead} booked ahead</span></h2>
               {campaign ? (
-                <form action={stopFillingAction}><input type="hidden" name="campaignId" value={campaign.id} /><input type="hidden" name="back" value={`/properties/${p.id}`} /><button className={subtleButtonClass}>Stop Linkbot</button></form>
+                <form action={stopFillingAction}><input type="hidden" name="campaignId" value={campaign.id} /><input type="hidden" name="back" value={`/properties/${p.id}`} /><button className={subtleButtonClass}>Stop Swarmp Push</button></form>
               ) : p.status === "AVAILABLE" && open > 0 ? (
-                <form action={fillViewingsAction}><input type="hidden" name="propertyId" value={p.id} /><button className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-black"><Sparkles className="h-4 w-4 text-ai-500" /> Fill with Linkbot</button></form>
+                <form action={fillViewingsAction}><input type="hidden" name="propertyId" value={p.id} /><button className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-black"><Sparkles className="h-4 w-4 text-ai-500" /> Fill with Swarmp Push</button></form>
               ) : null}
             </div>
-            {campaign ? <p className="mt-3 flex items-center gap-1.5 text-sm text-ai-700"><Sparkles className="h-4 w-4 text-ai-500" /> {campaign.wave === 0 && campaign.nextWaveAt ? `Linkbot starts texting matched applicants ${slotLabel(campaign.nextWaveAt)}.` : `Linkbot is texting matched applicants: wave ${campaign.wave}, ${campaign.invited} invited.`}</p> : null}
-            {p.viewings.length === 0 ? <p className="mt-3 text-sm text-slate-500">No viewings yet. Open some slots below and Linkbot can fill them.</p> : (
+            {campaign ? <p className="mt-3 flex items-center gap-1.5 text-sm text-ai-700"><Sparkles className="h-4 w-4 text-ai-500" /> {campaign.wave === 0 && campaign.nextWaveAt ? `Swarmp Push starts texting matched applicants ${slotLabel(campaign.nextWaveAt)}.` : `Swarmp Push is texting matched applicants: wave ${campaign.wave}, ${campaign.invited} invited.`}</p> : null}
+            {p.viewings.length === 0 ? <p className="mt-3 text-sm text-slate-500">No viewings yet. Open some slots below and Swarmp Push can fill them.</p> : (
               <ul className="mt-3">
                 {p.viewings.map((v, i) => (
                   <li key={v.id} className={cn("flex flex-wrap items-center justify-between gap-2 py-3 text-sm", i > 0 && "border-t border-slate-200")}>
                     <span className="tabular w-36 font-medium">{slotLabel(v.startAt)}</span>
                     <span className="min-w-0 flex-1 text-slate-600">
                       {v.applicant ? <Link href={`/applicants/${v.applicant.id}`} className="text-slate-900 hover:underline">{v.applicant.firstName} {v.applicant.lastName}</Link> : "Free"}
-                      {v.bookedVia === "linkbot" ? <span className="text-ai-600"> · by Linkbot</span> : ""}
+                      {v.bookedVia === "linkbot" ? <span className="text-ai-600"> · by Swarmp Push</span> : ""}
                       {v.interest ? ` · interest ${v.interest}/5` : ""}
                     </span>
                     <span className="flex items-center gap-2">
@@ -174,9 +174,9 @@ export default async function PropertyPage({ params, searchParams }: { params: P
           </section>
 
           <section className={panel}>
-            <h2 className={h2}><span className="text-ai-500"><Sparkles className="inline h-4 w-4" /></span> Linkbot conversations <span className="text-[13px] font-normal text-slate-500">about this property</span></h2>
+            <h2 className={h2}><span className="text-ai-500"><Sparkles className="inline h-4 w-4" /></span> Swarmp Push conversations <span className="text-[13px] font-normal text-slate-500">about this property</span></h2>
             {invites.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">Linkbot hasn&apos;t texted anyone about {street(p.address)} yet.{open > 0 && p.status === "AVAILABLE" ? " Fill with Linkbot to start." : ""}</p>
+              <p className="mt-3 text-sm text-slate-500">Swarmp Push hasn&apos;t texted anyone about {street(p.address)} yet.{open > 0 && p.status === "AVAILABLE" ? " Fill with Swarmp Push to start." : ""}</p>
             ) : (
               <ul className="mt-3">
                 {invites.map((inv, i) => {
@@ -185,14 +185,14 @@ export default async function PropertyPage({ params, searchParams }: { params: P
                   const last = texts.find((t) => t.applicantId === a.id);
                   return (
                     <li key={inv.id} className={cn("py-3", i > 0 && "border-t border-slate-200")}>
-                      <Link href={`/linkbot/texts/${a.id}`} className="flex items-start gap-3">
+                      <Link href={`/push/texts/${a.id}`} className="flex items-start gap-3">
                         <Avatar first={a.firstName} last={a.lastName} />
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                             <b className="text-[15px] font-medium">{a.firstName} {a.lastName}</b>
                             <span className={cn("text-xs", inv.status === "BOOKED" ? "font-medium text-emerald-700" : "text-slate-500")}>{INVITE[inv.status] ?? inv.status}</span>
                           </span>
-                          {last ? <span className="mt-0.5 block truncate text-sm text-slate-500">{last.direction === "IN" ? `${a.firstName}: ` : "Linkbot: "}{last.body}</span> : null}
+                          {last ? <span className="mt-0.5 block truncate text-sm text-slate-500">{last.direction === "IN" ? `${a.firstName}: ` : "Swarmp Push: "}{last.body}</span> : null}
                         </span>
                       </Link>
                     </li>
@@ -233,7 +233,7 @@ export default async function PropertyPage({ params, searchParams }: { params: P
           ) : null}
 
           <section className={panel}>
-            <h2 className={h2}>Who Linkbot would ask</h2>
+            <h2 className={h2}>Who Swarmp Push would ask</h2>
             <p className="text-sm text-slate-500">Active applicants who match, best first.</p>
             {pool.ranked.length === 0 ? <p className="mt-3 text-sm text-slate-500">Nobody right now.</p> : (
               <ul className="mt-3 space-y-2.5">

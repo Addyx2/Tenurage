@@ -67,7 +67,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
       {show === "done" ? (
         done.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{done.map((e) => <EnquiryCard key={e.id} e={e} ai={ai} />)}</ul> : <EmptyState icon={ConciergeBell} title="Nothing done yet" description="Enquiries you've replied to or closed are kept here." />
       ) : open.length === 0 ? (
-        <EmptyState icon={ConciergeBell} title="No enquiries waiting" description="Texts to your Linkbot number from people you don't know yet land here, with anything Linkbot passes on. Add calls, emails and walk-ins yourself." action={<Link href="/reception/new" className={buttonClass}>Add an enquiry</Link>} />
+        <EmptyState icon={ConciergeBell} title="No enquiries waiting" description="Texts to your Swarmp Push number from people you don't know yet land here, with anything Swarmp Push passes on. Add calls, emails and walk-ins yourself." action={<Link href="/reception/new" className={buttonClass}>Add an enquiry</Link>} />
       ) : (
         <>
           <nav aria-label="Who has it" className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:hidden">

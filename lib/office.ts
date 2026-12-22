@@ -13,9 +13,9 @@ import { addDays, londonDay, londonDayRange, londonTime } from "@/lib/time";
 
 import type { Tool } from "./ai";
 
-// What the office can ask Swarmp (in Tenurage) or Linkbot (by text) to look up
+// What the office can ask Swarmp (in Tenurage) or Swarmp Push (by text) to look up
 // or do. Look-ups run at once. Changes are proposals: Swarmp shows Approve and
-// Decline; Linkbot holds them for YES and a code. Drafting a document only
+// Decline; Swarmp Push holds them for YES and a code. Drafting a document only
 // makes a draft, so it runs at once.
 
 export interface OfficeCtx {
@@ -88,7 +88,7 @@ export const READS: Record<string, Tool<OfficeCtx>> = {
     },
   },
   numbers: {
-    description: "Today's numbers: available properties, active applicants, viewings booked this week, viewings with no one booked, and Linkbot activity.",
+    description: "Today's numbers: available properties, active applicants, viewings booked this week, viewings with no one booked, and Swarmp Push activity.",
     input: shape({}),
     run: async (_i, ctx) => launchpadNumbers(ctx.agencyId),
   },
@@ -123,22 +123,22 @@ const propertyLine = async (agencyId: string, propertyId: unknown) => {
 
 export const CHANGES: Record<string, Change> = {
   fill_viewings: {
-    description: "Have Linkbot text matched applicants about a property's open viewing slots until they're booked.",
+    description: "Have Swarmp Push text matched applicants about a property's open viewing slots until they're booked.",
     input: shape({ propertyId: id("Property id") }),
     describe: async ({ propertyId }, ctx) => ((await propertyLine(ctx.agencyId, propertyId)) ? `fill the viewings at ${await propertyLine(ctx.agencyId, propertyId)}` : null),
     run: async ({ propertyId }, ctx) => {
       const r = await startCampaign(ctx.agencyId, String(propertyId), ctx.user.id);
-      if (r.ok && r.startsAt) return `Linkbot starts texting at ${slotLabel(r.startsAt)}.`;
-      return r.ok ? `Linkbot is on it: invited ${r.invited} applicant${r.invited === 1 ? "" : "s"} so far.` : r.error;
+      if (r.ok && r.startsAt) return `Swarmp Push starts texting at ${slotLabel(r.startsAt)}.`;
+      return r.ok ? `Swarmp Push is on it: invited ${r.invited} applicant${r.invited === 1 ? "" : "s"} so far.` : r.error;
     },
   },
   stop_filling: {
-    description: "Stop Linkbot inviting applicants to a property's viewings.",
+    description: "Stop Swarmp Push inviting applicants to a property's viewings.",
     input: shape({ propertyId: id("Property id") }),
     describe: async ({ propertyId }, ctx) => ((await propertyLine(ctx.agencyId, propertyId)) ? `stop filling the viewings at ${await propertyLine(ctx.agencyId, propertyId)}` : null),
     run: async ({ propertyId }, ctx) => {
       const c = await prisma.viewingCampaign.findFirst({ where: { agencyId: ctx.agencyId, propertyId: String(propertyId), status: "RUNNING" } });
-      if (!c) return "Linkbot wasn't filling it.";
+      if (!c) return "Swarmp Push wasn't filling it.";
       await stopCampaign(ctx.agencyId, c.id);
       return "Stopped.";
     },
@@ -185,7 +185,7 @@ export const CHANGES: Record<string, Change> = {
   },
 };
 
-/** Drafting is safe (it only makes a draft), so Swarmp and Linkbot do it at once. */
+/** Drafting is safe (it only makes a draft), so Swarmp and Swarmp Push do it at once. */
 export const DRAFT_TOOL: Tool<OfficeCtx> = {
   description: "Draft a document: property particulars, a viewing confirmation, or a short letter or email. It's saved as a draft in Docs for someone to check.",
   input: shape({ kind: oneOf(["particulars", "viewing_confirmation", "letter"] as const, "What to draft"), propertyId: optional(id("Property id, if it's about one")), brief: optional(str("For a letter: what it should say", 600)) }),

@@ -21,7 +21,7 @@ export default async function ConversationPage({ params, searchParams }: { param
   const texts = await prisma.smsMessage.findMany({ where: { agencyId: user.agencyId, applicantId }, orderBy: { createdAt: "desc" }, take: 100 });
   return (
     <div className="space-y-4">
-      <Link href="/linkbot/texts" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> All texts</Link>
+      <Link href="/push/texts" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> All texts</Link>
       <h2 className="font-display text-lg font-bold text-slate-900"><Link href={`/applicants/${a.id}`} className="hover:text-brand-700">{a.firstName} {a.lastName}</Link></h2>
       <Card className="space-y-2 p-4">
         {texts.length === 0 ? <p className="text-sm text-slate-500">No texts yet.</p> : null}

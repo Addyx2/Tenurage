@@ -47,6 +47,6 @@ export function ContactButtons({ phone, name, directions, compact = false, class
 }
 
 /** A small label for who did something: the AI's in brick orange. */
-export function Source({ who }: { who: "Linkbot" | typeof ASSISTANT | "Feedback" | "Office" }) {
-  return <span className={cn("w-[68px] shrink-0 pt-0.5 text-xs font-semibold", who === "Linkbot" || who === ASSISTANT ? "text-ai-500" : "text-slate-500")}>{who}</span>;
+export function Source({ who }: { who: "Swarmp Push" | typeof ASSISTANT | "Feedback" | "Office" }) {
+  return <span className={cn("w-[86px] shrink-0 pt-0.5 text-xs font-semibold", who === "Swarmp Push" || who === ASSISTANT ? "text-ai-500" : "text-slate-500")}>{who}</span>;
 }

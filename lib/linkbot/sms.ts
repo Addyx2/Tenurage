@@ -3,10 +3,10 @@ import { toE164 } from "@/lib/integrations/phone";
 import { sendSms, setIncomingWebhook, type TwilioSecrets } from "@/lib/integrations/twilio";
 import { absoluteUrl } from "@/lib/url";
 
-// How an agency's Linkbot texts. Each Linkbot texts from a UK number of its
+// How Swarmp Push texts for an agency. Each agency texts from a UK number of its
 // own, bought on Aultrum's Twilio account (lib/linkbot/number.ts). Until it
-// has one, it texts from the shared Linkbot number (TWILIO_FROM) if one is set. An agency
-// without a Linkbot, or with it switched off, texts nobody.
+// has one, it texts from the shared Swarmp Push number (TWILIO_FROM) if one is set. An agency
+// that hasn't set it up, or with it switched off, texts nobody.
 
 export interface Sender {
   secrets: TwilioSecrets;

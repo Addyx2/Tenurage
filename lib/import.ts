@@ -99,7 +99,7 @@ export function readApplicants(text: string, fallback: Market) {
   const { found } = read;
   if (!found.has("name") && !(found.has("firstName") && found.has("lastName"))) return { error: "No name column found. Add headings like First name and Last name, or use the template." };
   if (!found.has("maxPrice")) return { error: "No budget column found. Add a heading like Budget, or use the template." };
-  if (!found.has("phone") && !found.has("email")) return { error: "No mobile or email column found. Linkbot needs a mobile to text people." };
+  if (!found.has("phone") && !found.has("email")) return { error: "No mobile or email column found. Swarmp Push needs a mobile to text people." };
   const good: Draft<Omit<Prisma.ApplicantCreateManyInput, "agencyId">>[] = [];
   const problems: Problem[] = [];
   for (const { line, cells: c } of read.rows) {

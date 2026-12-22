@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { cn } from "@/lib/utils";
 
-import { fillViewingsAction } from "../linkbot/actions";
+import { fillViewingsAction } from "../push/actions";
 
 export const metadata = { title: "Properties" };
 export const dynamic = "force-dynamic";
