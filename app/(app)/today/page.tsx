@@ -186,9 +186,9 @@ export default async function TodayPage() {
 
   return (
     <div>
-      <section className="grid items-center gap-6 pb-8 pt-4 md:pt-10 xl:grid-cols-[1fr_1.4fr] xl:gap-12 xl:pb-16 xl:pt-14">
+      <section className="grid items-center gap-6 pb-8 pt-4 md:pt-10 2xl:grid-cols-[1fr_1.4fr] 2xl:gap-12 2xl:pb-16 2xl:pt-14">
         <div>
-          <p className="mb-3 text-[13px] text-slate-500 xl:mb-[18px]">{longDay.format(now)} · {user.agency.name}</p>
+          <p className="mb-3 text-[13px] text-slate-500 2xl:mb-[18px]">{longDay.format(now)} · {user.agency.name}</p>
           <h1 className="headline text-[30px] sm:text-5xl xl:text-[62px]">
             {greeting} <span className="text-slate-400">{summary}</span>
           </h1>
