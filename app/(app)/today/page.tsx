@@ -169,7 +169,7 @@ export default async function TodayPage() {
   const soon = new Map<string, { address: string; n: number }>();
   for (const v of emptySoon) soon.set(v.propertyId, { address: v.property.address, n: (soon.get(v.propertyId)?.n ?? 0) + 1 });
   for (const [id, s] of soon) needs.push({ key: `soon-${id}`, title: `${cap(count(s.n, "free slot"))} at ${street(s.address)}`, detail: "In the next two days", href: `/properties/${id}`, action: "Fill", icon: CalendarDays });
-  if (unmarked) needs.push({ key: "unmarked", title: `${cap(count(unmarked, "viewing"))} not marked yet`, detail: "Did they happen, or no-show?", href: "/viewings", action: "Mark", icon: CalendarDays });
+  if (unmarked) needs.push({ key: "unmarked", title: `${cap(count(unmarked, "viewing"))} not marked yet`, detail: "Did they happen, or no-show?", href: "/calendar?show=viewing", action: "Mark", icon: CalendarDays });
   for (const a of unreachable.slice(0, 3)) needs.push({ key: `reach-${a.id}`, title: `${a.firstName} ${a.lastName} can't be texted`, detail: a.smsOptOutAt ? "They texted STOP" : "No mobile, so Swarmp Push can't text them matches", href: a.smsOptOutAt ? `/applicants/${a.id}` : `/applicants/${a.id}/edit`, action: a.smsOptOutAt ? "Open" : "Add number", person: { first: a.firstName, last: a.lastName, phone: a.phone } });
   if (unreachable.length > 3) needs.push({ key: "reach-more", title: `${unreachable.length - 3} more applicants can't be texted`, detail: "No mobile, or they texted STOP", href: "/applicants", action: "Review", icon: Users });
   for (const i of broken) needs.push({ key: `int-${i.id}`, hot: true, title: `${i.provider === "reapit" ? "Reapit" : i.provider} sync failed`, detail: i.lastError ?? "Unknown error", href: "/integrations", action: "Fix", icon: Plug });

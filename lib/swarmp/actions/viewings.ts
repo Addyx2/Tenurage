@@ -5,7 +5,7 @@ import { textApplicant } from "@/lib/linkbot/sms";
 import { openSlots } from "@/lib/properties";
 import { bool, date, id, int, oneOf, optional, shape, str } from "@/lib/schema";
 import { addDays, londonDay, londonDayRange, londonTime } from "@/lib/time";
-import { bookFor, cancelFor, moveFor, type Booking } from "@/lib/viewings";
+import { bookAtFor, bookFor, cancelFor, moveFor, type Booking } from "@/lib/viewings";
 
 import { done, refused, type Change, type OfficeCtx, type Outcome } from "../action";
 import { addressOf, applicantName } from "./common";
@@ -81,7 +81,7 @@ export const viewingChanges: Record<string, Change> = {
     },
   },
   book_viewing: {
-    description: "Book an applicant into an open viewing slot. Get viewingId from property or viewings; open one first with add_slots if there's none.",
+    description: "Book an applicant into an open viewing slot. Get viewingId from property or viewings; if nothing's open at the time they want, use book_viewing_at.",
     input: shape({ viewingId: id("The open slot's viewing id"), applicantId: id("Applicant id"), textThem: tellThem }),
     logged: true,
     describe: async (i, ctx) => {
@@ -89,6 +89,22 @@ export const viewingChanges: Record<string, Change> = {
       return v && who ? `book ${who} to view ${v.property.address} on ${slotLabel(v.startAt)}${i.textThem ? " and text them" : ""}` : null;
     },
     run: async (i, ctx) => told(await bookFor(ctx.user, String(i.viewingId), String(i.applicantId)), ctx, i.textThem, (b) => `your viewing at ${b.address} is booked for ${b.when}. Reply if you can't make it.`, "Booked"),
+  },
+  book_viewing_at: {
+    description: "Book an applicant to view a property at any time, when there's no open slot then.",
+    input: shape({ propertyId: id("Property id"), applicantId: id("Applicant id"), day: date("The day"), time: str("Start time, HH:MM", 5), minutes: optional(int("How long, default 30", 10, 120)), textThem: tellThem }),
+    logged: true,
+    describe: async (i, ctx) => {
+      const [address, who] = await Promise.all([addressOf(ctx.agencyId, i.propertyId), applicantName(ctx.agencyId, i.applicantId)]);
+      const start = londonTime(String(i.day), String(i.time));
+      return address && who && start ? `book ${who} to view ${address} on ${slotLabel(start)}${i.textThem ? " and text them" : ""}` : null;
+    },
+    run: async (i, ctx) => {
+      const start = londonTime(String(i.day), String(i.time));
+      if (!start) return refused("That isn't a real day and time.");
+      const r = await bookAtFor(ctx.user, String(i.propertyId), String(i.applicantId), start, new Date(start.getTime() + Number(i.minutes ?? 30) * 60_000));
+      return told(r, ctx, i.textThem, (b) => `your viewing at ${b.address} is booked for ${b.when}. Reply if you can't make it.`, "Booked");
+    },
   },
   move_viewing: {
     description: "Move a booked viewing to another open slot at the same property.",

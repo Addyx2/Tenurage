@@ -92,3 +92,24 @@ export async function cancelFor(by: Actor, viewingId: string): Promise<Booking> 
   if (!(await cancelBooking(by.agencyId, viewingId))) return { ok: false, error: "That viewing isn't booked any more." };
   return booking(by, viewingId, "viewing.cancel", (a, w) => `Cancelled a viewing of ${a} on ${w}`);
 }
+
+/** Books someone in at any time, for whoever's asking, and keeps the audit trail. */
+export async function bookAtFor(by: Actor, propertyId: string, applicantId: string, startAt: Date, endAt: Date): Promise<Booking> {
+  const r = await bookAt(by.agencyId, propertyId, applicantId, startAt, endAt);
+  return r.ok ? booking(by, r.viewingId, "viewing.book", (a, w) => `Booked a viewing of ${a} for ${w}`) : r;
+}
+
+/** Books someone in at any time, not only an open slot. A slot already open then is used; otherwise one is made. */
+export async function bookAt(agencyId: string, propertyId: string, applicantId: string, startAt: Date, endAt: Date): Promise<Taken> {
+  if (startAt <= new Date()) return { ok: false, error: "Choose a time in the future." };
+  if (!(await prisma.property.findFirst({ where: { id: propertyId, agencyId }, select: { id: true } }))) return { ok: false, error: "Choose the property." };
+  const there = await prisma.viewing.findMany({ where: { agencyId, propertyId, status: { in: ["OPEN", "BOOKED"] }, startAt: { lt: endAt }, endAt: { gt: startAt } } });
+  const same = there.find((v) => v.status === "OPEN" && v.startAt.getTime() === startAt.getTime());
+  if (same) return bookSlot(agencyId, same.id, applicantId);
+  if (there.some((v) => v.status === "BOOKED")) return { ok: false, error: "Someone is already viewing it then." };
+  if (there.length) return { ok: false, error: "That overlaps a slot already open there. Use the slot's own start time." };
+  const made = await prisma.viewing.create({ data: { agencyId, propertyId, startAt, endAt } });
+  const r = await bookSlot(agencyId, made.id, applicantId);
+  if (!r.ok) await prisma.viewing.deleteMany({ where: { id: made.id, status: "OPEN" } });
+  return r;
+}

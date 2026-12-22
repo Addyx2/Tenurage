@@ -35,7 +35,7 @@ const NAV: { title?: string; links: NavLink[] }[] = [
       { href: "/listings", label: "Listings", icon: Megaphone },
       { href: "/teamline/inbox", label: TEAMLINE, icon: UsersRound, also: ["/teamline"] },
       { href: "/partners", label: "Partners", icon: Handshake },
-      { href: "/calendar", label: "Calendar", icon: CalendarDays, also: ["/viewings"] },
+      { href: "/calendar", label: "Calendar", icon: CalendarDays },
     ],
   },
   {
