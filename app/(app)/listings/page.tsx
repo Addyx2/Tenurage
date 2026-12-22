@@ -4,7 +4,7 @@ import { Megaphone, Plus } from "lucide-react";
 import { PropertyMedia } from "@/components/media";
 import { PageTitle } from "@/components/PageTitle";
 import { street } from "@/components/PropertyCard";
-import { Badge, EmptyState, buttonClass } from "@/components/ui";
+import { Badge, EmptyState, buttonClass, inputClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { LISTING_TABS, listingGaps, listingTab } from "@/lib/listings";
@@ -19,12 +19,14 @@ export const dynamic = "force-dynamic";
 
 const small = "whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-slate-50";
 
-/** What's on the market, and what each advert still lacks. */
-export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+/** The units being offered out, for sale and to let, and what each advert still lacks. */
+export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ show?: string; market?: string; q?: string }> }) {
   const user = await requireUser();
-  const { show } = await searchParams;
+  const { show, market: only, q: typed } = await searchParams;
+  const q = (typed ?? "").trim().slice(0, 80);
+  const kind = only === "SALE" || only === "LET" ? only : "";
   const properties = await prisma.property.findMany({
-    where: { agencyId: user.agencyId },
+    where: { agencyId: user.agencyId, status: { notIn: ["SOLD", "LET"] }, ...(kind ? { market: kind } : {}), ...(q ? { OR: [{ address: { contains: q, mode: "insensitive" } }, { postcode: { contains: q, mode: "insensitive" } }] } : {}) },
     include: { viewings: { where: { startAt: { gte: new Date() }, status: { in: ["OPEN", "BOOKED"] } }, select: { status: true } }, _count: { select: { enquiries: { where: { status: { not: "DONE" } } } } } },
     orderBy: { updatedAt: "desc" },
   });
@@ -35,21 +37,33 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
   // The ones that need something first.
   const shown = tab === "market" ? [...market].sort((a, b) => listingGaps(b).length - listingGaps(a).length) : by(tab);
 
+  const href = (change: { show?: string; market?: string }) => `/listings?${new URLSearchParams(Object.entries({ show: tab === "market" ? "" : tab, market: kind, q, ...change }).filter(([, v]) => v))}`.replace(/\?$/, "");
+
   return (
     <>
       <PageTitle
         title="Listings."
         subtitle={market.length ? `${market.length} on the market${incomplete ? `, ${incomplete} missing something` : ""}.` : "Nothing on the market."}
-        description="What you're advertising, and what each advert still needs. Tenurage doesn't send listings to Rightmove or Zoopla yet."
+        description="The units you're offering out, for sale or to let. Once one is sold or let, it's in Disposition. Tenurage doesn't send listings to Rightmove or Zoopla yet."
         actions={<Link href="/properties/new" className={buttonClass}><Plus className="h-4 w-4" /> Add a property</Link>}
       />
-      <nav aria-label="Listings" className="-mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4">
+      <nav aria-label="Listings" className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4">
         {LISTING_TABS.map((t) => (
-          <Link key={t.key} href={t.key === "market" ? "/listings" : `/listings?show=${t.key}`} aria-current={tab === t.key ? "page" : undefined} className={cn("shrink-0 rounded-full px-3.5 py-1.5 text-sm", tab === t.key ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900")}>{t.label} <span className="tabular opacity-60">{by(t.key).length}</span></Link>
+          <Link key={t.key} href={href({ show: t.key === "market" ? "" : t.key })} aria-current={tab === t.key ? "page" : undefined} className={cn("shrink-0 rounded-full px-3.5 py-1.5 text-sm", tab === t.key ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900")}>{t.label} <span className="tabular opacity-60">{by(t.key).length}</span></Link>
         ))}
       </nav>
+      <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <nav aria-label="For sale or to let" className="flex gap-4 text-sm">
+          {[["", "All"], ["SALE", "For sale"], ["LET", "To let"]].map(([v, l]) => <Link key={v} href={href({ market: v })} aria-current={kind === v ? "page" : undefined} className={kind === v ? "font-medium text-slate-900 underline underline-offset-4" : "text-slate-500 hover:text-slate-900"}>{l}</Link>)}
+        </nav>
+        <form action="/listings" role="search" className="w-full sm:ml-auto sm:w-64">
+          {tab !== "market" ? <input type="hidden" name="show" value={tab} /> : null}
+          {kind ? <input type="hidden" name="market" value={kind} /> : null}
+          <input type="search" name="q" defaultValue={q} aria-label="Search listings" placeholder="Address or postcode" className={`${inputClass} py-2`} />
+        </form>
+      </div>
       {shown.length === 0 ? (
-        <EmptyState icon={Megaphone} title={tab === "market" ? "Nothing on the market" : "Nothing here"} description={tab === "market" ? "Add a property, or put one back on the market." : undefined} action={tab === "market" ? <Link href="/properties/new" className={buttonClass}>Add a property</Link> : undefined} />
+        <EmptyState icon={Megaphone} title={q ? `Nothing matches “${q}”` : tab === "market" ? "Nothing on the market" : "Nothing here"} description={tab === "market" ? "Add a property, or put one back on the market." : undefined} action={tab === "market" ? <Link href="/properties/new" className={buttonClass}>Add a property</Link> : undefined} />
       ) : (
         <ul className="space-y-3">
           {shown.map((p) => {

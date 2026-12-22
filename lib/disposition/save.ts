@@ -46,11 +46,11 @@ export async function saveOffer(by: Actor, v: Record<string, string>): Promise<S
 
 export const DEAL_MOVES = ["ACCEPT", "COMPLETE", "DECLINED", "WITHDRAWN"] as const;
 
-/** Accept, decline, withdraw, fall through or complete. */
-export async function moveDeal(by: Actor, id: string, to: string, note = ""): Promise<Saved> {
+/** Accept, decline, withdraw, fall through or complete, on the day given or today. */
+export async function moveDeal(by: Actor, id: string, to: string, note = "", on?: string): Promise<Saved> {
   let r: Result;
   if (to === "ACCEPT") r = await acceptDeal(by.agencyId, id);
-  else if (to === "COMPLETE") r = await completeDeal(by.agencyId, id);
+  else if (to === "COMPLETE") r = await completeDeal(by.agencyId, id, on || undefined);
   else if (to === "DECLINED" || to === "WITHDRAWN") r = await closeDeal(by.agencyId, id, to, note);
   else r = wrong("Reload the page and try again.");
   if (!r.ok) return r;

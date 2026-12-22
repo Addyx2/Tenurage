@@ -152,6 +152,16 @@ async function main() {
     ].map((d) => ({ agencyId: agency.id, ...d })),
   });
   await prisma.property.update({ where: { id: created[2]!.id }, data: { status: "UNDER_OFFER" } });
+
+  // A sale made, with its paperwork, tour and the seller's agreement, for Sales. The tenancies above are its Lettings.
+  const sold = await prisma.property.create({ data: { agencyId: agency.id, market: "SALE", address: "8 Redland Park, Bristol", postcode: "BS6 6SA", kind: "house", bedrooms: 3, price: 465000, status: "SOLD", summary: "A bay-fronted terrace near the station." } });
+  const wasOwner = await landlord({ name: "Ines Duarte", phone: "+447700900304", identityOn: on(-150) });
+  await owns(sold.id, { tenure: "FREEHOLD", provedOn: on(-150) }, [{ landlordId: wasOwner.id, shareBp: 10_000 }]);
+  await prisma.agreement.create({ data: { agencyId: agency.id, propertyId: sold.id, landlordId: wasOwner.id, kind: "SOLE_AGENCY", startOn: on(-150), signedOn: on(-150), noticeDays: 14, feeBp: 180, endedOn: on(-15) } });
+  const step = (days: number) => addDays(londonDay(), days);
+  await prisma.deal.create({ data: { agencyId: agency.id, propertyId: sold.id, market: "SALE", name: "Kofi and Beth Arden", phone: "+447700900106", amount: 458000, stage: "COMPLETED", offeredOn: on(-120), toldOn: on(-120), acceptedOn: on(-118), closedOn: on(-15), steps: { identity: step(-118), funds: step(-117), solicitors: step(-112), memorandum: step(-111), survey: step(-90), searches: step(-60), mortgage: step(-58), exchanged: step(-29) } } });
+  await prisma.document.create({ data: { agencyId: agency.id, propertyId: sold.id, kind: "letter", title: "Memorandum of sale", body: "Memorandum of sale for 8 Redland Park, agreed at £458,000.", status: "FINAL", createdAt: at(-111, 10) } });
+  await prisma.walkthrough.create({ data: { agencyId: agency.id, propertyId: sold.id, kind: "tour", byName: "Alex Morgan", createdAt: at(-148, 11) } });
   await prisma.applicant.update({ where: { id: apps[4]!.id }, data: { offerStage: "AGREED" } });
   await prisma.applicant.update({ where: { id: apps[0]!.id }, data: { offerStage: "OFFER" } });
   // Teamline: what Reception and colleagues have sent, and a little chat.
