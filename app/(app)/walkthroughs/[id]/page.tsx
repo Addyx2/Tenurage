@@ -11,14 +11,16 @@ import { prisma } from "@/lib/db";
 import { filesReady } from "@/lib/files/store";
 import { poundsLabel } from "@/lib/pounds";
 import { absoluteUrl } from "@/lib/url";
+import { earlierRecords } from "@/lib/walkthroughs/compare";
 import { area, closed, type Point } from "@/lib/walkthroughs/geometry";
 import { searchReady } from "@/lib/walkthroughs/prices";
 import { checksOn, kindLabel, totals } from "@/lib/walkthroughs/rules";
 import { viewRoom } from "@/lib/walkthroughs/view";
 
-import { deleteRoomAction, deleteWalkthroughAction, lockAction, shareAction } from "../actions";
+import { compareAction, deleteRoomAction, deleteWalkthroughAction, lockAction, shareAction } from "../actions";
 import { Items } from "./Items";
 import { SealCheck } from "./SealCheck";
+import { SignOffs } from "./SignOffs";
 
 export const metadata = { title: "Walkthrough" };
 export const dynamic = "force-dynamic";
@@ -37,6 +39,7 @@ export default async function WalkthroughPage({ params, searchParams }: { params
   const w = await prisma.walkthrough.findFirst({ where: { id, agencyId: user.agencyId }, include: { property: true, items: { orderBy: { createdAt: "asc" } }, rooms: { orderBy: { position: "asc" }, include: { photos: { orderBy: { shot: "asc" } } } } } });
   if (!w) notFound();
   const open = w.status === "OPEN";
+  const earlier = w.kind === "move_out" && !open ? await earlierRecords(user.agencyId, w) : [];
   const done = w.rooms.filter((r) => r.doneAt);
   const views = done.map((r) => viewRoom(r, w.items));
   const photos = done.flatMap((r) => r.photos).filter((p) => p.matchedAt);
@@ -126,8 +129,26 @@ export default async function WalkthroughPage({ params, searchParams }: { params
           {open && done.length ? (
             <section id="lock" className={panel}>
               <h2 className={h2}>Lock it</h2>
-              <p className="mt-1 text-sm text-slate-500">When everything&apos;s right. After that nobody can change its rooms, items or prices, and you can show it hasn&apos;t been altered.{w.kind === "tour" ? " Then you can share it." : ""}</p>
+              <p className="mt-1 text-sm text-slate-500">When everything&apos;s right. After that nobody can change its rooms, items or prices, and you can show it hasn&apos;t been altered.{w.kind === "tour" ? " Then you can share it." : w.kind === "move_in" ? " Then the tenants can sign it." : w.kind === "move_out" ? " Then you can compare it with the move-in check." : ""}</p>
               <details className="mt-3"><summary className={`${buttonClass} w-fit cursor-pointer list-none`}><Lock className="h-4 w-4" aria-hidden="true" /> Lock</summary><form action={lockAction} className="mt-3 rounded-xl bg-slate-50 p-4"><input type="hidden" name="walkthroughId" value={id} /><p className="text-sm">It can&apos;t be unlocked.</p><button className={`${subtleButtonClass} mt-3`}>Lock it for good</button></form></details>
+            </section>
+          ) : null}
+
+          {w.kind === "move_in" ? (
+            <section id="sign" className={panel}><h2 className={h2}>Tenants&apos; sign-off</h2><SignOffs agencyId={user.agencyId} walkthrough={w} /></section>
+          ) : null}
+
+          {w.kind === "move_out" ? (
+            <section id="compare" className={panel}>
+              <h2 className={h2}>Then and now</h2>
+              {open ? <p className="mt-1 text-sm text-slate-500">Lock it, then see each room beside how it was when they moved in.</p> : earlier.length ? (
+                <form action={compareAction} className="mt-1">
+                  <input type="hidden" name="walkthroughId" value={id} />
+                  <p className="text-sm text-slate-500">See each room beside how it was when they moved in.</p>
+                  {earlier.length > 1 ? <select name="beforeId" aria-label="Which move-in check" className={`mt-3 ${inputClass}`}>{earlier.map((b) => <option key={b.id} value={b.id}>{day.format(b.createdAt)}, {b.byName}</option>)}</select> : null}
+                  <button className={`${buttonClass} mt-3`}>Compare with move-in</button>
+                </form>
+              ) : <p className="mt-1 text-sm text-slate-500">There&apos;s no locked move-in check of this property from before this one, so there&apos;s nothing to compare it with.</p>}
             </section>
           ) : null}
 

@@ -9,11 +9,17 @@ import { prisma } from "@/lib/db";
 import { diskWrite } from "@/lib/files/disk";
 import { deleteFile, findFiles, receiveUpload } from "@/lib/files/store";
 
+import { legalItems } from "@/lib/legals/store";
+import { READS } from "@/lib/office";
+
 import { claimPhoto, fingerprint, finishRoom, matchPhoto, startRoom, type Claim } from "./capture";
+import { addChange, deleteChange, openComparison, pairsOf, saveChange, setPair, spotChanges, startComparison } from "./compare";
 import { searchPrices } from "./prices";
+import { compareRecords, recordsOf } from "./record";
 import { recogniseRoom } from "./recognise";
 import { planShots } from "./rules";
 import { checkSeal } from "./seal";
+import { askToSign, holds, signRecord, stopSigning, textToSign, toSign } from "./sign";
 import { confirmItems, createWalkthrough, deleteRoom, deleteWalkthrough, lockWalkthrough, saveItem, saveShape, setFoundPrice, setTypedPrice, sharedTour, shareTour, type Person } from "./store";
 
 // Walkthroughs against a real database, with photos on disk and stand-ins for
@@ -28,10 +34,14 @@ let server: Server;
 let aiAsked = "";
 
 const sse = (events: { type: string }[]) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
-/** Claude, naming a sofa and doubting the second photo, then finishing. */
-function claude(second: boolean) {
+/** Claude, naming a sofa and doubting the second photo, or finding what has changed, then finishing. */
+function claude(second: boolean, comparing: boolean) {
   const usage = { input_tokens: 1, output_tokens: 1 };
-  const uses = second ? [] : [
+  const uses = second ? [] : comparing ? [
+    { name: "record_change", input: { kind: "damaged", what: "Stain on the carpet", moveInPhoto: 1, moveInLeft: 100, moveInTop: 700, moveInRight: 300, moveInBottom: 900, moveOutPhoto: 2, moveOutLeft: 200, moveOutTop: 700, moveOutRight: 400, moveOutBottom: 900 } },
+    { name: "record_change", input: { kind: "missing", what: "Lamp", moveInPhoto: 1 } },
+    { name: "record_change", input: { kind: "missing", what: "Nothing shows it", moveInPhoto: 90 } },
+  ] : [
     { name: "record_item", input: { photo: 1, name: "Grey sofa", category: "furniture", left: 100, top: 400, right: 700, bottom: 900 } },
     { name: "record_item", input: { photo: 99, name: "Not there", category: "furniture", left: 1, top: 1, right: 2, bottom: 2 } },
     { name: "doubt_photo", input: { photo: 2, why: "There's a screen's edge round it" } },
@@ -56,7 +66,7 @@ before(async () => {
       if (req.url!.startsWith("/search.json")) return res.end(JSON.stringify({ shopping_results: [{ title: "Sofa", source: "Argos", price: "£349.99", extracted_price: 349.99, product_link: "https://argos.example/1" }, { title: "US sofa", source: "X", price: "$20", extracted_price: 20, product_link: "https://x.example" }] }));
       aiAsked = raw;
       res.setHeader("Content-Type", "text/event-stream");
-      res.end(claude(raw.includes("tool_result")));
+      res.end(claude(raw.includes("tool_result"), raw.includes("MOVE-OUT photo")));
     });
   });
   await new Promise<void>((r) => server.listen(0, r));
@@ -220,4 +230,105 @@ test("a move-in check can't be shared", async () => {
   await takeRoom(id, "Bedroom 1");
   assert.ok((await lockWalkthrough(user, id)).ok);
   assert.equal((await shareTour(user, id, true)).ok, false);
+});
+
+const locked = async (kind: string, names: string[]) => {
+  const id = await start(kind);
+  const rooms: { roomId: string; ids: string[] }[] = [];
+  for (const n of names) rooms.push(await takeRoom(id, n));
+  return { id, rooms };
+};
+
+test("each tenant signs a locked move-in check once, and it shows in Legals", async () => {
+  const tenancy = await prisma.tenancy.create({ data: { agencyId: user.agencyId, propertyId, tenants: "Grace Lin and Owen Price", phone: "+447700900203", rent: 1000, startOn: new Date(), termsOn: new Date(), rightToRentOn: new Date(), depositPence: 0 } });
+  const { id, rooms } = await locked("move_in", ["Lounge"]);
+  assert.ok((await saveItem(user, id, { roomId: rooms[0]!.roomId, name: "Lamp", photoId: rooms[0]!.ids[0]! })).ok);
+  assert.equal((await askToSign(user, id, { tenancyId: tenancy.id })).ok, false, "not locked");
+  assert.ok((await lockWalkthrough(user, id)).ok);
+  assert.equal((await askToSign(other, id, { tenancyId: tenancy.id })).ok, false);
+  assert.ok((await askToSign(user, id, { tenancyId: tenancy.id })).ok);
+  assert.equal((await askToSign(user, id, { tenancyId: tenancy.id })).ok, false, "asked already");
+  assert.ok((await askToSign(user, id, { name: "Sam Guest", phone: "07700 900321" })).ok);
+  const [grace, owen, sam] = await prisma.walkthroughSignOff.findMany({ where: { walkthroughId: id }, orderBy: { name: "asc" } });
+  assert.deepEqual([grace!.name, grace!.phone, grace!.tenancyId, sam!.phone, sam!.tenancyId], ["Grace Lin", null, tenancy.id, "+447700900321", null]);
+  const texted = await textToSign(user, grace!.id, "07700 900203");
+  assert.ok(!texted.ok && /copy the link/.test(texted.error), "texting isn't set up here");
+  assert.deepEqual((await legalItems(user.agencyId)).filter((i) => i.label === "Move-in record").map((i) => i.status.label), ["2 haven't signed"]);
+
+  const sign = (token: string, signedName: string) => signRecord(token, { signedName, notes: [{ room: "Lounge", text: " Scuff by the door " }, { room: "Attic", text: "Damp" }, { room: null, text: "  " }], browser: "Test" });
+  assert.equal((await sign("x".repeat(24), "Grace Lin")).ok, false);
+  assert.equal((await sign(grace!.token!, "Grace")).ok, false, "a full name");
+  assert.ok((await sign(grace!.token!, "Grace  Lin")).ok);
+  assert.equal((await sign(grace!.token!, "Grace Lin")).ok, false, "only once");
+  const signed = await prisma.walkthroughSignOff.findUniqueOrThrow({ where: { id: grace!.id } });
+  const { seal } = await prisma.walkthrough.findUniqueOrThrow({ where: { id } });
+  assert.deepEqual([signed.signedName, signed.notes, signed.seal], ["Grace Lin", [{ room: "Lounge", text: "Scuff by the door" }, { room: null, text: "Damp" }], seal]);
+  assert.ok(holds(signed, seal));
+  assert.ok(!holds({ ...signed, notes: [] }, seal), "her comments were taken out");
+  assert.ok(!holds(signed, "another"), "the record changed");
+  assert.ok((await checkSeal(user.agencyId, id))!.ok, "signing doesn't touch the record");
+
+  assert.ok((await stopSigning(user, sam!.id)).ok);
+  assert.equal(await toSign(sam!.token!), null);
+  assert.ok((await stopSigning(user, grace!.id)).ok);
+  assert.equal(await toSign(grace!.token!), null, "her link is off");
+  assert.ok((await prisma.walkthroughSignOff.findUniqueOrThrow({ where: { id: grace!.id } })).signedAt, "but her signature stays");
+  assert.equal((await stopSigning(other, owen!.id)).ok, false);
+  assert.deepEqual((await recordsOf(tenancy)).filter((w) => w.id === id).length, 1);
+  const told = (await READS.tenancy!.run({ tenancyId: tenancy.id }, { agencyId: user.agencyId, user })) as { moveInRecords: { walkthroughId: string; tenants: { name: string; signedOn: string | null }[] }[] };
+  assert.deepEqual(told.moveInRecords.find((r) => r.walkthroughId === id)?.tenants.map((t) => [t.name, !!t.signedOn]), [["Grace Lin", true], ["Owen Price", false]]);
+});
+
+test("sets move-out beside move-in, and only counts changes a person agrees with", async () => {
+  const early = await locked("move_out", ["Lounge"]);
+  assert.equal((await startComparison(user, early.id)).ok, false, "not locked");
+  const into = await prisma.walkthrough.findFirstOrThrow({ where: { propertyId, kind: "move_in", status: "LOCKED" }, orderBy: { createdAt: "desc" }, include: { rooms: true } });
+  const out = await locked("move_out", ["lounge ", "Shed"]);
+  assert.ok((await lockWalkthrough(user, out.id)).ok);
+  const [a, b] = await Promise.all([startComparison(user, out.id), startComparison(user, out.id)]);
+  assert.ok(a.ok && b.ok && a.id === b.id, "one comparison, however many times it's asked for");
+  const id = a.id;
+  assert.equal(await openComparison(other.agencyId, id), null);
+  const [lounge, shed] = pairsOf((await openComparison(user.agencyId, id))!);
+  assert.deepEqual([lounge!.before, shed!.before], [into.rooms[0]!.id, null]);
+
+  await Promise.all([setPair(user, id, { ...lounge!, turn: 200, by: "auto" }), setPair(user, id, { ...shed!, before: into.rooms[0]!.id, by: "person" })]);
+  const pairs = pairsOf((await openComparison(user.agencyId, id))!);
+  assert.deepEqual(pairs.map((p) => [p.turn, p.by]), [[-160, "auto"], [null, "person"]], "neither undid the other");
+  await setPair(user, id, { ...pairs[1]!, turn: 5, by: "auto" });
+  assert.equal(pairsOf((await openComparison(user.agencyId, id))!)[1]!.turn, null, "a guess doesn't overrule a person");
+  assert.equal((await setPair(user, id, { ...lounge!, before: shed!.after, by: "person" })).ok, false);
+  await setPair(user, id, { ...shed!, by: "person" });
+
+  assert.equal((await spotChanges(user.agencyId, id, lounge!.after)).ok, false, "no AI yet");
+  process.env.ANTHROPIC_API_KEY = "test";
+  assert.equal((await spotChanges(other.agencyId, id, lounge!.after)).ok, false);
+  assert.equal((await spotChanges(user.agencyId, id, shed!.after)).ok, false, "nothing to compare it with");
+  await spotChanges(user.agencyId, id, lounge!.after);
+  assert.deepEqual(await spotChanges(user.agencyId, id, lounge!.after), { ok: true, found: 2 });
+  delete process.env.ANTHROPIC_API_KEY;
+  assert.ok(aiAsked.includes("MOVE-IN photo 1") && aiAsked.includes("Listed at move-in: Lamp"));
+  const [stain, lamp] = (await openComparison(user.agencyId, id))!.changes;
+  assert.deepEqual([stain!.what, stain!.status, stain!.beforeBox, stain!.afterBox, lamp!.afterPhotoId], ["Stain on the carpet", "SUGGESTED", [100, 700, 200, 200], [200, 700, 200, 200], null]);
+
+  assert.equal((await saveChange(other, stain!.id, { kind: "damaged", what: "x" })).ok, false);
+  assert.ok((await saveChange(user, stain!.id, { kind: "damaged", what: "Stain by the window" })).ok);
+  assert.ok((await addChange(user, id, { roomId: shed!.after, kind: "added", what: "Old bike", afterPhotoId: "not-a-photo", afterBox: [1, 1, 2, 2] })).ok);
+  const r = (await READS.compare_walkthroughs!.run({ propertyId }, { agencyId: user.agencyId, user })) as Awaited<ReturnType<typeof compareRecords>>;
+  assert.ok(!("error" in r));
+  const file = (await prisma.walkthroughPhoto.findUniqueOrThrow({ where: { id: stain!.beforePhotoId! } })).fileId;
+  assert.deepEqual(r.rooms.map((x) => [x.room.trim(), x.changes.map((c) => c.what), x.unconfirmed]), [["lounge", ["Stain by the window"], 1], ["Shed", ["Old bike"], 0]]);
+  assert.equal(r.rooms[0]!.changes[0]!.atMoveIn!.photoFileId, file);
+  assert.equal(r.rooms[1]!.changes[0]!.atMoveOut, null, "not one of the room's photos");
+  assert.deepEqual(r.rooms[0]!.items.map((i) => [i.name, !!i.atMoveIn, i.atMoveOut]), [["Lamp", true, null]]);
+  assert.deepEqual([r.moveIn!.seal!.stillMatches, r.moveOut!.seal!.stillMatches], [true, true]);
+  assert.deepEqual(r.signedMoveIn.map((s) => [s.tenant, s.stillMatches]), [["Grace Lin", true], ["Owen Price", null]]);
+  assert.ok("error" in (await compareRecords(other.agencyId, propertyId)));
+
+  assert.ok((await deleteChange(user, lamp!.id)).ok);
+  assert.ok((await deleteWalkthrough({ ...user, role: "ADMIN" }, out.id)).ok);
+  assert.equal(await prisma.walkthroughComparison.count({ where: { id } }), 0);
+  const alone = await compareRecords(user.agencyId, propertyId);
+  assert.ok(!("error" in alone));
+  assert.deepEqual([!!alone.moveIn, !!alone.moveOut, alone.rooms[0]!.photoFileIds.moveIn.length], [true, false, 4]);
 });

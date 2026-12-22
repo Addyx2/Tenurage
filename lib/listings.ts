@@ -1,13 +1,14 @@
-/** The three places a property can be, as Listings sees it. */
+/** Where a unit being offered out can be. Once it's sold or let it isn't a listing: it's in Sales or Lettings. */
 export const LISTING_TABS = [
   { key: "market", label: "On the market" },
   { key: "agreed", label: "Agreed" },
   { key: "off", label: "Off the market" },
 ] as const;
 
-export function listingTab(status: string): (typeof LISTING_TABS)[number]["key"] {
+export function listingTab(status: string): (typeof LISTING_TABS)[number]["key"] | null {
   if (status === "AVAILABLE") return "market";
-  return status === "UNDER_OFFER" || status === "LET_AGREED" ? "agreed" : "off";
+  if (status === "UNDER_OFFER" || status === "LET_AGREED") return "agreed";
+  return status === "WITHDRAWN" ? "off" : null;
 }
 
 /** What an advert still lacks, and where on the property's page to add it. */

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { finishNotice, legalItems } from "@/lib/legals/store";
 import { addDays, londonDay } from "@/lib/time";
 
+import { dealRecord, linkedTo, madeRecords, unrecorded } from "./records-store";
 import { stepsDone } from "./rules";
 import { acceptDeal, closeDeal, completeDeal, recordDeal, setStep } from "./store";
 
@@ -84,6 +85,57 @@ test("steps ticked at the same time are both kept", async () => {
   assert.equal(await status(house), "SOLD");
   assert.equal(await stage(waiting), "DECLINED");
   assert.equal(await applicantStage(), "AGREED");
+});
+
+test("a sale finished last week keeps its own dates, and only what belongs to it", async () => {
+  const cottage = (await prisma.property.create({ data: { agencyId, market: "SALE", address: "3 Test Road, Bristol", postcode: "BS6 6AL", price: 250000 } })).id;
+  const id = await offer(cottage, "Fay", 245000, { offeredOn: toDate(addDays(today, -30))! });
+  await acceptDeal(agencyId, id);
+  assert.equal((await completeDeal(agencyId, id, addDays(today, 1))).ok, false, "not in the future");
+  assert.equal((await completeDeal(agencyId, id, addDays(today, -31))).ok, false, "not before the offer");
+  assert.equal(await stage(id), "ACCEPTED");
+  assert.equal((await dealRecord(agencyId, id))?.who, "Fay", "one under way has its links too");
+  assert.equal(await dealRecord(otherAgencyId, id), null);
+  assert.equal((await madeRecords(agencyId, "SALE", [cottage])).length, 0, "not a sale yet");
+
+  const sold = addDays(today, -7);
+  assert.equal((await completeDeal(agencyId, id, sold)).ok, true);
+  const seller = await prisma.landlord.create({ data: { agencyId, name: "Gil Moss" } });
+  const terms = await prisma.agreement.create({ data: { agencyId, propertyId: cottage, landlordId: seller.id, kind: "SOLE_AGENCY", startOn: toDate(addDays(today, -60))!, link: "/docs/files/abcdefghij12" } });
+  const file = (name: string, propertyId: string) => prisma.file.create({ data: { agencyId, propertyId, name, type: "application/pdf", kind: "pdf", size: 1, path: `test/${id}/${name}`, status: "READY" } });
+  await file("memorandum.pdf", cottage);
+  await file("elsewhere.pdf", house);
+  const tour = await prisma.walkthrough.create({ data: { agencyId, propertyId: cottage, kind: "tour", byName: "Ann", status: "LOCKED" } });
+
+  const records = await madeRecords(agencyId, "SALE");
+  assert.equal(records.length, 2, "both sales, and no offers that fell through");
+  const mine = records.find((r) => r.id === id)!;
+  assert.deepEqual(mine.dates, [{ label: "Offer in", day: addDays(today, -30) }, { label: "Agreed", day: sold }, { label: "Completed", day: sold }]);
+  const l = (await linkedTo(agencyId, records)).get(id)!;
+  assert.deepEqual(l.docs.map((d) => d.label), ["Seller's agreement", "memorandum.pdf"]);
+  assert.deepEqual(l.walkthroughs.map((w) => w.href), [`/walkthroughs/${tour.id}`]);
+  assert.equal(l.terms?.href, `/legals/agreements/${terms.id}`);
+  assert.deepEqual(l.owners.map((o) => o.label), ["Gil Moss"]);
+  assert.deepEqual(await madeRecords(otherAgencyId, "SALE"), []);
+
+  await prisma.property.create({ data: { agencyId, market: "SALE", status: "SOLD", address: "4 Test Road, Bristol", postcode: "BS6 6AL", price: 1 } });
+  assert.deepEqual((await unrecorded(agencyId, "SALE")).map((p) => p.address), ["4 Test Road, Bristol"]);
+});
+
+test("a let through an offer and one added straight to Legals are each listed once", async () => {
+  const p = (await prisma.property.create({ data: { agencyId, market: "LET", address: "5 Test Road, Bristol", postcode: "BS6 6AL", price: 900 } })).id;
+  const old = await prisma.tenancy.create({ data: { agencyId, propertyId: p, tenants: "Hal", rent: 800, startOn: toDate(addDays(today, -700))!, endOn: toDate(addDays(today, -40))! } });
+  const id = await offer(p, "Ivy", 900, { offeredOn: toDate(addDays(today, -20))! });
+  await acceptDeal(agencyId, id);
+  await completeDeal(agencyId, id);
+  await prisma.tenancy.create({ data: { agencyId, propertyId: p, dealId: id, tenants: "Ivy", rent: 900, startOn: toDate(addDays(today, 3))! } });
+  const oldCheck = await prisma.walkthrough.create({ data: { agencyId, propertyId: p, kind: "move_in", byName: "Ann", createdAt: toDate(addDays(today, -699))! } });
+  const newCheck = await prisma.walkthrough.create({ data: { agencyId, propertyId: p, kind: "move_in", byName: "Ann" } });
+  const records = await madeRecords(agencyId, "LET", [p]);
+  assert.deepEqual(records.map((r) => [r.id, r.madeOn]), [[id, addDays(today, 3)], [old.id, addDays(today, -700)]]);
+  const linked = await linkedTo(agencyId, records);
+  assert.deepEqual([id, old.id].map((x) => linked.get(x)!.walkthroughs.map((w) => w.key)), [[newCheck.id], [oldCheck.id]]);
+  await prisma.property.delete({ where: { id: p } });
 });
 
 test("a rent increase changes the rent once its day comes, and only once", async () => {

@@ -52,7 +52,7 @@ export const propertyReads: Record<string, Tool<OfficeCtx>> = {
     },
   },
   properties: {
-    description: "The agency's properties, optionally by status or market, with what each advert still lacks (photos, description, features) and how many open and booked viewings are ahead.",
+    description: "Every property the agency has, for sale and to let, whether it's in Properties (looked after) or Listings (offered out), optionally by status or market, with what each advert still lacks (photos, description, features) and how many open and booked viewings are ahead.",
     input: shape({ status: optional(oneOf(statusWords, "Only this status")), market: optional(oneOf(["SALE", "LET"] as const, "For sale or to let")) }),
     run: async ({ status, market }, ctx) => {
       const where = { agencyId: ctx.agencyId, ...(status ? { status: String(status) } : {}), ...(market ? { market: String(market) } : {}) };

@@ -13,7 +13,7 @@ export default async function NewOfferPage({ searchParams }: { searchParams: Pro
   const user = await requireUser();
   const q = await searchParams;
   const [properties, applicants, e] = await Promise.all([
-    prisma.property.findMany({ where: { agencyId: user.agencyId, status: { in: ["AVAILABLE", "UNDER_OFFER", "LET_AGREED"] } }, select: { id: true, address: true, market: true, price: true }, orderBy: { address: "asc" } }),
+    prisma.property.findMany({ where: { agencyId: user.agencyId, OR: [{ status: { in: ["AVAILABLE", "UNDER_OFFER", "LET_AGREED"] } }, ...(q.property ? [{ id: q.property }] : [])] }, select: { id: true, address: true, market: true, price: true }, orderBy: { address: "asc" } }),
     prisma.applicant.findMany({ where: { agencyId: user.agencyId, status: { not: "ARCHIVED" } }, select: { id: true, firstName: true, lastName: true, market: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
     q.enquiry ? prisma.enquiry.findFirst({ where: { id: q.enquiry, agencyId: user.agencyId } }) : null,
   ]);

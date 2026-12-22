@@ -1,9 +1,11 @@
 import { Badge, Card, buttonClass, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import { aiAvailable } from "@/lib/ai";
+import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone, ukNumber } from "@/lib/integrations/phone";
 import { sharedSender } from "@/lib/linkbot/sms";
+import { liveReady } from "@/lib/live/openai";
 
 import { retryNumberAction, saveLinkbotAction, setOfficeMobileAction } from "../actions";
 
@@ -18,7 +20,8 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
     prisma.linkbot.findUnique({ where: { agencyId: user.agencyId } }),
     prisma.user.findMany({ where: { agencyId: user.agencyId, deactivatedAt: null }, orderBy: [{ role: "asc" }, { lastName: "asc" }] }),
   ]);
-  const b = bot ?? { name: "Swarmp Push", tone: "friendly", enabled: true, officeTexts: true, waveSize: 5, waveGapMins: 30, reminderHours: 24 };
+  const b = bot ?? { name: "Swarmp Push", tone: "friendly", enabled: true, officeTexts: true, waveSize: 5, waveGapMins: 30, reminderHours: 24, calls: "office" };
+  const live = liveReady();
   const shared = sharedSender();
   return (
     <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -38,6 +41,17 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
                 <div><label className={labelClass} htmlFor="waveGapMins">Minutes before asking more</label><input id="waveGapMins" name="waveGapMins" type="number" min={5} max={480} defaultValue={b.waveGapMins} className={`mt-1 ${inputClass}`} /></div>
                 <div><label className={labelClass} htmlFor="reminderHours">Reminder, hours before</label><input id="reminderHours" name="reminderHours" type="number" min={1} max={72} defaultValue={b.reminderHours} className={`mt-1 ${inputClass}`} /></div>
               </div>
+              {live ? (
+                <div>
+                  <label className={labelClass} htmlFor="calls">When someone rings its number</label>
+                  <select id="calls" name="calls" defaultValue={b.calls} className={`mt-1 ${inputClass}`}>
+                    <option value="office">Put them through to the office</option>
+                    <option value="missed">Ring the office, and let {ASSISTANT} answer if nobody does</option>
+                    <option value="swarmp">Let {ASSISTANT} answer</option>
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500">With {ASSISTANT} on, people outside your team can also talk to it after it rings them with a message.</p>
+                </div>
+              ) : null}
               <label className="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="enabled" defaultChecked={b.enabled} className="mt-0.5" /><span><span className="font-medium">Text and call people.</span> Off: nobody is texted or rung.</span></label>
               <label className="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="officeTexts" defaultChecked={b.officeTexts} className="mt-0.5" /><span><span className="font-medium">Take jobs from the office by text,</span> only from the mobiles below. Changes wait for YES and a code.</span></label>
             </fieldset>
@@ -81,7 +95,16 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
         </Card>
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-slate-900">Calls</h2>
-          <p className="mt-2 text-sm text-slate-500">It rings from its number, says it&apos;s automated and who it&apos;s from, and reads your message once they press 1. Answers come back in writing: a colleague&apos;s to whoever asked, anyone else&apos;s to Reception. {ukNumber(user.agency.phone) ? `Pressing 2, or ringing its number, puts them through to the office on ${user.agency.phone}.` : "Add your office phone in Settings, so people can be put through to you."} Outside your team, it rings people from 8am to 8pm only.</p>
+          <p className="mt-2 text-sm text-slate-500">It rings from its number, says it&apos;s automated and who it&apos;s from, and reads your message once they press 1. Answers come back in writing: a colleague&apos;s to whoever asked, anyone else&apos;s to Reception. {ukNumber(user.agency.phone) ? `${live && b.calls !== "office" ? "Pressing 2 puts your team through" : "Pressing 2, or ringing its number, puts them through"} to the office on ${user.agency.phone}.` : "Add your office phone in Settings, so people can be put through to you."} Outside your team, it rings people from 8am to 8pm only.</p>
+        </Card>
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-slate-900">Answering calls</h2>
+          {!live ? <p className="mt-2 text-sm text-slate-500">{ASSISTANT} can&apos;t answer the phone yet: it isn&apos;t set up on this deployment. Callers are put through to the office.</p> : (
+            <div className="mt-2 space-y-2 text-sm text-slate-500">
+              <p>{ASSISTANT} tells callers it&apos;s an AI, then talks with them. It answers questions about your properties, books viewings, repairs and appointments, and puts them through to a person when they ask. Every call is written down in Reception, and anything left to do goes to Teamline.</p>
+              {bot?.numberStatus === "active" && bot.number ? <p>To have it answer your usual number, ask your phone company to divert unanswered calls to {displayPhone(bot.number)}.</p> : null}
+            </div>
+          )}
         </Card>
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-slate-900">Answering texts</h2>

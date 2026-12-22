@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { prisma } from "@/lib/db";
+import { onScreen } from "@/lib/swarmp/page";
 import { CHANGES, changesFor, READS, runChange, swarmpCtx, type OfficeCtx } from "@/lib/office";
 import { addDays, londonDay, londonTime } from "@/lib/time";
 
@@ -192,4 +193,32 @@ test("an unknown change, a bad input and a made-up field are refused in words", 
     assert.equal(r.ok, false);
     assert.ok(r.message);
   }
+});
+
+test("Swarmp reads who owns a property, what's agreed, and the signed copy in Docs", async () => {
+  const { agencyId } = ctx;
+  const file = "abcdef0123456789";
+  const l = await prisma.landlord.create({ data: { agencyId, name: "Mina Hale", phone: "+447700900399" } });
+  const p = await prisma.property.create({ data: { agencyId, market: "LET", address: "5 Owner Street, Bristol", postcode: "BS6 6AL", price: 1300 } });
+  await prisma.ownership.create({ data: { agencyId, propertyId: p.id, owners: { create: { landlordId: l.id, shareBp: 10_000 } } } });
+  const on = (n: number) => new Date(`${addDays(londonDay(), n)}T00:00:00Z`);
+  const terms = { agencyId, propertyId: p.id, landlordId: l.id, kind: "MANAGED" };
+  const now = await prisma.agreement.create({ data: { ...terms, startOn: on(-300), signedOn: on(-301), feeBp: 1440, link: `/docs/files/${file}` } });
+  await prisma.agreement.create({ data: { ...terms, startOn: on(-900), endedOn: on(-400) } });
+  const t = await prisma.tenancy.create({ data: { agencyId, propertyId: p.id, tenants: "Kit Young", rent: 1300, startOn: on(-200), depositPence: 150000, protectedOn: on(-195), depositScheme: "DPS 1", link: `/docs/files/${file}` } });
+
+  const tenancy = (await read("tenancy", { tenancyId: t.id })) as { deposit: string; depositScheme: string; protectedOn: string; landlords: { name: string }[]; agreements: { kind: string; fileId: string; signedOn?: string }[] };
+  assert.deepEqual([tenancy.deposit, tenancy.depositScheme, tenancy.protectedOn], ["£1,500", "DPS 1", addDays(londonDay(), -195)]);
+  assert.deepEqual(tenancy.landlords.map((x) => x.name), ["Mina Hale"]);
+  // The one that ended before this tenancy began isn't part of it.
+  assert.deepEqual(tenancy.agreements.map((a) => [a.kind, a.fileId, a.signedOn]), [["TENANCY", file, undefined], ["MANAGED", file, addDays(londonDay(), -301)]]);
+  assert.equal(((await read("landlords", { search: "07700 900399" })) as { total: number }).total, 1);
+  assert.equal(((await read("ownership", { propertyId: p.id })) as { agreements: unknown[] }).agreements.length, 1);
+  assert.equal(((await read("landlord", { landlordId: l.id })) as { agreements: unknown[] }).agreements.length, 2);
+  assert.match((await onScreen(agencyId, `/legals/agreements/${now.id}`))!, /agreement with Mina Hale/);
+  assert.match((await onScreen(agencyId, `/legals/${t.id}`))!, /Kit Young/);
+
+  for (const [name, input] of [["tenancy", { tenancyId: t.id }], ["landlord", { landlordId: l.id }], ["ownership", { propertyId: p.id }]] as const) assert.deepEqual(await read(name, input, other), { error: "Not found" });
+  assert.equal(((await read("landlords", {}, other)) as { total: number }).total, 0);
+  assert.equal(await onScreen(other.agencyId, `/legals/landlords/${l.id}`), "Legals");
 });

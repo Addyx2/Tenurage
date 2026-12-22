@@ -34,6 +34,7 @@ model Agency {
   linkbotJobs  LinkbotAction[]
   smsMessages  SmsMessage[]
   pushCalls    PushCall[]
+  liveCalls    LiveCall[]
   documents    Document[]
   files        File[]
   integrations Integration[]
@@ -41,6 +42,7 @@ model Agency {
   botMessages  BotMessage[]
   swarmpChats  SwarmpChat[]
   appAccounts  AppAccount[]
+  skills       Skill[]
   enquiries    Enquiry[]
   compliance   ComplianceRecord[]
   partners     Partner[]
@@ -48,10 +50,23 @@ model Agency {
   repairs      Repair[]
   tenancies    Tenancy[]
   notices      LegalNotice[]
+  landlords    Landlord[]
+  ownerships   Ownership[]
+  agreements   Agreement[]
+  legalMatters LegalMatter[]
   deals        Deal[]
   inbox        InboxItem[]
   chats        Chat[]
+  payments     PaymentSettings?
+  bankLinks    BankLink[]
+  bankAccounts BankAccount[]
+  bankPayments BankPayment[]
+  rentCharges  RentCharge[]
+  rentMessages RentMessage[]
+  rentPauses   RentPause[]
   walkthroughs Walkthrough[]
+  signOffs     WalkthroughSignOff[]
+  comparisons  WalkthroughComparison[]
 }
 
 model User {
@@ -130,6 +145,9 @@ model Property {
   tenancies    Tenancy[]
   deals        Deal[]
   walkthroughs Walkthrough[]
+  ownership    Ownership?
+  agreements   Agreement[]
+  matters      LegalMatter[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -265,6 +283,8 @@ model Linkbot {
   reminderHours Int      @default(24)
   /// The Auto-Swarmp switch in Reception: "auto" (Swarmp triages, answers and books) or "approve" (a person triages, and sends what it drafts).
   reception     String   @default("approve")
+  /// Who answers people ringing its number: "office" (put through), "missed" (Swarmp, if the office doesn't answer) or "swarmp". Unless it's "office", Swarmp also talks to people it rings.
+  calls         String   @default("office")
   number        String?
   numberSid     String?
   /// none | buying | active | failed
@@ -326,6 +346,49 @@ model SmsMessage {
 
 /// A call Swarmp Push makes: it rings someone, reads them a message and takes
 /// their answer in words. Its steps are in lib/push/call.ts.
+/// A phone call Swarmp talks on: OpenAI's voice, with an AI looking things up and booking (lib/live).
+model LiveCall {
+  id         String    @id @default(cuid())
+  agencyId   String
+  /// The Swarmp Push call it follows, when Swarmp rang them.
+  pushCallId String?
+  /// Kept once they've said something. Erasing the enquiry erases what was said.
+  enquiryId  String?
+  /// Null when they withheld it.
+  phone      String?
+  name       String    @default("")
+  /// Our number they're on, which the office sees when they're put through.
+  line       String
+  /// RINGING | TALKING | ENDED | FAILED
+  status     String    @default("RINGING")
+  /// OpenAI's id for the conversation.
+  sessionId  String?   @unique
+  /// Which server is listening, and the one-time word that lets the next take over.
+  holder     String?
+  relay      String?
+  /// What was said: [{ who: "caller" | "swarmp", text }], and how far into the call each side is kept.
+  lines      Json      @default("[]")
+  callerMs   Int       @default(0)
+  swarmpMs   Int       @default(0)
+  /// Requests already being dealt with, so one heard twice is done once.
+  handled    String[]  @default([])
+  /// OFFICE: put them through next. THROUGH: the office answered.
+  next       String?
+  /// Why a person has to follow it up, when one does.
+  followUp   String?
+  summary    String?
+  createdAt  DateTime  @default(now())
+  answeredAt DateTime?
+  endedAt    DateTime?
+
+  agency  Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  enquiry Enquiry? @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, createdAt])
+  @@index([enquiryId])
+  @@index([status, createdAt])
+}
+
 model PushCall {
   id           String    @id @default(cuid())
   agencyId     String
@@ -416,7 +479,7 @@ model Walkthrough {
   id          String    @id @default(cuid())
   agencyId    String
   propertyId  String
-  /// tour | move_in | assets
+  /// tour | move_in | move_out | assets
   kind        String
   /// OPEN while rooms and items can change, then LOCKED for good.
   status      String    @default("OPEN")
@@ -435,10 +498,13 @@ model Walkthrough {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  agency   Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  property Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  agency   Agency                  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property                @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   rooms    WalkthroughRoom[]
   items    WalkthroughItem[]
+  signOffs WalkthroughSignOff[]
+  asBefore WalkthroughComparison[] @relation("before")
+  asAfter  WalkthroughComparison[] @relation("after")
 
   @@index([agencyId, createdAt])
   @@index([propertyId])
@@ -504,6 +570,87 @@ model WalkthroughPhoto {
   items WalkthroughItem[]
 
   @@index([roomId, shot])
+}
+
+/// One tenant, asked to agree a locked move-in record. See lib/walkthroughs/sign.ts.
+model WalkthroughSignOff {
+  id            String    @id @default(cuid())
+  agencyId      String
+  walkthroughId String
+  tenancyId     String?
+  /// Who was asked, and where their link was texted.
+  name          String
+  phone         String?
+  /// In their link. Null once the office has turned it off.
+  token         String?   @unique
+  textedAt      DateTime?
+  openedAt      DateTime?
+  signedAt      DateTime?
+  /// The name they typed.
+  signedName    String?
+  /// What they said isn't right: [{ room, text }], with room null for the whole home.
+  notes         Json      @default("[]")
+  ip            String?
+  browser       String?
+  /// The record's own seal when they signed, and a SHA-256 of the signing.
+  seal          String?
+  proof         String?
+  createdAt     DateTime  @default(now())
+
+  agency      Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  walkthrough Walkthrough @relation(fields: [walkthroughId], references: [id], onDelete: Cascade)
+  tenancy     Tenancy?    @relation(fields: [tenancyId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, signedAt])
+  @@index([walkthroughId])
+  @@index([tenancyId])
+}
+
+/// Two locked records of one property, side by side. See lib/walkthroughs/compare.ts.
+model WalkthroughComparison {
+  id          String   @id @default(cuid())
+  agencyId    String
+  beforeId    String
+  afterId     String
+  /// [{ after, before, turn, by }]: which rooms are the same, and how many
+  /// degrees round the later photos start. `by` is auto or person.
+  rooms       Json     @default("[]")
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  agency  Agency              @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  before  Walkthrough         @relation("before", fields: [beforeId], references: [id], onDelete: Cascade)
+  after   Walkthrough         @relation("after", fields: [afterId], references: [id], onDelete: Cascade)
+  changes WalkthroughChange[]
+
+  @@unique([beforeId, afterId])
+  @@index([agencyId])
+  @@index([afterId])
+}
+
+/// Something that's different. Photos are named by id alone: both records are locked, so they stay.
+model WalkthroughChange {
+  id            String   @id @default(cuid())
+  comparisonId  String
+  /// The later record's room.
+  roomId        String
+  /// See CHANGES in lib/walkthroughs/rules.ts.
+  kind          String
+  what          String
+  beforePhotoId String?
+  /// In thousandths of the photo: [x, y, width, height].
+  beforeBox     Json?
+  afterPhotoId  String?
+  afterBox      Json?
+  /// SUGGESTED by Swarmp until someone says it's right, then CONFIRMED.
+  status        String   @default("CONFIRMED")
+  /// Who confirmed it.
+  byName        String   @default("")
+  createdAt     DateTime @default(now())
+
+  comparison WalkthroughComparison @relation(fields: [comparisonId], references: [id], onDelete: Cascade)
+
+  @@index([comparisonId, roomId])
 }
 
 /// Something in a room, named and priced.
@@ -597,6 +744,8 @@ model SwarmpChat {
   title     String
   /// The AI they picked, as "provider:model". Null for the usual one.
   model     String?
+  /// The skill it last opened, by key.
+  skill     String?
   createdAt DateTime @default(now())
   /// When something was last said.
   lastAt    DateTime @default(now())
@@ -656,6 +805,7 @@ model Enquiry {
   applicant Applicant?  @relation(fields: [applicantId], references: [id], onDelete: SetNull)
   property  Property?   @relation(fields: [propertyId], references: [id], onDelete: SetNull)
   inbox     InboxItem[]
+  liveCalls LiveCall[]
 
   @@unique([agencyId, source, externalId])
   @@index([agencyId, status, createdAt])
@@ -888,10 +1038,15 @@ model Tenancy {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  property Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  deal     Deal?         @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  agency   Agency               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  deal     Deal?                @relation(fields: [dealId], references: [id], onDelete: SetNull)
   notices  LegalNotice[]
+  signOffs WalkthroughSignOff[]
+  charges  RentCharge[]
+  payments BankPayment[]
+  messages RentMessage[]
+  pause    RentPause?
 
   @@index([agencyId, endOn])
   @@index([propertyId])
@@ -926,6 +1081,328 @@ model LegalNotice {
 
   @@index([agencyId, status])
   @@index([tenancyId])
+}
+
+/// Someone who owns a property on the agency's books: a landlord, or the
+/// seller of one for sale. What's due on them comes from lib/legals/owners.ts.
+/// They're archived, never deleted, so what was paid or agreed still reads.
+model Landlord {
+  id            String    @id @default(cuid())
+  agencyId      String
+  /// PERSON | COMPANY
+  kind          String    @default("PERSON")
+  /// As it is on the title.
+  name          String
+  /// COMPANY: its number at Companies House, and who to ask for.
+  companyNumber String?
+  contact       String    @default("")
+  /// "+44…", the way Tenurage texts it.
+  phone         String?
+  email         String?
+  /// Where their post goes.
+  address       String    @default("")
+  /// They usually live outside the UK, so rent may have tax taken off it.
+  abroad        Boolean   @default(false)
+  /// The reference on HMRC's approval to pay them without taking tax off.
+  taxApproval   String    @default("")
+  /// When their identity was checked, against the sanctions list too.
+  identityOn    DateTime? @db.Date
+  notes         String    @default("")
+  archivedAt    DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  agency     Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  shares     OwnershipShare[]
+  agreements Agreement[]
+  matters    LegalMatter[]
+  rentTexts  RentMessage[]
+
+  @@index([agencyId, archivedAt])
+}
+
+/// Who owns a property now, and how it's held.
+model Ownership {
+  id                String    @id @default(cuid())
+  agencyId          String
+  propertyId        String    @unique
+  /// FREEHOLD | LEASEHOLD | SHARE | COMMONHOLD; null when nobody has said.
+  tenure            String?
+  /// SOLE | JOINT (joint tenants) | COMMON (tenants in common)
+  held              String    @default("SOLE")
+  titleNumber       String    @default("")
+  /// When the agency saw proof they own it.
+  provedOn          DateTime? @db.Date
+  /// LEASEHOLD and SHARE.
+  leaseEndsOn       DateTime? @db.Date
+  /// The freeholder or managing agent, to ask about the building.
+  freeholder        String    @default("")
+  /// NONE (not needed) | ASKED | GIVEN; null when nobody has said. To let it.
+  lenderConsent     String?
+  freeholderConsent String?
+  /// Where the agency keeps the title documents (https).
+  link              String?
+  notes             String    @default("")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  agency   Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  owners   OwnershipShare[]
+
+  @@index([agencyId])
+}
+
+model OwnershipShare {
+  ownershipId String
+  landlordId  String
+  /// Hundredths of a percent. A property's shares always add up to 10000.
+  shareBp     Int
+
+  ownership Ownership @relation(fields: [ownershipId], references: [id], onDelete: Cascade)
+  landlord  Landlord  @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+
+  @@id([ownershipId, landlordId])
+  @@index([landlordId])
+}
+
+/// The agency's terms with a landlord or seller, for one property.
+model Agreement {
+  id               String    @id @default(cuid())
+  agencyId         String
+  propertyId       String
+  /// Whoever signed it.
+  landlordId       String
+  /// LET_ONLY | RENT_COLLECTION | MANAGED | SOLE_AGENCY | MULTI_AGENCY
+  kind             String
+  /// Null until it's signed.
+  signedOn         DateTime? @db.Date
+  /// Signed away from the office or online, so they may have 14 days to cancel.
+  signedAway       Boolean   @default(false)
+  startOn          DateTime  @db.Date
+  /// The last day of any fixed period. It carries on after that until ended.
+  fixedUntil       DateTime? @db.Date
+  noticeDays       Int?
+  endedOn          DateTime? @db.Date
+  /// Of the rent or the sale price, in hundredths of a percent, including VAT.
+  feeBp            Int?
+  /// A fixed fee, including VAT.
+  feePence         Int?
+  /// MANAGED: what the agency can spend on a repair without asking.
+  repairLimitPence Int?
+  link             String?
+  notes            String    @default("")
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  landlord Landlord @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, endedOn])
+  @@index([propertyId])
+  @@index([landlordId])
+}
+
+/// Any other legal thing with a date or a paper trail: a dispute, a court
+/// claim, a power of attorney.
+model LegalMatter {
+  id          String    @id @default(cuid())
+  agencyId    String
+  /// The kinds are in lib/legals/owners.ts.
+  kind        String    @default("other")
+  title       String
+  propertyId  String?
+  landlordId  String?
+  /// The next date that matters, and what happens then.
+  nextOn      DateTime? @db.Date
+  nextWhat    String    @default("")
+  reference   String    @default("")
+  link        String?
+  notes       String    @default("")
+  closedOn    DateTime? @db.Date
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  landlord Landlord? @relation(fields: [landlordId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, closedOn])
+}
+
+/// How an agency uses Payments. Rent is only tracked once this exists.
+model PaymentSettings {
+  agencyId      String    @id
+  /// Rent due from this day on is tracked. Nothing before it counts as owed.
+  trackFrom     DateTime  @db.Date
+  /// Days after rent was due for the first and second message.
+  firstDays     Int       @default(3)
+  secondDays    Int       @default(8)
+  /// Swarmp sends these itself. Off, each waits for someone to approve it.
+  autoTenants   Boolean   @default(false)
+  autoLandlords Boolean   @default(false)
+  /// When the background run last looked at this agency.
+  checkedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([checkedAt])
+}
+
+/// Read-only permission from a bank, given through Yapily. It can see
+/// accounts and transactions, and can't move money.
+model BankLink {
+  id          String    @id @default(cuid())
+  agencyId    String
+  bankId      String
+  bankName    String
+  /// PENDING (at the bank) | LIVE | EXPIRED (has to be given again) | ERROR
+  status      String    @default("PENDING")
+  /// Random, and given back by the bank's page: proves the answer is to our question.
+  state       String    @unique
+  /// Yapily's id for the permission, and its token, sealed with AUTH_SECRET.
+  consentId   String?
+  secrets     String?
+  /// Someone has to say the agency still wants it by this day, about every 90 days.
+  confirmBy   DateTime?
+  lastError   String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  accounts BankAccount[]
+
+  @@index([agencyId])
+}
+
+/// An account rent is paid into: followed through a bank link, or kept up to
+/// date with uploaded statements when it has none.
+model BankAccount {
+  id         String    @id @default(cuid())
+  agencyId   String
+  linkId     String?
+  /// The account's id in Yapily.
+  externalId String?
+  name       String
+  /// The account number's last four digits.
+  last4      String    @default("")
+  /// Its payments are read. Off for an account that isn't used for rent.
+  followed   Boolean   @default(true)
+  /// Every payment up to the end of this day is in. Rent due later can't be called late.
+  checkedTo  DateTime? @db.Date
+  /// Linked after statements were uploaded: the bank is only read from this day, so nothing comes in twice.
+  readFrom   DateTime? @db.Date
+  createdAt  DateTime  @default(now())
+
+  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  link     BankLink?     @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  payments BankPayment[]
+
+  @@unique([linkId, externalId])
+  @@index([agencyId])
+}
+
+/// Money that came in. Money going out is never kept.
+model BankPayment {
+  id          String   @id @default(cuid())
+  agencyId    String
+  /// None when someone recorded it by hand.
+  accountId   String?
+  /// Made from the day, amount and wording, so reading it twice keeps it once.
+  key         String
+  receivedOn  DateTime @db.Date
+  amountPence Int
+  /// Who paid and what they wrote, as the bank gives it.
+  payer       String   @default("")
+  reference   String   @default("")
+  /// NEW (nobody has said whose it is) | MATCHED | IGNORED (not rent)
+  status      String   @default("NEW")
+  tenancyId   String?
+  /// Who matched it: "Swarmp", or the person's name at the time.
+  matchedBy   String   @default("")
+  createdAt   DateTime @default(now())
+
+  agency  Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  account BankAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  tenancy Tenancy?     @relation(fields: [tenancyId], references: [id], onDelete: SetNull)
+
+  @@unique([agencyId, key])
+  @@index([agencyId, status, receivedOn])
+  @@index([tenancyId])
+}
+
+/// Something a tenant owes. Payments clear the oldest first: lib/payments/rules.ts.
+model RentCharge {
+  id          String   @id @default(cuid())
+  agencyId    String
+  tenancyId   String
+  /// "2026-12" for a month's rent, so it's raised once. Random for anything else.
+  key         String
+  /// RENT | OTHER
+  kind        String   @default("RENT")
+  label       String   @default("Rent")
+  dueOn       DateTime @db.Date
+  /// The rent as it was that month. 0 when the office let them off.
+  amountPence Int
+  createdAt   DateTime @default(now())
+
+  agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+
+  @@unique([tenancyId, key])
+  @@index([agencyId, dueOn])
+}
+
+/// A message about late rent: waiting for someone to approve it, or sent.
+model RentMessage {
+  id         String    @id @default(cuid())
+  agencyId   String
+  tenancyId  String
+  /// The unpaid charge it's about, the audience and the stage: each goes once.
+  key        String
+  /// TENANT | LANDLORD | TEAM (handed to Teamline's inbox)
+  audience   String
+  landlordId String?
+  name       String
+  phone      String?
+  body       String
+  /// READY | SENDING | SENT | SKIPPED
+  status     String    @default("READY")
+  /// Why it couldn't be sent, when it's still waiting.
+  error      String?
+  sentBy     String    @default("")
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  tenancy  Tenancy   @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  landlord Landlord? @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+
+  @@unique([tenancyId, key])
+  @@index([agencyId, status])
+}
+
+/// No messages about a tenancy's rent: breathing space, a payment plan, a dispute.
+model RentPause {
+  tenancyId String    @id
+  agencyId  String
+  /// Its last day; until someone ends it when null.
+  until     DateTime? @db.Date
+  reason    String
+  byName    String
+  createdAt DateTime  @default(now())
+
+  agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
 }
 
 /// Something for a person in Teamline to handle, sent by Reception, Swarmp,
@@ -1068,4 +1545,27 @@ model AppAccount {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, provider])
+}
+
+/// A job written down the way the agency wants it done, for Swarmp to follow:
+/// its own, or its changes to a ready-made one. See lib/skills.
+model Skill {
+  id        String   @id @default(cuid())
+  agencyId  String
+  /// The ready-made skill it stands in for. Null for the agency's own.
+  ready     String?
+  name      String
+  /// What it's for and when to use it.
+  about     String
+  /// Empty when a ready-made one has only been turned off.
+  steps     String
+  /// Pages it's offered on.
+  pages     String[] @default([])
+  on        Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, ready])
 }

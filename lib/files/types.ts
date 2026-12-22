@@ -92,6 +92,8 @@ export function sizeLabel(bytes: number): string {
 export const fileHref = (id: string) => `/docs/files/${id}`;
 /** The file itself, for people signed in to its agency: for img, video and downloads. */
 export const fileSrc = (id: string) => `/api/files/${id}`;
+/** The file's id in a link to its page in Docs, or null for a link elsewhere. */
+export const idFromHref = (link: string | null) => /^\/docs\/files\/([a-z0-9]{10,40})$/.exec(link ?? "")?.[1] ?? null;
 export const isFileHref = (link: string) => /^\/docs\/files\/[a-z0-9]{10,40}$/.test(link);
 /** The id in a `fileSrc`, or null for any other link. */
 export const idFromSrc = (src: string) => /^\/api\/files\/([a-z0-9]{10,40})$/.exec(src)?.[1] ?? null;

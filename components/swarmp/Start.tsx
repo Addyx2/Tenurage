@@ -1,10 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Sparkles } from "lucide-react";
+import { BookOpen, Sparkles } from "lucide-react";
 
 import { ASSISTANT } from "@/lib/assistant";
 
+import { askFor, skillsHere, useSkills } from "./Skills";
 import type { Swarmp } from "./useSwarmp";
 import { MODEL_KEY } from "./useSwarmp";
 
@@ -15,6 +16,7 @@ const IDEAS: [RegExp, string[]][] = [
   [/^\/maintenance\/(?!new)./, ["Who can fix this?", "Book a visit for tomorrow at 10:00", "Text them an update"]],
   [/^\/reception\/(?!new)./, ["Write them a reply", "Add them as an applicant and find a match", "Give this to whoever's free"]],
   [/^\/legals\/(?!new)./, ["What's still missing on this tenancy?", "Has the deposit been protected?"]],
+  [/^\/disposition\/(sales|lettings)$/, ["What did we sell or let this month?", "Which lettings have no move-in walkthrough?"]],
   [/^\/disposition\/(?!new)./, ["What's next on this offer?", "Message a colleague about this offer"]],
   [/^\/maintenance/, ["Which repairs are late?", "Log a repair", "Who has the most jobs open?"]],
   [/^\/reception/, ["What needs answering first?", "Add an enquiry from a phone call"]],
@@ -29,6 +31,10 @@ const IDEAS: [RegExp, string[]][] = [
 export function Start({ swarmp, name, ready }: { swarmp: Swarmp; name: string; ready: boolean }) {
   const page = usePathname();
   const ideas = IDEAS.find(([at]) => at.test(page))![1];
+  const { skills: all, browse } = useSkills();
+  // On its own page there's no page to go by, so the first few.
+  const own = page.startsWith("/swarmp");
+  const skills = (own ? all : skillsHere(all, page)).slice(0, 3);
   const ask = (idea: string) => {
     let model: string | undefined;
     try {
@@ -44,6 +50,8 @@ export function Start({ swarmp, name, ready }: { swarmp: Swarmp; name: string; r
       {ready ? (
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           {ideas.map((idea) => <button key={idea} type="button" onClick={() => ask(idea)} className="rounded-full border border-slate-200 px-3.5 py-2 text-sm text-slate-700 transition hover:border-slate-900">{idea}</button>)}
+          {skills.map((s) => <button key={s.key} type="button" title={s.about} onClick={() => ask(askFor(s).trim())} className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3.5 py-2 text-sm text-slate-700 transition hover:border-slate-900"><BookOpen className="h-4 w-4 text-ai-500" aria-hidden="true" />{s.name}</button>)}
+          {own ? <button type="button" onClick={() => browse((words) => ask(words.trim()))} className="rounded-full px-3.5 py-2 text-sm text-slate-700 underline underline-offset-4 hover:text-slate-900">All skills</button> : null}
         </div>
       ) : null}
     </div>

@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone, isUkMobile, toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD, smsSender, stoppedTextsAt } from "@/lib/linkbot/sms";
+import { linesOf } from "@/lib/live/think";
 import { draftState } from "@/lib/reception/draft";
 import { pickOf, sourceLabel } from "@/lib/reception/enquiries";
 import { talkState } from "@/lib/reception/state";
@@ -32,7 +33,7 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
   const { id } = await params;
   const { error } = await searchParams;
   const [e, team] = await Promise.all([
-    prisma.enquiry.findFirst({ where: { id, agencyId: user.agencyId }, include: { applicant: true, property: true, assignee: true } }),
+    prisma.enquiry.findFirst({ where: { id, agencyId: user.agencyId }, include: { applicant: true, property: true, assignee: true, liveCalls: { orderBy: { createdAt: "asc" } } } }),
     prisma.user.findMany({ where: { agencyId: user.agencyId, deactivatedAt: null }, orderBy: { firstName: "asc" }, select: { id: true, firstName: true, lastName: true } }),
   ]);
   if (!e) notFound();
@@ -53,7 +54,8 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
   // Their texts since they got in touch, once there's been an answer.
   const texts = phone ? await prisma.smsMessage.findMany({ where: { agencyId: user.agencyId, phone, userId: null, createdAt: { gte: new Date(e.createdAt.getTime() - 60_000), ...(e.doneAt ? { lte: new Date(e.doneAt.getTime() + 60_000) } : {}) }, OR: [{ code: null }, { code: { not: OPT_WORD } }] }, orderBy: { createdAt: "desc" }, take: 40 }) : [];
   const conversation = e.auto && texts.some((t) => t.direction === "OUT") ? texts.reverse() : [];
-  const has = e.status === "NEW" ? "To triage" : e.status === "AI" ? `With ${ASSISTANT}` : e.status === "TEAM" ? `With ${e.assignee ? `${e.assignee.firstName} ${e.assignee.lastName}` : TEAMLINE}` : e.outcome ? "Booked" : e.repliedAt || e.auto ? "Replied" : "Done";
+  const said = e.liveCalls.flatMap(linesOf);
+  const has = said.length && e.status === "AI" ? "On the phone now" : e.status === "NEW" ? "To triage" : e.status === "AI" ? `With ${ASSISTANT}` : e.status === "TEAM" ? `With ${e.assignee ? `${e.assignee.firstName} ${e.assignee.lastName}` : TEAMLINE}` : e.outcome ? "Booked" : said.length ? "Dealt with on the phone" : e.repliedAt || e.auto ? "Replied" : "Done";
 
   return (
     <div className="pt-4 md:pt-8">
@@ -81,13 +83,26 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
       <div className="grid items-start gap-4 lg:grid-cols-3 lg:gap-6">
         <div className="space-y-4 lg:col-span-2 lg:space-y-6">
           <section className={panel}>
-            <h2 className={h2}>What they said</h2>
+            <h2 className={h2}>{said.length ? "What the call was about" : "What they said"}</h2>
             <p className="mt-3 whitespace-pre-line break-words text-[15px]">{e.message}</p>
           </section>
           {e.outcome ? (
             <section className={`${panel} flex flex-wrap items-center justify-between gap-4`}>
               <div><h2 className={h2}>Booked by {ASSISTANT}</h2><p className="mt-1 text-[15px]">{e.outcome}</p></div>
               {e.outcomeHref ? <Link href={e.outcomeHref} className={subtleButtonClass}>Open it</Link> : null}
+            </section>
+          ) : null}
+          {said.length ? (
+            <section className={panel}>
+              <h2 className={h2}>The call</h2>
+              <p className="mt-1 text-sm text-slate-500">Written down by AI as they spoke, so some words may be wrong.</p>
+              <ol className="mt-4 space-y-3">
+                {said.map((l, i) => (
+                  <li key={i} className={l.who === "swarmp" ? "ml-auto max-w-[85%] text-right" : "max-w-[85%]"}>
+                    <p className={`inline-block break-words rounded-2xl px-4 py-2.5 text-left text-[15px] ${l.who === "swarmp" ? "bg-slate-900 text-white" : "bg-slate-100"}`}><span className="sr-only">{l.who === "swarmp" ? ASSISTANT : nameOf(e)}: </span>{l.text.trim()}</p>
+                  </li>
+                ))}
+              </ol>
             </section>
           ) : null}
           {conversation.length ? (

@@ -5,6 +5,7 @@ import type { ViewingCampaign } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { syncStaleReapit } from "@/lib/integrations/reapit";
 import { mismatch, money } from "@/lib/matching";
+import { tickPayments } from "@/lib/payments/bank";
 import { nextTextingTime, textingHours } from "@/lib/time";
 
 import { retryWaitingNumbers } from "./number";
@@ -238,8 +239,10 @@ export async function maybeTick(now = new Date()) {
     await tick(now);
     // Loaded here because Reception uses this file too.
     await (await import("@/lib/reception/auto")).runDue();
+    await (await import("@/lib/live/finish")).finishLost(now);
     await retryWaitingNumbers(now);
     await syncStaleReapit(now, 1);
+    await tickPayments(now, 1);
   } catch (error) {
     console.error("linkbot tick failed", error);
   }

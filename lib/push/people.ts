@@ -4,7 +4,7 @@ import { applicantByPhone, officeUserByMobile } from "@/lib/linkbot/sms";
 import { partnerTrade } from "@/lib/partners";
 
 // Who Swarmp Push texts and calls: Teamline (the agency's own people),
-// applicants, partners, or anyone with a UK number. A number that belongs to
+// applicants, partners, landlords, or anyone with a UK number. A number that belongs to
 // someone the agency knows is always treated as that person, so their
 // conversation, and any STOP, is found however they were picked.
 
@@ -35,9 +35,10 @@ export async function personByPhone(agencyId: string, raw: string, name = ""): P
   const a = await applicantByPhone(agencyId, phone);
   if (a) return applicant(a);
   const partner = await prisma.partner.findFirst({ where: { agencyId, phone, archivedAt: null } });
+  const landlord = partner ? null : await prisma.landlord.findFirst({ where: { agencyId, phone, archivedAt: null } });
   const given = name.trim().slice(0, 80);
-  const called = partner?.name ?? (given || (await lastName(agencyId, phone)));
-  return { kind: "other", name: called || displayPhone(phone), first: partner?.contact.split(" ")[0] || called, role: partner ? partnerTrade(partner) : displayPhone(phone), phone, key: phoneKey(phone) };
+  const called = partner?.name ?? landlord?.name ?? (given || (await lastName(agencyId, phone)));
+  return { kind: "other", name: called || displayPhone(phone), first: (partner ?? landlord)?.contact.split(" ")[0] || called, role: partner ? partnerTrade(partner) : landlord ? "Landlord" : displayPhone(phone), phone, key: phoneKey(phone) };
 }
 
 /** What they were called last time: when rung, or when they got in touch. */

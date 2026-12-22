@@ -207,6 +207,11 @@ export const pause = (seconds = 1) => `<Pause length="${seconds}"/>`;
 /** Says something and waits for one key; with `speech`, for a key or an answer in words. */
 export const ask = (action: string, words: string, opts: { speech?: boolean; seconds: number }) =>
   `<Gather action="${escapeXml(action)}" method="POST" numDigits="1" timeout="${opts.seconds}"${opts.speech ? ' input="dtmf speech" language="en-GB" speechTimeout="3"' : ' input="dtmf"'}>${say(words)}</Gather>`;
-export const dial = (number: string, callerId: string, action: string) => `<Dial answerOnBridge="true" timeout="25" callerId="${escapeXml(callerId)}" action="${escapeXml(action)}" method="POST"><Number>${escapeXml(number)}</Number></Dial>`;
+export const dial = (number: string, callerId: string, action: string, statusUrl?: string) =>
+  `<Dial answerOnBridge="true" timeout="25" callerId="${escapeXml(callerId)}" action="${escapeXml(action)}" method="POST"><Number${statusUrl ? ` statusCallback="${escapeXml(statusUrl)}" statusCallbackEvent="completed"` : ""}>${escapeXml(number)}</Number></Dial>`;
+/** Puts them through to someone who talks over the internet. `action` says what's next when that side leaves; Twilio skips it if the caller hangs up first, so `statusUrl` hears either way. */
+export const talkOn = (sip: string, opts: { seconds: number; action: string; statusUrl: string }) =>
+  `<Dial answerOnBridge="true" timeout="15" timeLimit="${opts.seconds}" action="${escapeXml(opts.action)}" method="POST"><Sip statusCallback="${escapeXml(opts.statusUrl)}" statusCallbackEvent="completed" statusCallbackMethod="POST">${escapeXml(sip)}</Sip></Dial>`;
+export const engaged = () => xml(`<Reject reason="busy"/>`);
 export const redirectTo = (url: string) => `<Redirect method="POST">${escapeXml(url)}</Redirect>`;
 export const voice = (...steps: string[]) => xml(`${steps.join("")}<Hangup/>`);

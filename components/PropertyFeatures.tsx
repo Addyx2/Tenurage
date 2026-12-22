@@ -6,10 +6,12 @@ import { day } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { isOpen, nextOn, stageInfo } from "@/lib/disposition/rules";
 import { dealFacts } from "@/lib/disposition/store";
+import { agreementLabel, percent } from "@/lib/legals/owners";
+import { liveOn } from "@/lib/legals/owners-store";
 import { stageOf, STAGES } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
 import { londonDay } from "@/lib/time";
-import { kindLabel } from "@/lib/walkthroughs/rules";
+import { kindLabel, signState } from "@/lib/walkthroughs/rules";
 
 const panel = "rounded-card border border-line bg-white p-5 md:p-7";
 const h2 = "text-lg font-semibold tracking-[-0.01em]";
@@ -28,14 +30,24 @@ function Panel({ id, title, add, addHref, empty, children }: { id: string; title
 export async function PropertyFeatures({ agencyId, propertyId, market }: { agencyId: string; propertyId: string; market: string }) {
   const today = londonDay();
   const where = { agencyId, propertyId };
-  const [deals, tenancies, repairs, walkthroughs] = await Promise.all([
+  const [ownership, agreement, deals, tenancies, repairs, walkthroughs] = await Promise.all([
+    prisma.ownership.findFirst({ where, include: { owners: { include: { landlord: { select: { id: true, name: true } } }, orderBy: { shareBp: "desc" } } } }),
+    prisma.agreement.findFirst({ where: { ...where, ...liveOn(today) }, orderBy: { startOn: "asc" } }),
     prisma.deal.findMany({ where, orderBy: { createdAt: "desc" }, take: 6 }),
     market === "LET" ? prisma.tenancy.findMany({ where, orderBy: { startOn: "desc" }, take: 4 }) : [],
     prisma.repair.findMany({ where, orderBy: [{ status: "desc" }, { createdAt: "desc" }], take: 6 }),
-    prisma.walkthrough.findMany({ where, orderBy: { createdAt: "desc" }, take: 6 }),
+    prisma.walkthrough.findMany({ where, include: { signOffs: { select: { name: true, signedAt: true } } }, orderBy: { createdAt: "desc" }, take: 6 }),
   ]);
   return (
     <>
+      <Panel id="owner" title={market === "SALE" ? "Seller" : "Landlord"} add={ownership ? "Change" : "Add"} addHref={`/legals/ownerships/${propertyId}`} empty="Nobody recorded.">
+        {ownership || agreement
+          ? [
+              ...(ownership?.owners ?? []).map((o) => <li key={o.landlord.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/legals/landlords/${o.landlord.id}`} className={row}><span className="min-w-0 break-words font-medium group-hover:underline">{o.landlord.name}</span>{o.shareBp < 10_000 ? <span className="tabular text-slate-500">{percent(o.shareBp)}</span> : null}</Link></li>),
+              <li key="agreement" className="border-t border-slate-200 first:border-t-0"><Link href={agreement ? `/legals/agreements/${agreement.id}` : `/legals/agreements/new?property=${propertyId}`} className={row}><span className="font-medium group-hover:underline">Agreement</span><span className="text-slate-500">{agreement ? agreementLabel(agreement.kind) : "None recorded"}</span></Link></li>,
+            ]
+          : []}
+      </Panel>
       <Panel id="offers" title="Offers" add="Record" addHref={`/disposition/new?property=${propertyId}`} empty="None yet.">
         {deals.map((d) => {
           const next = nextOn(dealFacts(d), today);
@@ -51,7 +63,7 @@ export async function PropertyFeatures({ agencyId, propertyId, market }: { agenc
         {repairs.map((r) => <li key={r.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/maintenance/${r.id}`} className={row}><span className="min-w-0 break-words font-medium group-hover:underline">{r.title}</span><Badge tone={r.status === "OPEN" ? "amber" : "slate"}>{STAGES[stageOf(r)]}</Badge></Link></li>)}
       </Panel>
       <Panel id="walkthroughs" title="Walkthroughs" add="Start" addHref={`/walkthroughs/new?property=${propertyId}`} empty="None yet.">
-        {walkthroughs.map((w) => <li key={w.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/walkthroughs/${w.id}`} className={row}><span className="font-medium group-hover:underline">{kindLabel(w.kind)}</span><span className="tabular text-slate-500">{dayLabel(londonDay(w.createdAt))}{w.status === "LOCKED" ? "" : ", not locked"}</span></Link></li>)}
+        {walkthroughs.map((w) => <li key={w.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/walkthroughs/${w.id}`} className={row}><span className="font-medium group-hover:underline">{kindLabel(w.kind)}</span><span className="tabular text-slate-500">{dayLabel(londonDay(w.createdAt))}{w.status !== "LOCKED" ? ", not locked" : signState(w.signOffs) ? `, ${signState(w.signOffs)!.label}` : ""}</span></Link></li>)}
       </Panel>
     </>
   );

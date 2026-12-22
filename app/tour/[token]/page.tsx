@@ -21,7 +21,7 @@ export default async function TourPage({ params }: { params: Promise<{ token: st
         <div><h1 className="text-lg font-semibold tracking-[-0.01em]">{street(w.property.address)}</h1><p className="text-xs text-slate-500">Photographed on {day.format(w.createdAt)}. Things may have changed since.</p></div>
         <p className="text-sm text-slate-600">{w.agency.name}{w.agency.phone ? <>, <a href={`tel:${w.agency.phone.replace(/\s+/g, "")}`} className="font-medium text-slate-900 underline">{w.agency.phone}</a></> : null}</p>
       </header>
-      <Viewer rooms={w.rooms.map((r) => viewRoom(r, [], token))} label={`Tour of ${w.property.address}`} className="min-h-0 flex-1" />
+      <Viewer rooms={w.rooms.map((r) => viewRoom(r, [], { tour: token }))} label={`Tour of ${w.property.address}`} className="min-h-0 flex-1" />
     </main>
   );
 }

@@ -15,6 +15,8 @@ import { money } from "@/lib/matching";
 import { poundsLabel } from "@/lib/pounds";
 import { londonDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { recordsOf } from "@/lib/walkthroughs/record";
+import { kindLabel, signState } from "@/lib/walkthroughs/rules";
 
 import { closeNoticeAction, endTenancyAction, recordDateAction } from "../actions";
 
@@ -33,13 +35,14 @@ export default async function TenancyPage({ params, searchParams }: { params: Pr
   if (!t) notFound();
   const today = londonDay();
   const f = tenancyFacts(t);
+  const records = await recordsOf(t);
   const items = tenancyItems(f, today);
   const ended = !!f.endOn && f.endOn <= today;
   const detail = (label: string, value: React.ReactNode) => (value ? <div><dt className="text-slate-500">{label}</dt><dd className="break-words">{value}</dd></div> : null);
 
   return (
     <div className="pt-4 md:pt-8">
-      <Link href="/legals" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Legals</Link>
+      <Link href="/legals/agreements" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Agreements</Link>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-5 md:mb-8">
         <div className="min-w-0">
           <h1 className="headline break-words text-3xl md:text-[44px]">{street(t.property.address)}</h1>
@@ -75,6 +78,26 @@ export default async function TenancyPage({ params, searchParams }: { params: Pr
                     ) : null}
                   </li>
                 ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {records.length ? (
+            <section id="move-in" className={panel}>
+              <h2 className={h2}>Move-in and move-out records</h2>
+              <ul className="mt-1">
+                {records.map((w) => {
+                  const state = signState(w.signOffs);
+                  return (
+                    <li key={w.id} className="border-t border-slate-200 py-4 first:border-t-0">
+                      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                        <div className="min-w-0"><Link href={`/walkthroughs/${w.id}`} className="text-[15px] font-medium hover:underline">{kindLabel(w.kind)}</Link><p className="tabular text-sm text-slate-500">Photographed {dayLabel(londonDay(w.createdAt))}{w.status === "LOCKED" ? "" : ", not locked"}</p></div>
+                        {state ? <Badge tone={STATE_TONE[state.state]}>{state.label}</Badge> : w.kind === "move_in" ? <Link href={`/walkthroughs/${w.id}#sign`} className="text-sm font-medium underline">Ask them to sign</Link> : null}
+                      </div>
+                      {w.signOffs.length ? <ul className="mt-2 text-sm">{w.signOffs.map((s) => <li key={s.id} className="flex flex-wrap justify-between gap-x-4"><span className="break-words">{s.name}</span><span className="tabular text-slate-500">{s.signedAt ? `Signed ${dayLabel(londonDay(s.signedAt))}${(s.notes as unknown[]).length ? ", with comments" : ""}` : "Not signed"}</span></li>)}</ul> : null}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}
@@ -123,6 +146,7 @@ export default async function TenancyPage({ params, searchParams }: { params: Pr
             <dl className="mt-3 space-y-3 text-sm">
               {detail("Property", <Link href={`/properties/${t.propertyId}`} className="font-medium hover:underline">{t.property.address}</Link>)}
               {detail("Rent", `${money(t.rent, "LET")}, due on day ${t.rentDay}`)}
+              {detail("Rent paid", <Link href={`/payments/${t.id}`} className="font-medium underline">See in Payments</Link>)}
               {detail("Rent last went up", f.rentChangedOn && dayLabel(f.rentChangedOn))}
               {detail("Deposit", t.depositPence !== null && (t.depositPence ? poundsLabel(t.depositPence) : "None"))}
               {detail("Deposit scheme", t.depositScheme)}
