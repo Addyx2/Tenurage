@@ -25,7 +25,7 @@ const NAV: { title?: string; links: NavLink[] }[] = [
   {
     links: [
       { href: "/today", label: "Today", icon: Sun, also: ["/launchpad"] },
-      { href: "/swarmp", label: ASSISTANT, icon: Sparkles },
+      { href: "/swarmp", label: ASSISTANT, icon: Sparkles, also: ["/skills"], pages: [{ href: "/swarmp", label: "Chat" }, { href: "/skills", label: "Skills" }] },
     ],
   },
   {

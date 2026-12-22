@@ -6,10 +6,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Maximize2, Sparkles, SquarePen, X } from "lucide-react";
 
 import { ASSISTANT } from "@/lib/assistant";
+import type { SkillLine } from "@/lib/skills/store";
 import { cn } from "@/lib/utils";
 
 import { Composer, type ModelOption } from "./Composer";
 import { Conversation } from "./Conversation";
+import { SkillsContext } from "./Skills";
 import { Start } from "./Start";
 import { MODEL_KEY, useSwarmp } from "./useSwarmp";
 
@@ -24,7 +26,7 @@ const icon = "flex h-9 w-9 items-center justify-center rounded-full text-slate-5
  * Swarmp on every page: a button in the corner that opens it beside whatever
  * you're looking at. The conversation carries on as you move around.
  */
-export function Copilot({ name, models, className, children }: { name: string; models: ModelOption[]; className?: string; children: React.ReactNode }) {
+export function Copilot({ name, models, skills, className, children }: { name: string; models: ModelOption[]; skills: SkillLine[]; className?: string; children: React.ReactNode }) {
   const page = usePathname();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -79,6 +81,7 @@ export function Copilot({ name, models, className, children }: { name: string; m
   const waiting = useMemo(() => swarmp.messages.some((m) => m.proposal?.status === "pending"), [swarmp.messages]);
 
   return (
+    <SkillsContext.Provider value={skills}>
     <Ask.Provider value={ask}>
       <div className={cn(className, shown && "xl:pr-[420px]")}>{children}</div>
       {ownPage ? null : (
@@ -109,5 +112,6 @@ export function Copilot({ name, models, className, children }: { name: string; m
         </aside>
       ) : null}
     </Ask.Provider>
+    </SkillsContext.Provider>
   );
 }

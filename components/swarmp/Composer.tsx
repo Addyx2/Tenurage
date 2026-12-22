@@ -11,6 +11,7 @@ import { MAX_ASK, MAX_FILES, type ChatFile } from "@/lib/swarmp/types";
 import { cn } from "@/lib/utils";
 
 import { FileChip } from "./Conversation";
+import { SkillPicker } from "./Skills";
 import { MODEL_KEY, type Swarmp } from "./useSwarmp";
 
 export interface ModelOption {
@@ -125,6 +126,14 @@ export function Composer({ swarmp, models, draft = "", autoFocus = false }: { sw
               }}
             />
           </label>
+          <SkillPicker
+            page={page}
+            className={cn(round, "text-slate-600 hover:bg-slate-100")}
+            onPick={(words) => {
+              setText((now) => `${words}${now}`);
+              field.current?.focus();
+            }}
+          />
           {models.length > 1 ? (
             <select
               value={model || models[0]!.key}

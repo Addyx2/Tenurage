@@ -41,6 +41,7 @@ model Agency {
   botMessages  BotMessage[]
   swarmpChats  SwarmpChat[]
   appAccounts  AppAccount[]
+  skills       Skill[]
   enquiries    Enquiry[]
   compliance   ComplianceRecord[]
   partners     Partner[]
@@ -597,6 +598,8 @@ model SwarmpChat {
   title     String
   /// The AI they picked, as "provider:model". Null for the usual one.
   model     String?
+  /// The skill it last opened, by key.
+  skill     String?
   createdAt DateTime @default(now())
   /// When something was last said.
   lastAt    DateTime @default(now())
@@ -1068,4 +1071,27 @@ model AppAccount {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, provider])
+}
+
+/// A job written down the way the agency wants it done, for Swarmp to follow:
+/// its own, or its changes to a ready-made one. See lib/skills.
+model Skill {
+  id        String   @id @default(cuid())
+  agencyId  String
+  /// The ready-made skill it stands in for. Null for the agency's own.
+  ready     String?
+  name      String
+  /// What it's for and when to use it.
+  about     String
+  /// Empty when a ready-made one has only been turned off.
+  steps     String
+  /// Pages it's offered on.
+  pages     String[] @default([])
+  on        Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, ready])
 }
