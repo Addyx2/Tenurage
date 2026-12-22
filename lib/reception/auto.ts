@@ -43,7 +43,7 @@ const HISTORY_MS = 3 * 86_400_000;
 const TAKES = new Set(["viewing", "search", "question", "repair", "valuation"]);
 
 const PASSED_ON = "Thanks for letting us know. We've passed this to someone in the office, who'll be in touch.";
-const GAS = "If you can smell gas, leave the property and ring the gas emergency line free on 0800 111 999. If anyone is in danger, ring 999.";
+export const GAS = "If you can smell gas, leave the property and ring the gas emergency line free on 0800 111 999. If anyone is in danger, ring 999.";
 
 export async function answersItself(agencyId: string): Promise<boolean> {
   return (await prisma.linkbot.findUnique({ where: { agencyId }, select: { reception: true } }))?.reception === "auto";

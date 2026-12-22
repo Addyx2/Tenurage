@@ -238,6 +238,7 @@ export async function maybeTick(now = new Date()) {
     await tick(now);
     // Loaded here because Reception uses this file too.
     await (await import("@/lib/reception/auto")).runDue();
+    await (await import("@/lib/live/finish")).finishLost(now);
     await retryWaitingNumbers(now);
     await syncStaleReapit(now, 1);
   } catch (error) {

@@ -2,12 +2,14 @@ import Link from "next/link";
 import { MessageSquareText } from "lucide-react";
 
 import { Badge, Card, EmptyState, buttonClass, subtleButtonClass } from "@/components/ui";
+import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { slotLabel } from "@/lib/linkbot/campaign";
 import { smsSender } from "@/lib/linkbot/sms";
 import { phoneKey } from "@/lib/push/people";
+import { nameOf, TEAMLINE } from "@/lib/reception/triage";
 
 import { stopFillingAction } from "./actions";
 import { CallBadge } from "./CallCard";
@@ -24,13 +26,14 @@ const OUTCOME: Record<string, { label: string; tone: "green" | "amber" | "slate"
 
 export default async function LinkbotPage() {
   const user = await requireUser();
-  const [bot, sender, running, recent, jobs, calls] = await Promise.all([
+  const [bot, sender, running, recent, jobs, calls, answered] = await Promise.all([
     prisma.linkbot.findUnique({ where: { agencyId: user.agencyId } }),
     smsSender(user.agencyId),
     prisma.viewingCampaign.findMany({ where: { agencyId: user.agencyId, status: "RUNNING" }, include: { property: { include: { viewings: { where: { startAt: { gt: new Date() } }, include: { applicant: true }, orderBy: { startAt: "asc" } } } }, invites: true }, orderBy: { createdAt: "desc" } }),
     prisma.viewingCampaign.findMany({ where: { agencyId: user.agencyId, status: { not: "RUNNING" } }, include: { property: true, invites: true }, orderBy: { createdAt: "desc" }, take: 20 }),
     prisma.linkbotAction.findMany({ where: { agencyId: user.agencyId }, include: { user: { select: { firstName: true } } }, orderBy: { createdAt: "desc" }, take: 10 }),
     prisma.pushCall.findMany({ where: { agencyId: user.agencyId }, orderBy: { createdAt: "desc" }, take: 8 }),
+    prisma.liveCall.findMany({ where: { agencyId: user.agencyId, enquiryId: { not: null }, pushCallId: null }, include: { enquiry: { include: { applicant: true } } }, orderBy: { createdAt: "desc" }, take: 8 }),
   ]);
   const [callApplicants, callTeam] = await Promise.all([
     prisma.applicant.findMany({ where: { agencyId: user.agencyId, id: { in: calls.flatMap((c) => c.applicantId ?? []) } }, select: { id: true, firstName: true, lastName: true } }),
@@ -54,9 +57,23 @@ export default async function LinkbotPage() {
         </Card>
       ) : null}
 
+      {answered.length ? (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold text-slate-900">Calls {ASSISTANT} answered</h2>
+          <Card className="divide-y divide-slate-100">
+            {answered.map((c) => (
+              <Link key={c.id} href={`/reception/${c.enquiryId}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
+                <span className="min-w-0"><span className="font-medium text-slate-900">{nameOf(c.enquiry!)}</span><span className="block truncate text-xs text-slate-500">{c.summary ?? c.enquiry!.message}</span></span>
+                <Badge tone={c.status === "TALKING" ? "amber" : c.enquiry!.status === "DONE" ? "green" : "slate"}>{c.status === "TALKING" ? "On the phone" : c.enquiry!.status === "DONE" ? "Done" : `With ${TEAMLINE}`}</Badge>
+              </Link>
+            ))}
+          </Card>
+        </section>
+      ) : null}
+
       {rung.length ? (
         <section>
-          <h2 className="mb-2 text-sm font-semibold text-slate-900">Calls</h2>
+          <h2 className="mb-2 text-sm font-semibold text-slate-900">Calls it made</h2>
           <Card className="divide-y divide-slate-100">
             {rung.map(({ call, name, href }) => (
               <Link key={call.id} href={href} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">

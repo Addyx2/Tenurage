@@ -1,0 +1,56 @@
+import { prisma } from "@/lib/db";
+import { ukNumber } from "@/lib/integrations/phone";
+import { dial, say, voice } from "@/lib/integrations/twilio";
+import { askForReply, toOffice, type Later } from "@/lib/push/call";
+import { absoluteUrl } from "@/lib/url";
+
+import { livePath } from "./connect";
+import { finish } from "./finish";
+
+// What the phone network asks about a call Swarmp talks on: what the caller
+// hears once Swarmp has gone, and that it's over.
+
+export const LIVE_STEPS = ["after", "ended", "through", "through-ended"] as const;
+export type LiveStep = (typeof LIVE_STEPS)[number];
+
+/** Lets whoever is listening keep the last words first. */
+const SETTLE_MS = () => Number(process.env.LIVE_SETTLE_MS) || 4_000;
+
+export async function liveStep(id: string, step: LiveStep, fields: Record<string, string>, later: Later): Promise<Response> {
+  const call = await prisma.liveCall.findUnique({ where: { id }, include: { agency: true } });
+  if (!call) return new Response("Not found", { status: 404 });
+  const wrapUp = () => later(async () => {
+    await new Promise((r) => setTimeout(r, SETTLE_MS()));
+    await finish(id);
+  });
+
+  if (step === "after") {
+    // Swarmp never picked up: carry on as if it weren't there.
+    if (call.status === "RINGING" || call.status === "FAILED") {
+      await prisma.liveCall.updateMany({ where: { id, status: "RINGING" }, data: { status: "FAILED", endedAt: new Date() } });
+      return call.pushCallId ? askForReply(call.pushCallId) : toOffice(call.agency, call.line, `/api/webhooks/twilio/live/${id}/through`);
+    }
+    if (call.next !== "OFFICE") {
+      wrapUp();
+      return voice(say("Thank you for calling. Goodbye."));
+    }
+    const phone = ukNumber(call.agency.phone);
+    if (!phone || phone === call.line) {
+      wrapUp();
+      return voice(say("Sorry, I can't put you through just now. We'll let the office know you rang. Goodbye."));
+    }
+    return voice(dial(phone, call.line, await absoluteUrl(livePath(id, "through")), await absoluteUrl(livePath(id, "through-ended"))));
+  }
+
+  if (step === "ended") {
+    // Being put through is still going on.
+    if (call.next !== "OFFICE") wrapUp();
+    return new Response(null, { status: 204 });
+  }
+
+  const status = step === "through" ? fields.DialCallStatus : fields.CallStatus;
+  if (status === "completed") await prisma.liveCall.updateMany({ where: { id, status: "TALKING" }, data: { next: "THROUGH" } });
+  wrapUp();
+  if (step === "through-ended") return new Response(null, { status: 204 });
+  return status === "completed" ? voice() : voice(say("Sorry, nobody can take your call just now. We'll let them know you rang. Goodbye."));
+}

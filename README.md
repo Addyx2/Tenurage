@@ -26,6 +26,12 @@ Walkthrough photos can only come from the camera inside Tenurage: there's no upl
 
 Swarmp Push invites and reminds people, and rings anyone outside Teamline, between 8am and 8pm UK time only; it answers people who text it at any time. Days and times are always UK time (`lib/time.ts`).
 
+### Swarmp on the phone
+
+`lib/live` lets Swarmp answer an agency's Swarmp Push number, and talk to people outside Teamline after Swarmp Push has read them a message. An admin chooses who answers in Swarmp Push settings; it starts as the office. Twilio says who's speaking and that it's an AI, then connects the call to OpenAI's GPT-Live, which does the talking. When something has to be looked up or booked, OpenAI asks Tenurage, and Claude works it out with the same bookings Reception uses. Each call is an enquiry in Reception, with what was said; anything left to do goes to Teamline. If OpenAI doesn't pick up, the office is rung as before.
+
+To switch it on: give the OpenAI project access to GPT-Live over SIP, add a webhook in its settings for `live.transport.incoming` to `<APP_URL>/api/webhooks/openai`, and set the project's id and the webhook's secret above. A server listens in for the whole call. Vercel's Hobby plan stops a function after five minutes, so it hands over to a fresh one before then.
+
 ## Run it locally
 
 ```bash
@@ -48,6 +54,10 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:contract`
 | `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` | Recommended: a Twilio API key (Console → Account → API keys & tokens → Create API key, Standard). Requests to Twilio use it instead of the auth token, which then only checks incoming texts. |
 | `TWILIO_FROM` | Optional: a shared number to text from until an agency's own number is bought. |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` | Swarmp, Swarmp Push's replies, and AI-written Docs. One is enough; with more, people can choose, and another takes over when one isn't answering. Without any, the rest still works. |
+| `OPENAI_PROJECT_ID`, `OPENAI_WEBHOOK_SECRET` | Swarmp talking on the phone, with `OPENAI_API_KEY` and Twilio. See below. |
+| `OPENAI_LIVE_MODEL`, `OPENAI_LIVE_VOICE`, `OPENAI_SIP_HOST` | Optional: the phone voice's model (`gpt-live-1.2`), its voice (`marin`) and where calls go (`sip.api.openai.com`). |
+| `AI_CALL_MODEL` | Optional: who does the thinking on calls. Otherwise Claude Sonnet, or whichever AI has a key. |
+| `LIVE_CALLS_PER_DAY` | Optional: calls Swarmp talks on for one agency in a day. 50 unless set. |
 | `AI_COMPATIBLE_URL`, `AI_COMPATIBLE_KEY`, `AI_COMPATIBLE_MODEL`, `AI_COMPATIBLE_NAME` | Optional: any other AI with an OpenAI-style "chat completions" address. |
 | `AI_MODEL` | Optional: the usual model, e.g. `openai:gpt-6.3-astra`. Otherwise it's the first with a key. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | People connecting their own Gmail and Google Calendar. From a Google Cloud OAuth client (web application) with the Gmail and Calendar APIs on, and `APP_URL` + `/api/apps/google/callback` as a redirect address. Google has to verify the app before people outside its test list can use it freely. |
