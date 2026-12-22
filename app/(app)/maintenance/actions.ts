@@ -121,7 +121,7 @@ export async function closeRepairAction(form: FormData): Promise<void> {
 export async function reopenRepairAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = String(form.get("repairId") ?? "");
-  const { count } = await prisma.repair.updateMany({ where: { id, agencyId: user.agencyId, status: { not: "OPEN" } }, data: { status: "OPEN", doneAt: null, visitAt: null } });
+  const { count } = await prisma.repair.updateMany({ where: { id, agencyId: user.agencyId, status: { not: "OPEN" } }, data: { status: "OPEN", doneAt: null, visitAt: null, costPence: null } });
   if (count) {
     await note(user, id, "Opened again.");
     await recordAudit(user, { action: "repair.reopen", summary: "Opened a repair again", targetType: "repair", targetId: id });

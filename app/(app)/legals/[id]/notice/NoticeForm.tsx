@@ -70,7 +70,7 @@ function Fields({ tenancyId, facts, today, unprotected, state, action, pending }
       </div>
       <div><label className={labelClass} htmlFor="link">Link to the notice (optional)</label><input id="link" name="link" type="url" placeholder="https://…" defaultValue={v.link} className={`mt-1 ${inputClass}`} /></div>
       <div><label className={labelClass} htmlFor="notes">Notes (optional)</label><textarea id="notes" name="notes" rows={2} maxLength={2000} defaultValue={v.notes} placeholder="How it was given, and who by" className={`mt-1 ${inputClass}`} /></div>
-      {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
+      {state.error && kind === v.kind ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       <button disabled={pending} className={buttonClass}>{pending ? "Saving…" : "Record it"}</button>
     </form>
   );

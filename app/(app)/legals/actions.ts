@@ -69,7 +69,7 @@ export async function saveNoticeAction(prev: FormState, form: FormData): Promise
   const tenancy = await prisma.tenancy.findFirst({ where: { id: values.tenancyId ?? "", agencyId: user.agencyId } });
   if (!tenancy) return failed(prev, values, "That tenancy isn't there any more.");
   const read = readNotice(values, tenancyFacts(tenancy), londonDay());
-  if ("error" in read) return failed(prev, values, read.error);
+  if (!read.data) return failed(prev, values, read.error);
   if (read.data.kind === "RENT" && (await prisma.legalNotice.count({ where: { tenancyId: tenancy.id, kind: "RENT", status: "OPEN" } }))) return failed(prev, values, "There's already a rent increase on its way. Withdraw it first.");
   const n = await prisma.legalNotice.create({ data: { ...read.data, agencyId: user.agencyId, tenancyId: tenancy.id, createdById: user.id } });
   await recordAudit(user, { action: "notice.create", summary: `Recorded ${NOTICE_KINDS[read.data.kind].label.toLowerCase()} for ${tenancy.tenants}`, targetType: "notice", targetId: n.id, metadata: JSON.parse(JSON.stringify(read.data)) });

@@ -68,7 +68,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
               <p className="mt-1 text-sm text-slate-500">{sale ? "Put every offer to them in writing. The Property Ombudsman's code gives you two working days, to confirm it to them and the buyer." : "Put it to them in writing, with what comes with it."}</p>
               <form action={toldAction} className="mt-4 flex flex-wrap items-center gap-2">
                 <input type="hidden" name="dealId" value={d.id} />
-                <input name="toldOn" type="date" required max={today} defaultValue={today} aria-label="The day you told them" className={`${inputClass} w-auto`} />
+                <input name="toldOn" type="date" required max={today} defaultValue={today} aria-label="The day you told them" className={cn(inputClass, "w-auto")} />
                 <button className={buttonClass}>Told them on this day</button>
               </form>
             </section>
@@ -81,7 +81,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
                 <input type="hidden" name="dealId" value={d.id} />
                 {!rival ? <button name="to" value="ACCEPT" className={buttonClass}>The {owner} accepts</button> : null}
                 <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
-                  <input name="note" maxLength={500} aria-label="Why it isn't going ahead" placeholder="Why not (optional)" className={`${inputClass} sm:w-64`} />
+                  <input name="note" maxLength={500} aria-label="Why it isn't going ahead" placeholder="Why not (optional)" className={cn(inputClass, "sm:w-64")} />
                   <button name="to" value="DECLINED" className={subtleButtonClass}>Declined</button>
                   <button name="to" value="WITHDRAWN" className={subtleButtonClass}>They withdrew it</button>
                 </div>
@@ -124,7 +124,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
                   <details className="text-sm">
                     <summary className="w-fit cursor-pointer text-slate-500 hover:text-slate-900">It fell through</summary>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <input name="note" maxLength={500} aria-label="What happened" placeholder="What happened (optional)" className={`${inputClass} sm:w-64`} />
+                      <input name="note" maxLength={500} aria-label="What happened" placeholder="What happened (optional)" className={cn(inputClass, "sm:w-64")} />
                       <button name="to" value="WITHDRAWN" className={`${subtleButtonClass} hover:border-red-300 hover:text-red-700`}>Fell through: back on the market</button>
                     </div>
                   </details>

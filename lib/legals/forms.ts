@@ -36,7 +36,7 @@ export function readTenancy(v: Values, today: string) {
   if (v.deposit && depositPence === null) return { error: "Enter the deposit as an amount, or 0 for none." };
   if (v.depositOn && v.protectedOn && v.protectedOn < v.depositOn) return { error: "The deposit can't be protected before it was received." };
   const link = readLink(v);
-  if ("error" in link) return link;
+  if ("error" in link) return { error: link.error };
   return {
     data: {
       tenants: tenants.slice(0, 300),
@@ -84,6 +84,6 @@ export function readNotice(v: Values, t: TenancyDates, today: string) {
     if (effectiveOn < earliest) return { error: `Too soon. For those grounds the earliest is ${dayLabel(earliest)}.` };
   }
   const link = readLink(v);
-  if ("error" in link) return link;
+  if ("error" in link) return { error: link.error };
   return { data: { kind, grounds, newRent, servedOn: toDate(servedOn)!, effectiveOn: toDate(effectiveOn)!, link: link.link, notes: (v.notes ?? "").slice(0, 2000) } };
 }

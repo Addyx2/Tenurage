@@ -14,6 +14,7 @@ import { noticeFacts, tenancyFacts } from "@/lib/legals/store";
 import { money } from "@/lib/matching";
 import { poundsLabel } from "@/lib/pounds";
 import { londonDay } from "@/lib/time";
+import { cn } from "@/lib/utils";
 
 import { closeNoticeAction, endTenancyAction, recordDateAction } from "../actions";
 
@@ -68,7 +69,7 @@ export default async function TenancyPage({ params, searchParams }: { params: Pr
                       <form action={recordDateAction} className="mt-3 flex flex-wrap items-center gap-2">
                         <input type="hidden" name="tenancyId" value={t.id} />
                         <input type="hidden" name="item" value={i.key} />
-                        <input name="on" type="date" required max={today} defaultValue={today} aria-label={`${i.label}: the day it was done`} className={`${inputClass} w-auto py-2`} />
+                        <input name="on" type="date" required max={today} defaultValue={today} aria-label={`${i.label}: the day it was done`} className={cn(inputClass, "w-auto py-2")} />
                         <button className={`${subtleButtonClass} py-2`}>Done on this day</button>
                       </form>
                     ) : null}
