@@ -32,7 +32,7 @@ export default async function DocsPage({ searchParams }: { searchParams: Promise
       {sp.error ? <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{sp.error}</p> : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <div>
+        <div className="min-w-0">
           {docs.length === 0 ? <EmptyState icon={FileText} title="No documents yet" description="Draft one on the right. Particulars come from the property's own record." /> : (
             <Card className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
