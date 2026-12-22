@@ -138,8 +138,12 @@ test("a tenant's repair is logged at the home on their tenancy, with a visit, an
   const e = await latest(phone);
   assert.deepEqual([e.status, e.outcomeHref], ["TEAM", `/maintenance/${repairs[0]!.id}`]);
   assert.match(e.pickReason, /Choose who's going/);
+  const inbox = () => prisma.inboxItem.findFirst({ where: { agencyId, key: `enquiry:${e.id}`, doneAt: null } });
+  assert.ok(await inbox(), "it's in the Teamline inbox");
   assert.equal(texts.length, 1, "told once, not again that it was passed on");
   assert.ok(!(await freeTimes(agencyId, propertyId)).some((t) => t.label === time));
+  assert.equal(await startTalking(agencyId, e.id), true);
+  assert.equal(await inbox(), null, "and leaves it when Swarmp takes it back");
 });
 
 test("someone who isn't a tenant can't log a repair at a home", async () => {

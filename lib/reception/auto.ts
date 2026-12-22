@@ -9,6 +9,7 @@ import { money } from "@/lib/matching";
 import { personByPhone } from "@/lib/push/people";
 import { textPerson } from "@/lib/push/push";
 import { bool, oneOf, optional, shape, str } from "@/lib/schema";
+import { enquiryKey, withdrawInbox } from "@/lib/teamline/inbox";
 import { nextTextingTime } from "@/lib/time";
 
 import { APPOINTMENTS, bookAppointment, bookRepair, bookViewing, rentedBy, type Booking, type Caller } from "./book";
@@ -105,6 +106,7 @@ export async function startTalking(agencyId: string, id: string, at = new Date()
     where: { id, agencyId, status: e.status, updatedAt: e.updatedAt },
     data: { status: "AI", auto: true, nextAt: at, assigneeId: null, routedAt: new Date(), draft: null, draftStatus: null, draftAt: null },
   });
+  if (claimed.count) await withdrawInbox(agencyId, enquiryKey(id));
   return claimed.count > 0;
 }
 
@@ -130,7 +132,7 @@ async function handOver(e: Enquiry, why: string, { said = e.message, tellOffice 
   await giveToTeam(e.agencyId, e.id, null, "");
   const phone = toE164(e.phone);
   if (e.auto && phone && !(await stoppedTextsAt(e.agencyId, phone))) await send(e, phone, e.urgent ? `${PASSED_ON}${/\bgas\b|carbon monoxide/i.test(said) ? ` ${GAS}` : ""}` : PASSED_ON);
-  if (tellOffice) await emailOffice(e.agencyId, `${e.urgent ? "Urgent enquiry" : "Enquiry"} for ${TEAMLINE}: ${nameOf(e)}`, `${why}.\n\n"${said}"\n\nIt's in Reception in Tenurage, under ${TEAMLINE}.`);
+  if (tellOffice) await emailOffice(e.agencyId, `${e.urgent ? "Urgent enquiry" : "Enquiry"} for ${TEAMLINE}: ${nameOf(e)}`, `${why}.\n\n"${said}"\n\nIt's in the ${TEAMLINE} inbox in Tenurage.`);
 }
 
 async function send(e: Enquiry, phone: string, body: string) {

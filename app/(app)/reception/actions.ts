@@ -13,8 +13,8 @@ import { OPT_WORD } from "@/lib/linkbot/sms";
 import { answersItself, pickUp, setAuto, startTalking, talk } from "@/lib/reception/auto";
 import { claimForDraft, MAX_REPLY, writeDraft } from "@/lib/reception/draft";
 import { giveToTeam, pickOf, receiveEnquiry, textReply } from "@/lib/reception/enquiries";
-import { nextTextingTime } from "@/lib/time";
 import { closeInbox, enquiryKey, sendEnquiryToInbox } from "@/lib/teamline/inbox";
+import { nextTextingTime } from "@/lib/time";
 
 export interface FormState {
   error?: string;
