@@ -90,6 +90,13 @@ export async function pickUpWaiting(agencyId: string, later: Later): Promise<num
   return waiting.length;
 }
 
+/** Turns Auto-Swarmp on or off. On, Swarmp also takes what's waiting. False when it was already that way, or Swarmp Push isn't set up. */
+export async function setAuto(agencyId: string, on: boolean, later: Later): Promise<boolean> {
+  const { count } = await prisma.linkbot.updateMany({ where: { agencyId, reception: on ? "approve" : "auto" }, data: { reception: on ? "auto" : "approve" } });
+  if (count && on) await pickUpWaiting(agencyId, later);
+  return count > 0;
+}
+
 /** Gives an open enquiry to Swarmp to answer itself. False when it's closed, or can't be texted. */
 export async function startTalking(agencyId: string, id: string, at = new Date()): Promise<boolean> {
   const e = await prisma.enquiry.findFirst({ where: { id, agencyId, status: { not: "DONE" } } });

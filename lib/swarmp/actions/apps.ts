@@ -3,7 +3,7 @@ import { accountsOf, canReadMail, inApp } from "@/lib/apps/store";
 import { AppError, type AppProvider, type NewMail } from "@/lib/apps/types";
 import { prisma } from "@/lib/db";
 import { fileInfo, readFile } from "@/lib/files/store";
-import { bool, date, id, idList, int, oneOf, optional, shape, str } from "@/lib/schema";
+import { bool, date, idList, int, oneOf, optional, shape, str } from "@/lib/schema";
 import { addDays, londonDay, londonTime } from "@/lib/time";
 
 import { dayWords, done, refused, type Change, type OfficeCtx } from "../action";

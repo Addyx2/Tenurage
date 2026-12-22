@@ -3,8 +3,8 @@ import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { giveToTeam, receiveEnquiry, sourceLabel, textReply, type Source } from "@/lib/reception/enquiries";
-import { startTalking, talk } from "@/lib/reception/auto";
-import { id, oneOf, optional, shape, str } from "@/lib/schema";
+import { setAuto, startTalking, talk } from "@/lib/reception/auto";
+import { bool, id, oneOf, optional, shape, str } from "@/lib/schema";
 import { closeInbox, enquiryKey } from "@/lib/teamline/inbox";
 
 import { done, refused, type Change, type OfficeCtx } from "../action";
@@ -56,6 +56,17 @@ export const receptionChanges: Record<string, Change> = {
       return what && (!i.userId || who) ? `give ${what} to ${who ?? "whoever's free in Teamline"}` : null;
     },
     run: async (i, ctx) => ((await giveToTeam(ctx.agencyId, String(i.enquiryId), i.userId ? String(i.userId) : null, ctx.user.id ?? "")) ? done("Handed over.", String(i.enquiryId), href(String(i.enquiryId))) : refused("That enquiry has already moved on.")),
+  },
+  set_auto_swarmp: {
+    description: "Turn Auto-Swarmp in Reception on or off. On, Swarmp texts people back and books them in by itself, starting with what's waiting. Off, it only drafts replies.",
+    input: shape({ on: bool("True for on") }),
+    describe: async (i) => (i.on ? "turn Auto-Swarmp on, so enquiries, including those waiting, are answered by text and booked in without anyone approving each one" : "turn Auto-Swarmp off, so someone approves each reply"),
+    run: async (i, ctx) => {
+      const work: (() => Promise<unknown>)[] = [];
+      if (!(await setAuto(ctx.agencyId, !!i.on, (w) => void work.push(w)))) return refused(`It's already ${i.on ? "on" : "off"}, or Swarmp Push isn't set up yet.`);
+      await Promise.all(work.map((w) => w()));
+      return done(`Auto-Swarmp is ${i.on ? "on" : "off"}.`, undefined, "/reception");
+    },
   },
   have_swarmp_answer: {
     description: "Have Swarmp Push text the person behind an enquiry and see it through: answer questions, book a viewing, a repair visit or an appointment.",

@@ -10,7 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD } from "@/lib/linkbot/sms";
-import { answersItself, pickUp, pickUpWaiting, startTalking, talk } from "@/lib/reception/auto";
+import { answersItself, pickUp, setAuto, startTalking, talk } from "@/lib/reception/auto";
 import { claimForDraft, MAX_REPLY, writeDraft } from "@/lib/reception/draft";
 import { giveToTeam, pickOf, receiveEnquiry, textReply } from "@/lib/reception/enquiries";
 import { nextTextingTime } from "@/lib/time";
@@ -75,11 +75,7 @@ export async function routeAction(form: FormData): Promise<void> {
 export async function autoSwarmpAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const on = form.get("auto") === "on";
-  const { count } = await prisma.linkbot.updateMany({ where: { agencyId: user.agencyId, reception: on ? "approve" : "auto" }, data: { reception: on ? "auto" : "approve" } });
-  if (count) {
-    await recordAudit(user, { action: "reception.auto", summary: `Turned Auto-Swarmp ${on ? "on" : "off"} in Reception` });
-    if (on) await pickUpWaiting(user.agencyId, (work) => after(work));
-  }
+  if (await setAuto(user.agencyId, on, (work) => after(work))) await recordAudit(user, { action: "reception.auto", summary: `Turned Auto-Swarmp ${on ? "on" : "off"} in Reception` });
   revalidatePath("/reception");
   redirect("/reception");
 }
