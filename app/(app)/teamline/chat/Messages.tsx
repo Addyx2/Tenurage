@@ -20,7 +20,7 @@ export function Messages({ last, lastIsMine, children }: { last: string; lastIsM
         const el = e.currentTarget;
         atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       }}
-      className="h-[52dvh] min-h-64 overflow-y-auto overscroll-contain px-4 py-4 lg:h-[calc(100dvh-24rem)]"
+      className="h-[calc(100dvh-29.5rem)] min-h-56 overflow-y-auto overscroll-contain px-4 py-4 lg:h-[calc(100dvh-24rem)]"
     >
       {children}
     </div>

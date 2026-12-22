@@ -41,11 +41,14 @@ async function chatWithKey(agencyId: string, key: string) {
   return prisma.chat.findUniqueOrThrow({ where: { agencyId_key: { agencyId, key } }, select: { id: true } });
 }
 
+/** Puts people in a chat, always in the same order: two requests adding the same people in different orders would block each other. */
+const join = (chatId: string, userIds: string[], readAt = new Date()) => prisma.chatMember.createMany({ data: [...userIds].sort().map((userId) => ({ chatId, userId, readAt })), skipDuplicates: true });
+
 /** The office's own chat, with this person in it. */
 async function joinEveryone(user: Who): Promise<void> {
   if (await prisma.chatMember.findFirst({ where: { userId: user.id, chat: { agencyId: user.agencyId, key: EVERYONE } }, select: { chatId: true } })) return;
   const chat = await chatWithKey(user.agencyId, EVERYONE);
-  await prisma.chatMember.createMany({ data: [{ chatId: chat.id, userId: user.id }], skipDuplicates: true });
+  await join(chat.id, [user.id]);
 }
 
 const colleagues = (user: Who, ids: string[]) => prisma.user.findMany({ where: { id: { in: ids.filter((i) => i !== user.id) }, agencyId: user.agencyId, deactivatedAt: null }, select: { id: true } });
@@ -56,7 +59,7 @@ export async function openDirect(user: Who, otherId: string): Promise<string | n
   if (!other) return null;
   const key = [user.id, other.id].sort().join(":");
   const chat = await chatWithKey(user.agencyId, key);
-  await prisma.chatMember.createMany({ data: [user.id, other.id].map((userId) => ({ chatId: chat.id, userId })), skipDuplicates: true });
+  await join(chat.id, [user.id, other.id]);
   return chat.id;
 }
 
@@ -75,7 +78,7 @@ export async function addToGroup(user: Who, chatId: string, ids: string[]): Prom
   const chat = await mine(user, chatId);
   if (!chat || chatKind(chat) !== "group") return false;
   const others = await colleagues(user, [...new Set(ids)].slice(0, Math.max(0, MAX_GROUP - chat.members.length)));
-  await prisma.chatMember.createMany({ data: others.map((u) => ({ chatId, userId: u.id })), skipDuplicates: true });
+  await join(chatId, others.map((u) => u.id));
   return others.length > 0;
 }
 
@@ -179,7 +182,7 @@ export async function sendMessage(agencyId: string, fromId: string | null, chatI
   // Someone who hasn't opened chat yet still finds what was said to everyone.
   if (chat.key === EVERYONE) {
     const office = await prisma.user.findMany({ where: { agencyId, deactivatedAt: null }, select: { id: true } });
-    await prisma.chatMember.createMany({ data: office.map((u) => ({ chatId, userId: u.id, readAt: new Date(m.createdAt.getTime() - 1) })), skipDuplicates: true });
+    await join(chatId, office.map((u) => u.id), new Date(m.createdAt.getTime() - 1));
   }
   if (from) await markChatRead({ id: from.id, agencyId }, chatId, m.createdAt);
   return { ok: true, id: m.id };

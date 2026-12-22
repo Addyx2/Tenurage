@@ -128,6 +128,9 @@ test("a repair's holder changes with its item, but finishing the item leaves the
 test("two people have one chat, whoever opens it", async () => {
   const [a, b] = await Promise.all([openDirect(ana, ben.id), openDirect(ben, ana.id)]);
   assert.equal(a, b);
+  // Many pairs at once: opening from both sides mustn't lock up.
+  const crowd = await Promise.all(["F", "G", "H", "I", "J", "K"].map((n) => person(agencyId, n)));
+  await Promise.all(crowd.flatMap((x) => [openDirect(x, ana.id), openDirect(ana, x.id)]));
   assert.equal(await openDirect(ana, ana.id), null);
   assert.equal(await openDirect(ana, stranger.id), null);
   assert.ok((await messageColleague(ana, ben.id, "Morning")).ok);

@@ -55,7 +55,7 @@ export async function sendToInbox(agencyId: string, i: NewInboxItem): Promise<In
   const now = new Date();
   const data = {
     source: i.from,
-    sentById: i.sentById ?? null,
+    sentById: i.sentById || null,
     kind: i.kind,
     title: i.title.trim().slice(0, 160) || INBOX_KIND[i.kind],
     body: (i.body ?? "").trim().slice(0, 2000),
