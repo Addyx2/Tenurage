@@ -221,7 +221,9 @@ async function listen(call: Call, me: string, startedAt: number, first: boolean)
     clearInterval(clock);
     await save().catch(() => undefined);
     // Let anything being booked finish, so the caller is told.
-    await Promise.race([turn, wait(Math.max(0, STOP_MS + 10_000 - (Date.now() - startedAt)))]);
+    let late: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([turn, new Promise((r) => (late = setTimeout(r, Math.max(0, STOP_MS + 10_000 - (Date.now() - startedAt)))))]);
+    clearTimeout(late);
     // Nobody is left to help the voice, so the caller goes to the office.
     if (!over && mine) over = !(await toTheOffice(call));
     mine = false;

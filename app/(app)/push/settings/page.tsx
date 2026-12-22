@@ -95,7 +95,7 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
         </Card>
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-slate-900">Calls</h2>
-          <p className="mt-2 text-sm text-slate-500">It rings from its number, says it&apos;s automated and who it&apos;s from, and reads your message once they press 1. Answers come back in writing: a colleague&apos;s to whoever asked, anyone else&apos;s to Reception. {ukNumber(user.agency.phone) ? `${live && b.calls !== "office" ? "Pressing 2 puts them through" : "Pressing 2, or ringing its number, puts them through"} to the office on ${user.agency.phone}.` : "Add your office phone in Settings, so people can be put through to you."} Outside your team, it rings people from 8am to 8pm only.</p>
+          <p className="mt-2 text-sm text-slate-500">It rings from its number, says it&apos;s automated and who it&apos;s from, and reads your message once they press 1. Answers come back in writing: a colleague&apos;s to whoever asked, anyone else&apos;s to Reception. {ukNumber(user.agency.phone) ? `${live && b.calls !== "office" ? "Pressing 2 puts your team through" : "Pressing 2, or ringing its number, puts them through"} to the office on ${user.agency.phone}.` : "Add your office phone in Settings, so people can be put through to you."} Outside your team, it rings people from 8am to 8pm only.</p>
         </Card>
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-slate-900">Answering calls</h2>

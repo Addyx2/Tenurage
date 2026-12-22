@@ -353,7 +353,8 @@ test("someone Swarmp Push rings hears the message exactly, then can talk about i
   say(session, { type: "session.closed", reason: "remote_hangup" });
   await settle();
   assert.equal((await prisma.pushCall.findUniqueOrThrow({ where: { id: push.id } })).reply, "Lee will collect the keys at five.");
-  assert.deepEqual([(await row(id)).enquiry!.status, (await row(id)).enquiry!.pickReason], ["TEAM", "Have the keys ready at five"]);
+  const e = (await row(id)).enquiry!;
+  assert.deepEqual([e.status, e.pickReason, e.message], ["TEAM", "Have the keys ready at five", "Lee will collect the keys at five.\n\nFor the team: Have the keys ready at five."]);
   // If Swarmp can't come to the phone, they can still answer.
   const again = callId(await (await callStep(push.id, "gate", { Digits: "1" }, later)).text());
   assert.match(await step(again, "after", { DialCallStatus: "failed" }), /<Gather[\s\S]*To reply, speak now/);

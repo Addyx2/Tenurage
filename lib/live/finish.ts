@@ -27,12 +27,13 @@ export async function finish(id: string): Promise<void> {
   const why = through ? (now.followUp ?? "") : t.urgent ? "Sounds urgent" : now.next === "OFFICE" ? "Asked for a person, but nobody at the office answered" : NEEDS_PERSON.has(t.kind) ? t.reason : now.followUp || s.needsPerson;
 
   if (s.name) await prisma.enquiry.updateMany({ where: { id: enquiryId, name: "" }, data: { name: s.name.slice(0, 120) } });
-  const message = [s.summary, now.followUp && now.followUp !== why ? `For the team: ${now.followUp}.` : ""].filter(Boolean).join("\n\n");
+  const left = now.followUp || (through ? "" : s.needsPerson);
+  const message = [s.summary, left ? `For the team: ${left}.` : ""].filter(Boolean).join("\n\n");
   const e = await prisma.enquiry.update({ where: { id: enquiryId }, data: { message, kind: t.kind, urgent: t.urgent, pick: why ? "TEAM" : "AI", pickReason: why || (through ? "Put through to the office" : "Swarmp dealt with it on the phone") }, include: { applicant: true } });
   if (now.pushCallId) await prisma.pushCall.updateMany({ where: { id: now.pushCallId, reply: null }, data: { reply: s.summary } });
   if (!why) return void (await prisma.enquiry.updateMany({ where: { id: enquiryId, status: "AI" }, data: { status: "DONE", doneAt: new Date() } }));
   if (!(await giveToTeam(call.agencyId, enquiryId, null, ""))) return;
-  await emailOffice(call.agencyId, `${t.urgent ? "Urgent call" : "Call"} for ${TEAMLINE}: ${nameOf(e)}`, `Swarmp spoke to ${nameOf(e)}${e.phone ? ` on ${displayPhone(e.phone)}` : ""}.\n\n${why}.\n\n${message}\n\nIt's in the ${TEAMLINE} inbox in Tenurage.`);
+  await emailOffice(call.agencyId, `${t.urgent ? "Urgent call" : "Call"} for ${TEAMLINE}: ${nameOf(e)}`, `Swarmp spoke to ${nameOf(e)}${e.phone ? ` on ${displayPhone(e.phone)}` : ""}.${why === left ? "" : ` ${why}.`}\n\n${message}\n\nIt's in the ${TEAMLINE} inbox in Tenurage.`);
 }
 
 /** Calls nobody said had ended, such as when a server stopped part way. */
