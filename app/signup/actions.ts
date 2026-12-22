@@ -7,6 +7,7 @@ import { clientIp, recordAudit } from "@/lib/audit";
 import { getSecret, hashPassword, setSessionCookie } from "@/lib/auth";
 import { LEGAL_UPDATED, legalReady } from "@/lib/company";
 import { prisma } from "@/lib/db";
+import { freeForNow, isChoice, PLANS } from "@/lib/plans/plans";
 import { signupSchema } from "@/lib/validation";
 
 export interface SignupState {
@@ -29,9 +30,12 @@ export async function signupAction(_prev: SignupState, form: FormData): Promise<
   const base = slugify(d.agencyName);
   let slug = base;
   for (let i = 2; await prisma.agency.findUnique({ where: { slug } }); i++) slug = `${base}-${i}`;
+  // A choice made on the pricing page. While Tenurage is free, any will do; once it isn't, they start on Solo and pay to move.
+  const wanted = form.get("plan");
+  const plan = freeForNow() && isChoice(wanted) ? wanted : PLANS.solo.key;
   const passwordHash = await hashPassword(d.password);
   const user = await prisma.$transaction(async (tx) => {
-    const agency = await tx.agency.create({ data: { name: d.agencyName, slug, email: d.email } });
+    const agency = await tx.agency.create({ data: { name: d.agencyName, slug, email: d.email, plan } });
     return tx.user.create({ data: { agencyId: agency.id, email: d.email, firstName: d.firstName, lastName: d.lastName, role: "ADMIN", passwordHash, lastLoginAt: new Date() } });
   }).catch((e) => {
     // Pressed twice, or someone took the email a moment ago.

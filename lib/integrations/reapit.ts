@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 
 import { toE164 } from "./phone";
+import { countsAsProperty, roomFor } from "@/lib/plans/usage";
 import { getIntegration, markIntegration, secretsOf } from "./store";
 
 // Reapit Foundations: the agency registers a Tenurage app in the Reapit
@@ -18,6 +19,8 @@ export interface ReapitConfig {
   applicants?: number;
   /** Reapit held more records than one sync reads. */
   capped?: boolean;
+  /** Properties the agency's plan had no room for. */
+  leftOut?: number;
 }
 
 const TOKEN_URL = () => process.env.REAPIT_TOKEN_URL ?? "https://connect.reapit.cloud/token";
@@ -156,9 +159,17 @@ export async function syncReapit(agencyId: string): Promise<SyncResult> {
     let properties = 0;
     let applicants = 0;
     let skipped = 0;
+    // Past the plan's room, the ones already here are kept up to date and new ones wait.
+    let room = await roomFor(agencyId, "properties");
+    let leftOut = 0;
+    const here = new Set((await prisma.property.findMany({ where: { agencyId, reapitId: { not: null } }, select: { reapitId: true } })).map((p) => p.reapitId));
     for (const raw of props.items) {
       const p = mapProperty(raw);
       if (!p) { skipped++; continue; }
+      if (!here.has(raw.id) && countsAsProperty(p)) {
+        if (room <= 0) { leftOut++; continue; }
+        room--;
+      }
       await prisma.property.upsert({ where: { agencyId_reapitId: { agencyId, reapitId: raw.id } }, create: { agencyId, reapitId: raw.id, ...p }, update: p });
       properties++;
     }
@@ -169,7 +180,7 @@ export async function syncReapit(agencyId: string): Promise<SyncResult> {
       await prisma.applicant.upsert({ where: { agencyId_reapitId: { agencyId, reapitId: raw.id } }, create: { agencyId, reapitId: raw.id, ...a }, update: a });
       applicants++;
     }
-    await prisma.integration.update({ where: { id: integration.id }, data: { config: { customerId, properties, applicants, ...(props.capped || apps.capped ? { capped: true } : {}) }, status: "CONNECTED", lastError: null, lastSyncAt: new Date() } });
+    await prisma.integration.update({ where: { id: integration.id }, data: { config: { customerId, properties, applicants, ...(props.capped || apps.capped ? { capped: true } : {}), ...(leftOut ? { leftOut } : {}) }, status: "CONNECTED", lastError: null, lastSyncAt: new Date() } });
     return { ok: true, properties, applicants, skipped };
   } catch (error) {
     const message = error instanceof ReapitError ? error.message : "Couldn't reach Reapit. Try again shortly.";

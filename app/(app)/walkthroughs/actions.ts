@@ -7,7 +7,9 @@ import { requireUser } from "@/lib/auth";
 import { failed, formValues, type FormState } from "@/lib/form-state";
 import type { Door, Point } from "@/lib/walkthroughs/geometry";
 import { addChange, deleteChange, saveChange, setPair, spotChanges, startComparison, type ChangeInput, type Pair } from "@/lib/walkthroughs/compare";
-import { openPrice, priceFromShop, sealPrice, searchPrices } from "@/lib/walkthroughs/prices";
+import { PRICE_SEARCH } from "@/lib/plans/rates";
+import { spend, spent } from "@/lib/plans/usage";
+import { openPrice, priceFromShop, sealPrice, searchPrices, searchReady } from "@/lib/walkthroughs/prices";
 import { recogniseRoom } from "@/lib/walkthroughs/recognise";
 import { checkSeal } from "@/lib/walkthroughs/seal";
 import { askToSign, stopSigning, textToSign } from "@/lib/walkthroughs/sign";
@@ -96,7 +98,10 @@ export async function priceAction(prev: PriceState, form: FormData): Promise<Pri
   const attempt = (prev.attempt ?? 0) + 1;
   let r: Did;
   if (v.do === "search") {
+    const out = await spent(user.agencyId);
+    if (out) return failed(prev, v, out);
     const found = await searchPrices(v.query ?? "");
+    if (searchReady()) await spend(user.agencyId, "walkthroughs", PRICE_SEARCH);
     if (!found.ok) return { ...failed(prev, v, found.error) };
     return { values: v, attempt, choices: found.prices.map((p) => ({ token: sealPrice(p, itemId), title: p.title, shop: p.shop, pence: p.pence, url: p.url })) };
   }

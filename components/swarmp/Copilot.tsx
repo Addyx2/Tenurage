@@ -27,7 +27,7 @@ const icon = "flex h-9 w-9 items-center justify-center rounded-full text-slate-5
  * Swarmp on every page: a button in the corner that opens it beside whatever
  * you're looking at. The conversation carries on as you move around.
  */
-export function Copilot({ name, admin, models, skills, className, children }: { name: string; admin: boolean; models: ModelOption[]; skills: SkillLine[]; className?: string; children: React.ReactNode }) {
+export function Copilot({ name, admin, ownSkills, models, skills, className, children }: { name: string; admin: boolean; /** The plan lets the agency add its own. */ ownSkills: boolean; models: ModelOption[]; skills: SkillLine[]; className?: string; children: React.ReactNode }) {
   const page = usePathname();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -116,7 +116,7 @@ export function Copilot({ name, admin, models, skills, className, children }: { 
           <Composer swarmp={swarmp} models={models} autoFocus />
         </aside>
       ) : null}
-      {use ? <SkillsWindow skills={skills} admin={admin} page={page} onUse={use.words} onClose={() => setUse(null)} /> : null}
+      {use ? <SkillsWindow skills={skills} admin={admin} canAdd={admin && ownSkills} page={page} onUse={use.words} onClose={() => setUse(null)} /> : null}
     </Ask.Provider>
     </SkillsContext.Provider>
   );

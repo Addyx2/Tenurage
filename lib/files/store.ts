@@ -5,6 +5,7 @@ import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import type { File as FileRow, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { storageLimit } from "@/lib/plans/usage";
 
 import { diskDelete, diskRead, diskResponse, diskRoot, diskSize, diskWrite } from "./disk";
 import { checkFile, fileHref, fileSrc, FILE_SOURCES, MAX_BYTES, type FileInfo, type FileKind, type FileSource } from "./types";
@@ -15,8 +16,6 @@ import { checkFile, fileHref, fileSrc, FILE_SOURCES, MAX_BYTES, type FileInfo, t
 // without a link signed here, after checking the file is the agency's own.
 
 const GB = 1024 ** 3;
-/** Each agency's share. */
-const AGENCY_LIMIT = 5 * GB;
 /**
  * All agencies together. Vercel's free plan includes 1 GB, and going over
  * locks every file for 30 days, so stop short of it. On a paid plan, set
@@ -54,11 +53,12 @@ async function reserve(agencyId: string, input: NewFile): Promise<{ row: FileRow
   if (!FILE_SOURCES.includes(input.source)) return { error: "That file couldn't be saved." };
   if (input.propertyId && !(await prisma.property.findFirst({ where: { id: input.propertyId, agencyId }, select: { id: true } }))) return { error: "That property wasn't found." };
   await clearAbandoned(agencyId);
-  const [own, all] = await Promise.all([
+  const [limit, own, all] = await Promise.all([
+    storageLimit(agencyId),
     prisma.file.aggregate({ where: { agencyId }, _sum: { size: true } }),
     prisma.file.aggregate({ _sum: { size: true } }),
   ]);
-  if (Number(own._sum.size ?? 0) + input.size > AGENCY_LIMIT) return { error: "Your agency's file storage is full. Delete files you don't need from Docs, then try again." };
+  if (Number(own._sum.size ?? 0) + input.size > limit) return { error: `Your ${limit / GB} GB of file storage is full. Delete files you don't need from Docs, or an admin can see plans with more in Accounts.` };
   if (Number(all._sum.size ?? 0) + input.size > totalLimit()) return { error: "Tenurage's file storage is full, so this file wasn't saved." };
   const id = randomUUID().replaceAll("-", "");
   const ext = checked.name.slice(checked.name.lastIndexOf(".")).toLowerCase();

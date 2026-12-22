@@ -3,6 +3,7 @@ import { isUkMobile, ukNumber } from "@/lib/integrations/phone";
 import { placeCall } from "@/lib/integrations/twilio";
 import { ensureVoice } from "@/lib/linkbot/number";
 import { sendAndKeep, smsSender, stoppedTextsAt, textApplicant, type SmsResult } from "@/lib/linkbot/sms";
+import { SPENT, spent } from "@/lib/plans/usage";
 import { textingHours } from "@/lib/time";
 import { absoluteUrl } from "@/lib/url";
 
@@ -25,6 +26,7 @@ const dailyLimit = () => Number(process.env.PUSH_PER_DAY) || 50;
 const dayAgo = () => new Date(Date.now() - 86_400_000);
 
 const LIMIT = "That's today's limit reached. Try again tomorrow";
+const NO_CREDITS = `${SPENT}. An admin can see it in Accounts`;
 
 /** Texts one person in the agency's name. `from` is whoever in the office wrote it, if someone did. Never throws. */
 export async function textPerson(agencyId: string, person: Person, message: string, from?: From): Promise<SmsResult> {
@@ -32,6 +34,8 @@ export async function textPerson(agencyId: string, person: Person, message: stri
   const said = message.trim().slice(0, MAX_MESSAGE);
   if (!said) return { sent: false, reason: "There's nothing to send" };
   if (!person.phone) return { sent: false, reason: `${person.first} has no mobile number` };
+  // Swarmp's own confirmations, reminders and safety texts still go when the credits run out: someone is waiting on them.
+  if (from && (await spent(agencyId))) return { sent: false, reason: NO_CREDITS };
   if (person.kind === "team") return sendAndKeep(agencyId, { userId: person.id, sentById: from?.id }, person.phone, `${from ? `${from.firstName} at ${agency}` : agency}: ${said}`);
   const signed = said.toLowerCase().includes(agency.toLowerCase()) ? said : `${agency}: ${said}`;
   if (person.kind === "applicant") return textApplicant(agencyId, person.id!, signed, undefined, from?.id);
@@ -67,6 +71,7 @@ export async function callPerson(agencyId: string, person: Person, message: stri
   try {
     const sender = await smsSender(agencyId);
     if (!sender?.from.startsWith("+")) return no("Calling is off or isn't set up");
+    if (await spent(agencyId)) return no(NO_CREDITS);
     if (await prisma.pushCall.findFirst({ where: { agencyId, phone, status: "CALLING", createdAt: { gte: new Date(Date.now() - 2 * 60_000) } }, select: { id: true } })) return no(`${person.name} is already being rung`);
     if ((await prisma.pushCall.count({ where: { agencyId, createdAt: { gte: dayAgo() } } })) >= dailyLimit()) return no(LIMIT);
     const call = await prisma.pushCall.create({

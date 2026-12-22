@@ -3,6 +3,8 @@
 // (reasoning and signatures that have to be sent back exactly as they came), so
 // nothing outside lib/ai knows which one is answering.
 
+import type { TokenPrice, Tokens } from "@/lib/plans/rates";
+
 export type Part = { type: "text"; text: string } | { type: "file"; name: string; mediaType: string; data: Uint8Array };
 
 export interface AiMessage {
@@ -33,6 +35,8 @@ export interface Step {
   calls: Call[];
   /** refused: the AI wouldn't answer. cut: it ran out of room, so its last call may be incomplete. */
   stop: "done" | "refused" | "cut";
+  /** What it was billed for, when the provider says. */
+  tokens?: Tokens;
 }
 
 export interface Ask {
@@ -55,6 +59,8 @@ export interface Model {
   id: string;
   name: string;
   note: string;
+  /** What the provider charges us. */
+  price: TokenPrice;
 }
 
 export interface Provider {

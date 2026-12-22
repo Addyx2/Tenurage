@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import { aiAvailable, aiTurn, type Part, type Tool } from "@/lib/ai";
+import { aiAvailable, aiTurn, OutOfCredits, type Part, type Tool } from "@/lib/ai";
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { readFile } from "@/lib/files/store";
@@ -184,12 +184,14 @@ export async function spotChanges(agencyId: string, id: string, roomId: string):
       messages: [{ role: "user", content }],
       tools,
       ctx: null,
+      pays: { agencyId, on: "walkthroughs" },
       maxCalls: 6,
       maxTokens: 12_000,
       onText: () => {},
     });
     if (said === null && !found.length) return no("Swarmp couldn't go through these photos. You can add the changes yourself.");
   } catch (error) {
+    if (error instanceof OutOfCredits && !found.length) return no(error.message);
     console.error(JSON.stringify({ event: "walkthrough_compare_failed", comparisonId: id, roomId, error: String(error).slice(0, 300) }));
     if (!found.length) return no("Swarmp isn't answering just now. Try again in a minute.");
   }

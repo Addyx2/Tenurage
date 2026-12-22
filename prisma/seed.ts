@@ -28,7 +28,7 @@ async function main() {
   const existing = await prisma.agency.findUnique({ where: { slug: "demo-lettings" } });
   if (existing) await prisma.agency.delete({ where: { id: existing.id } });
 
-  const agency = await prisma.agency.create({ data: { name: "Demo Lettings", slug: "demo-lettings", phone: "0117 496 0000", email: "office@tenurage.demo" } });
+  const agency = await prisma.agency.create({ data: { name: "Demo Lettings", slug: "demo-lettings", plan: "ultra", phone: "0117 496 0000", email: "office@tenurage.demo" } });
   const hash = await bcrypt.hash("tenurage123", 10);
   await prisma.user.createMany({
     data: [

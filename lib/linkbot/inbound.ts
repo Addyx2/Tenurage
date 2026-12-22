@@ -2,10 +2,12 @@ import { randomInt } from "node:crypto";
 
 import { after } from "next/server";
 
-import { aiAvailable, aiTurn, asTurns, type Tool } from "@/lib/ai";
+import { aiAvailable, aiTurn, asTurns, OutOfCredits, type Tool } from "@/lib/ai";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { mismatch, money } from "@/lib/matching";
+import { textCost } from "@/lib/plans/rates";
+import { spend } from "@/lib/plans/usage";
 import { changesFor, DRAFT_TOOL, READS, runChange, withApps, type OfficeCtx } from "@/lib/office";
 import { skillsForAi } from "@/lib/skills/store";
 import { answersItself, heard, pickUp, stopTalking } from "@/lib/reception/auto";
@@ -30,7 +32,7 @@ const MAX_REPLY = 459;
 
 export async function inboundToLinkbot(linkbotId: string, from: string, body: string, providerId: string | null, later: Later = defaultLater): Promise<string | null> {
   const bot = await prisma.linkbot.findUnique({ where: { id: linkbotId } });
-  return bot ? route(bot.agencyId, from, body, providerId, later) : null;
+  return bot ? answered(bot.agencyId, from, body, providerId, later) : null;
 }
 
 /** The shared Swarmp Push number: matched to an agency by the code in the text, then the agency that last texted that number. */
@@ -48,7 +50,14 @@ export async function inboundToShared(from: string, body: string, providerId: st
   const code = parseBookReply(body)?.code;
   let agencyId = code ? (await prisma.smsMessage.findFirst({ where: { phone, code, direction: "OUT" }, orderBy: { createdAt: "desc" } }))?.agencyId : undefined;
   agencyId ??= (await prisma.smsMessage.findFirst({ where: { phone, direction: "OUT" }, orderBy: { createdAt: "desc" } }))?.agencyId;
-  return agencyId ? route(agencyId, phone, body, providerId, later) : null;
+  return agencyId ? answered(agencyId, phone, body, providerId, later) : null;
+}
+
+/** What comes back is sent by Twilio as a text, so it's paid for like one. */
+async function answered(agencyId: string, from: string, body: string, providerId: string | null, later: Later): Promise<string | null> {
+  const said = await route(agencyId, from, body, providerId, later);
+  if (said) await spend(agencyId, "texts", textCost(said));
+  return said;
 }
 
 async function route(agencyId: string, from: string, body: string, providerId: string | null, later: Later): Promise<string | null> {
@@ -233,6 +242,7 @@ async function applicantTurn(agencyId: string, agencyName: string, applicantId: 
     messages: asTurns(texts.reverse().map((t) => ({ fromPerson: t.direction === "IN", body: t.body }))),
     tools: APPLICANT_TOOLS,
     ctx: { agencyId, agencyName, applicantId },
+    pays: { agencyId, on: "reception" },
   }).catch((error) => {
     console.error(JSON.stringify({ event: "linkbot_applicant_turn_failed", applicantId, error: String(error) }));
     return null;
@@ -307,7 +317,8 @@ async function officeText(agencyId: string, user: OfficeUser, phone: string, bod
     messages: asTurns(texts.reverse().map((t) => ({ fromPerson: t.direction === "IN", body: t.body }))),
     tools: await withApps(ctx, { ...READS, ...holdTools, draft_document: DRAFT_TOOL }),
     ctx,
-  }).catch(() => null);
+    pays: { agencyId, on: "swarmp" },
+  }).catch((error) => (error instanceof OutOfCredits ? error.message : null));
   const codes = held.map((h) => `Reply YES ${h.code} to ${h.summary}.`).join(" ");
   const words = said || (held.length ? "" : "Sorry, I couldn't work that out. Try again, or use Tenurage.");
   // What they'd be agreeing to is never cut short.

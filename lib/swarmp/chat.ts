@@ -1,6 +1,6 @@
 import type { BotMessage } from "@prisma/client";
 
-import { aiAvailable, aiTurn, modelChoices, type AiMessage, type Part, type Tool } from "@/lib/ai";
+import { aiAvailable, aiTurn, OutOfCredits, modelChoices, type AiMessage, type Part, type Tool } from "@/lib/ai";
 import { ASSISTANT } from "@/lib/assistant";
 import type { SessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -200,6 +200,7 @@ async function answer(user: User, { chatId, model }: Live, page: string | undefi
         messages: await history(user, chatId, page),
         tools: await withApps(ctx, { ...READS, ...proposing(ctx, proposals), draft_document: DRAFT_TOOL, write_document: WRITE_TOOL, make_file: FILE_TOOL, make_report: REPORT_TOOL, use_skill: { ...READS.use_skill!, run: openSkill } }),
         ctx,
+        pays: { agencyId: user.agencyId, on: "swarmp" },
         model,
         maxCalls: MAX_STEPS,
         maxTokens: 16_000,
@@ -210,7 +211,8 @@ async function answer(user: User, { chatId, model }: Live, page: string | undefi
       });
       if (said === null && !written.trim() && !proposals.length) written = "I can't help with that one.";
     } catch (error) {
-      if (!signal?.aborted) {
+      if (error instanceof OutOfCredits) written = `${written.trim()}\n\n${error.message}`;
+      else if (!signal?.aborted) {
         console.error(JSON.stringify({ event: "swarmp_turn_failed", userId: user.id, chatId, error: String(error).slice(0, 500) }));
         written = `${written.trim()}\n\nSorry, something went wrong before I finished. Try again.`;
       }

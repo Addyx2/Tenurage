@@ -13,7 +13,7 @@ import { SkillForm } from "./SkillForm";
 import { askFor, forPage, type UseWords } from "./Skills";
 
 /** Find, read, use and add skills without leaving the conversation. */
-export function SkillsWindow({ skills, admin, page, onUse, onClose }: { skills: SkillLine[]; admin: boolean; page: string; onUse: UseWords; onClose: () => void }) {
+export function SkillsWindow({ skills, admin, canAdd, page, onUse, onClose }: { skills: SkillLine[]; admin: boolean; canAdd: boolean; page: string; onUse: UseWords; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
   const [find, setFind] = useState("");
   const [reading, setReading] = useState<SkillLine | null>(null);
@@ -59,7 +59,7 @@ export function SkillsWindow({ skills, admin, page, onUse, onClose }: { skills: 
         <div className="flex items-center gap-2 px-5 pb-3 pt-4">
           {back ? <button type="button" aria-label="All skills" onClick={() => (setReading(null), setAdding(false))} className="-ml-2 flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"><ArrowLeft className="h-[18px] w-[18px]" /></button> : null}
           <h2 className="min-w-0 flex-1 truncate text-lg font-medium text-slate-900">{reading?.name ?? (adding ? "Add a skill" : "Skills")}</h2>
-          {admin && !back ? <button type="button" onClick={() => setAdding(true)} className={subtleButtonClass}><Plus className="h-4 w-4" aria-hidden="true" /> Add a skill</button> : null}
+          {canAdd && !back ? <button type="button" onClick={() => setAdding(true)} className={subtleButtonClass}><Plus className="h-4 w-4" aria-hidden="true" /> Add a skill</button> : null}
           <button type="button" aria-label="Close" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X className="h-5 w-5" /></button>
         </div>
         {adding ? (

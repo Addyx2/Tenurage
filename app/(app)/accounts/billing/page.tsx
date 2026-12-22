@@ -1,0 +1,130 @@
+import Link from "next/link";
+
+import { PageTitle } from "@/components/PageTitle";
+import { PlanCard } from "@/components/plans/PlanCard";
+import { buttonClass, Card, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
+import { ASSISTANT } from "@/lib/assistant";
+import { requireAdmin } from "@/lib/auth";
+import { salesEmail } from "@/lib/company";
+import { prisma } from "@/lib/db";
+import { CHOICES, freeForNow, meterLimitSet, MOST_METER, planOf, storageOf } from "@/lib/plans/plans";
+import { PRICE_LIST } from "@/lib/plans/rates";
+import { creditsRestart, creditsUsed, monthStart, peopleIn, propertiesIn, SPENT_ON } from "@/lib/plans/usage";
+import { cn } from "@/lib/utils";
+
+import { choosePlanAction, setMeterLimitAction } from "./actions";
+
+export const metadata = { title: "Billing" };
+export const dynamic = "force-dynamic";
+
+const GB = 1024 ** 3;
+const gbp = (n: number) => `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const size = (bytes: number) => (bytes < GB / 10 ? `${Math.round(bytes / 1024 ** 2)} MB` : `${(bytes / GB).toFixed(1)} GB`);
+
+/** How much of something is used. Without a most, there's no bar to fill. */
+function Meter({ label, used, most, share }: { label: string; used: string; most: string; share: number | null }) {
+  return (
+    <div>
+      <p className="flex items-baseline justify-between gap-3 text-sm"><span className="text-slate-600">{label}</span><span className="tabular text-slate-500"><span className="font-medium text-slate-900">{used}</span> of {most}</span></p>
+      {share === null ? null : (
+        <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(share * 100))} className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+          <div className={cn("h-full rounded-full", share >= 1 ? "bg-red-500" : share >= 0.8 ? "bg-amber-500" : "bg-slate-900")} style={{ width: `${share > 0 ? Math.max(2, Math.min(100, share * 100)) : 0}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The agency's plan, what it has used of it, and the meter for what Swarmp does past its credits. */
+export default async function BillingPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  const user = await requireAdmin();
+  const { saved, error } = await searchParams;
+  const { agencyId } = user;
+  const [c, people, properties, files, booked] = await Promise.all([
+    creditsUsed(agencyId),
+    peopleIn(agencyId),
+    propertiesIn(agencyId),
+    prisma.file.aggregate({ where: { agencyId }, _sum: { size: true } }),
+    prisma.viewing.count({ where: { agencyId, bookedVia: "linkbot", bookedAt: { gte: monthStart() } } }),
+  ]);
+  const plan = planOf(user.agency.plan);
+  const free = freeForNow();
+  const stored = Number(files._sum.size ?? 0);
+  const of = (n: number, most: number | null) => (most === null ? null : n / most);
+  // What it will be once charging starts, so it can be set before then.
+  const limit = meterLimitSet(plan, user.agency.meterLimit);
+  const restart = creditsRestart();
+  const sales = salesEmail();
+  return (
+    <>
+      <PageTitle title="Billing." subtitle="Your plan, credits and meter." actions={<Link href="/pricing" className={subtleButtonClass}>Compare plans</Link>} />
+      <div className="space-y-6">
+        {error ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
+        {saved ? <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{saved === "plan" ? `You're on ${plan.name}.` : "Limit saved."}</p> : null}
+        {free ? <p className="rounded-2xl bg-slate-100 px-5 py-4 text-sm leading-relaxed text-slate-700"><strong className="font-semibold text-slate-900">Tenurage is free for now, so you aren&apos;t being charged.</strong> Until that changes, every plan comes with £{free.credits} of Swarmp credits a month and {free.storageGb} GB. You&apos;ll have at least 30 days&apos; notice, and nothing is charged unless you agree.</p> : null}
+
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <Card className="p-6">
+            <h2 className="text-sm font-medium text-slate-500">Your plan</h2>
+            <p className="mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{plan.name}</p>
+            <p className="text-sm text-slate-500">{plan.price === null ? "As agreed with us" : `£${plan.price} a month${free ? " once charging starts" : ""}`}</p>
+            <div className="mt-6 space-y-5">
+              <Meter label="People" used={String(people)} most={plan.people === null ? "unlimited" : String(plan.people)} share={of(people, plan.people)} />
+              <Meter label="Properties" used={String(properties)} most={plan.properties === null ? "unlimited" : String(plan.properties)} share={of(properties, plan.properties)} />
+              <Meter label="Files in Docs" used={size(stored)} most={`${storageOf(plan)} GB`} share={stored / (storageOf(plan) * GB)} />
+            </div>
+          </Card>
+
+          <Card className="p-6">
+            <h2 className="text-sm font-medium text-slate-500">Swarmp credits this month</h2>
+            <p className="tabular mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{gbp(Math.max(0, c.included - c.used))} left</p>
+            <p className="text-sm text-slate-500">They start again on {restart}.</p>
+            <div className="mt-6"><Meter label="Credits" used={gbp(Math.min(c.used, c.included))} most={gbp(c.included)} share={c.used / c.included} /></div>
+            {c.by.length ? (
+              <table className="mt-6 w-full text-sm">
+                <caption className="pb-2 text-left font-medium text-slate-900">What they went on</caption>
+                <tbody className="divide-y divide-slate-100 border-t border-slate-100">
+                  {c.by.map((b) => <tr key={b.on}><th scope="row" className="py-2 text-left font-normal text-slate-600">{SPENT_ON[b.on]}</th><td className="tabular whitespace-nowrap py-2 text-right text-slate-500">{b.times.toLocaleString("en-GB")} {b.times === 1 ? "time" : "times"}</td><td className="tabular w-24 py-2 text-right font-medium text-slate-900">{gbp(b.pounds)}</td></tr>)}
+                </tbody>
+              </table>
+            ) : <p className="mt-6 text-sm text-slate-500">Nothing yet this month.</p>}
+            {booked ? <p className="mt-4 text-sm text-slate-600">{ASSISTANT} has booked {booked} {booked === 1 ? "viewing" : "viewings"} this month.</p> : null}
+          </Card>
+        </div>
+
+        <Card id="meter" className="grid gap-8 p-6 lg:grid-cols-2">
+          <div>
+            <h2 className="text-sm font-medium text-slate-500">Your meter</h2>
+            <p className="tabular mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{gbp(c.metered)}</p>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">{free ? `The meter is off while Tenurage is free. When your credits run out, ${ASSISTANT} stops until ${restart}.` : `When your credits run out, ${ASSISTANT} carries on and what it does is added here, to go on your next bill. It stops at your limit.`} Booking confirmations, reminders and safety messages always go out.</p>
+            {free ? null : <div className="mt-5"><Meter label="Meter" used={gbp(c.metered)} most={gbp(c.meterLimit)} share={c.meterLimit ? c.metered / c.meterLimit : null} /></div>}
+            <form action={setMeterLimitAction} className="mt-6">
+              <label htmlFor="limit" className={labelClass}>The most it can reach in a month, in pounds</label>
+              <div className="mt-1 flex gap-2"><input id="limit" name="limit" type="number" inputMode="numeric" min={0} max={MOST_METER} step={1} required defaultValue={limit} className={`${inputClass} max-w-40`} /><button className={buttonClass}>Save</button></div>
+              <p className="mt-1.5 text-xs text-slate-500">£0 means you never pay more than your plan.{free ? " It applies once charging starts." : ""} Admins are told at 80% of your credits, when they&apos;re used up, and at your limit.</p>
+            </form>
+          </div>
+          <div>
+            <h3 className="text-sm font-medium text-slate-900">What things cost</h3>
+            <dl className="mt-2 divide-y divide-slate-100 border-t border-slate-100 text-sm">
+              {PRICE_LIST.map((p) => <div key={p.what} className="flex items-baseline justify-between gap-4 py-2.5"><dt className="text-slate-600">{p.what}, <span className="text-slate-500">{p.per}</span></dt><dd className="tabular font-medium text-slate-900">{Math.round(p.pounds * 100)}p</dd></div>)}
+              <div className="py-2.5 text-slate-600">Questions, replies and documents cost by how much there is to read and write.</div>
+            </dl>
+          </div>
+        </Card>
+
+        <section id="plans" aria-labelledby="change">
+          <h2 id="change" className="mb-3 mt-10 text-base font-semibold text-slate-900">Change plan</h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            {CHOICES.map((p) => (
+              <PlanCard key={p.key} plan={p} best={p.key === plan.key} note={p.key === plan.key ? "Your plan" : undefined}>
+                {p.key === plan.key ? <p className="py-2 text-sm text-slate-500">You&apos;re on this one.</p> : <form action={choosePlanAction}><input type="hidden" name="plan" value={p.key} /><button className={`${subtleButtonClass} w-full`}>Move to {p.name.replace("Cornerstone ", "")}</button></form>}
+              </PlanCard>
+            ))}
+          </div>
+          <p className="mt-4 text-sm text-slate-500">Need more than {CHOICES.at(-1)!.properties} properties or {CHOICES.at(-1)!.people} people? {sales ? <>Email <a href={`mailto:${sales}`} className="font-medium text-slate-900 underline">{sales}</a> about Enterprise.</> : "Ask us about Enterprise."}</p>
+        </section>
+      </div>
+    </>
+  );
+}

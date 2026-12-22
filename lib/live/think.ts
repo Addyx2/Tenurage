@@ -160,6 +160,7 @@ export async function think(call: LiveCall & { agency: { name: string } }, lines
     messages: [{ role: "user", content: `The call so far:\n\n${script(lines).slice(-12_000)}\n\nDeal with what the caller needs now, and return what to tell them.` }],
     tools: TOOLS,
     ctx,
+    pays: { agencyId: call.agencyId, on: "calls", anyway: true },
     maxCalls: 6,
     maxTokens: 1500,
     model: MODEL(),
@@ -179,7 +180,7 @@ export interface Summary {
 }
 
 /** What the call came to, for whoever reads it in Reception. Null when no AI answers. */
-export async function sumUp(lines: Line[], agency: string): Promise<Summary | null> {
+export async function sumUp(lines: Line[], agencyId: string, agency: string): Promise<Summary | null> {
   let got: Summary | null = null;
   const tools: Record<string, Tool<null>> = {
     keep: {
@@ -196,6 +197,7 @@ export async function sumUp(lines: Line[], agency: string): Promise<Summary | nu
     messages: [{ role: "user", content: `The call:\n\n${script(lines).slice(-20_000)}` }],
     tools,
     ctx: null,
+    pays: { agencyId, on: "calls", anyway: true },
     maxCalls: 3,
     maxTokens: 1000,
     model: MODEL(),

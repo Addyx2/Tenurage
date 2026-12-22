@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { syncStaleReapit } from "@/lib/integrations/reapit";
 import { mismatch, money } from "@/lib/matching";
 import { tickPayments } from "@/lib/payments/bank";
+import { spent } from "@/lib/plans/usage";
 import { nextTextingTime, textingHours } from "@/lib/time";
 
 import { retryWaitingNumbers } from "./number";
@@ -56,6 +57,8 @@ export async function startCampaign(agencyId: string, propertyId: string, starte
   const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { waveSize: true, waveGapMins: true } });
   if (!bot) return { ok: false, error: "Set up Swarmp Push first, in its Settings." };
   if (!(await smsSender(agencyId))) return { ok: false, error: "Swarmp Push can't text yet. See its Settings." };
+  const out = await spent(agencyId);
+  if (out) return { ok: false, error: out };
   const startsAt = nextTextingTime(now);
   const campaign = await prisma.viewingCampaign.create({
     data: { agencyId, propertyId, startedById, waveSize: bot.waveSize, waveGapMins: bot.waveGapMins, nextWaveAt: startsAt },
@@ -76,8 +79,8 @@ async function openSlots(propertyId: string) {
 /** Texts the next few applicants. Only texts that went out count as invited; `failed` is why one didn't. */
 async function runWave(campaign: ViewingCampaign, now: Date): Promise<{ invited: number; failed?: string }> {
   const later = () => prisma.viewingCampaign.update({ where: { id: campaign.id }, data: { nextWaveAt: new Date(now.getTime() + campaign.waveGapMins * 60_000) } });
-  // Texting switched off, or its number not ready: wait, rather than use up people's invitations.
-  if (!(await smsSender(campaign.agencyId))) {
+  // Texting switched off, its number not ready or the month's credits used up: wait, rather than use up people's invitations.
+  if (!(await smsSender(campaign.agencyId)) || (await spent(campaign.agencyId))) {
     await later();
     return { invited: 0 };
   }

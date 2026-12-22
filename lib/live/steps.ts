@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import { ukNumber } from "@/lib/integrations/phone";
 import { dial, say, voice } from "@/lib/integrations/twilio";
+import { forwardCost } from "@/lib/plans/rates";
+import { spend } from "@/lib/plans/usage";
 import { askForReply, toOffice, type Later } from "@/lib/push/call";
 import { absoluteUrl } from "@/lib/url";
 
@@ -50,6 +52,8 @@ export async function liveStep(id: string, step: LiveStep, fields: Record<string
 
   const status = step === "through" ? fields.DialCallStatus : fields.CallStatus;
   if (status === "completed") await prisma.liveCall.updateMany({ where: { id, status: "TALKING" }, data: { next: "THROUGH" } });
+  // Swarmp never picked up and the office did, so there's no talk for finish to count.
+  if (step === "through" && status === "completed" && call.status === "FAILED") await spend(call.agencyId, "calls", forwardCost(Number(fields.DialCallDuration ?? 0) * 1000));
   wrapUp();
   if (step === "through-ended") return new Response(null, { status: 204 });
   return status === "completed" ? voice() : voice(say("Sorry, nobody can take your call just now. We'll let them know you rang. Goodbye."));

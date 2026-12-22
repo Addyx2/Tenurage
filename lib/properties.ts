@@ -4,6 +4,7 @@ import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { idFromSrc } from "@/lib/files/types";
 import { parsePhotoUrls, parseVideoUrl } from "@/lib/media";
+import { full } from "@/lib/plans/usage";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 import { londonTime } from "@/lib/time";
 import { propertySchema, tidyPostcode } from "@/lib/validation";
@@ -15,6 +16,8 @@ export async function saveProperty(by: Actor, values: Record<string, string>): P
   const d = parsed.data;
   const id = values.recordId ?? "";
   if (id && !(await prisma.property.findFirst({ where: { id, agencyId: by.agencyId }, select: { id: true } }))) return wrong("That property isn't there any more.");
+  const no = id ? null : await full(by.agencyId, "properties");
+  if (no) return wrong(no);
   const data = {
     market: d.market,
     address: d.address,

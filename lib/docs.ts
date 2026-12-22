@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { slotLabel } from "@/lib/linkbot/campaign";
 import { money } from "@/lib/matching";
 
-import { aiAvailable, aiTurn } from "./ai";
+import { aiAvailable, aiTurn, OutOfCredits } from "./ai";
 
 // Docs: drafts for someone to check before they're used. Particulars come
 // from the property's own record; what Tenurage doesn't hold (council tax,
@@ -53,6 +53,7 @@ export async function draftDocument(agencyId: string, userId: string | null, inp
           messages: [{ role: "user", content: JSON.stringify({ address: property.address, type: property.kind, bedrooms: property.bedrooms, market: property.market, price: money(property.price, property.market), summary: property.summary, features: property.features }) }],
           tools: {},
           ctx: null,
+          pays: { agencyId, on: "docs" },
           maxCalls: 1,
         }).catch(() => null)) ?? undefined;
       if (description) madeBy = "ai";
@@ -82,8 +83,10 @@ export async function draftDocument(agencyId: string, userId: string | null, inp
       messages: [{ role: "user", content: JSON.stringify({ brief: input.brief, property: property ? { address: property.address, postcode: property.postcode, price: money(property.price, property.market), bedrooms: property.bedrooms } : null }) }],
       tools: {},
       ctx: null,
+      pays: { agencyId, on: "docs" },
       maxCalls: 1,
-    }).catch(() => null);
+    }).catch((error) => (error instanceof OutOfCredits ? error : null));
+    if (text instanceof OutOfCredits) return { ok: false, error: text.message };
     if (!text) return { ok: false, error: "The letter couldn't be written just now. Try again." };
     title = `Letter: ${input.brief.trim().slice(0, 60)}`;
     body = text;

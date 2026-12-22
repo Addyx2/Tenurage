@@ -28,7 +28,7 @@ const LEGALS: Record<string, Look> = {
   other: async (agencyId, id) => prisma.legalMatter.findFirst({ where: { id, agencyId } }).then((m) => m && `the legal record "${m.title}"`),
 };
 
-const PAGES: Record<string, string> = { today: "Today", properties: "Properties", listings: "Listings", teamline: "Teamline", partners: "Partners", calendar: "the Calendar", reception: "Reception", maintenance: "Maintenance", compliance: "Compliance", legals: "Legals", payments: "Payments", disposition: "Disposition", applicants: "Applicants", push: "Swarmp Push", docs: "Docs", integrations: "Integrations", settings: "Settings", import: "Import", account: "their account", skills: "Skills", walkthroughs: "Walkthroughs" };
+const PAGES: Record<string, string> = { today: "Today", properties: "Properties", listings: "Listings", teamline: "Teamline", partners: "Partners", calendar: "the Calendar", reception: "Reception", maintenance: "Maintenance", compliance: "Compliance", legals: "Legals", payments: "Payments", disposition: "Disposition", applicants: "Applicants", push: "Swarmp Push", docs: "Docs", integrations: "Integrations", settings: "Settings", import: "Import", account: "their account", accounts: "Billing", skills: "Skills", walkthroughs: "Walkthroughs" };
 
 /** "the property 14 Cotham Grove (propertyId …), in Properties", or null when there's nothing worth saying. */
 export async function onScreen(agencyId: string, page: string | undefined): Promise<string | null> {

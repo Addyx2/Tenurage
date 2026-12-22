@@ -11,6 +11,7 @@ interface Response {
   status?: string;
   error?: { message?: string } | null;
   incomplete_details?: { reason?: string } | null;
+  usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } } | null;
 }
 
 const input = (m: AiMessage): Item => ({
@@ -32,8 +33,8 @@ export const openai: Provider = {
   company: COMPANY,
   available: () => Boolean(process.env.OPENAI_API_KEY),
   models: () => [
-    { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", note: "Best for longer jobs" },
-    { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", note: "Quicker" },
+    { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", note: "Best for longer jobs", price: { input: 8, output: 40, read: 0.4, write: 10 } },
+    { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", note: "Quicker", price: { input: 2, output: 10, read: 0.1, write: 2.5 } },
   ],
   start(ask: Ask): Turn {
     const base = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
@@ -61,7 +62,9 @@ export const openai: Provider = {
           .join(" ");
         const calls = output.flatMap((o): Call[] => (o.type === "function_call" ? [{ id: String(o.call_id), name: String(o.name), input: args(String(o.arguments)) }] : []));
         const why = response.incomplete_details?.reason;
-        return { text, calls, stop: refused || why === "content_filter" ? "refused" : response.status === "incomplete" ? "cut" : "done" };
+        const { cached_tokens: read = 0, cache_write_tokens: write = 0 } = response.usage?.input_tokens_details ?? {};
+        const tokens = response.usage ? { input: Math.max(0, (response.usage.input_tokens ?? 0) - read - write), output: response.usage.output_tokens ?? 0, read, write } : undefined;
+        return { text, calls, stop: refused || why === "content_filter" ? "refused" : response.status === "incomplete" ? "cut" : "done", tokens };
       },
     };
   },

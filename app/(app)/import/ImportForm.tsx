@@ -29,6 +29,7 @@ export function ImportForm({ kind, template }: { kind: ImportKind; template: str
       {r?.ok ? (
         <div role="status" className="space-y-2 text-sm">
           <p className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800">Added {r.added.toLocaleString("en-GB")}.{r.already ? ` ${r.already.toLocaleString("en-GB")} already here, left as they were.` : ""} <Link href={kind === "certificates" ? "/compliance" : `/${kind}`} className="font-medium underline">See {kind === "certificates" ? "what's due" : kind}</Link></p>
+          {r.leftOut ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">{r.leftOut.count.toLocaleString("en-GB")} {r.leftOut.count === 1 ? "was" : "were"} left out. {r.leftOut.why} Then import the same file again to add the rest.</p> : null}
           {r.problems.length ? (
             <div className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
               <p className="font-medium">{r.problems.length === 1 ? "1 row has" : `${r.problems.length.toLocaleString("en-GB")} rows have`} a problem. Fix them in the file and import it again.</p>
