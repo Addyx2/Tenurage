@@ -18,7 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <span className="relative"><TenurageWordmark /></span>
         <div className="relative max-w-lg">
           <h1 className="headline text-5xl">Your agency, running itself between viewings. <span className="text-slate-900/45">You decide.</span></h1>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-slate-800">Linkbot texts applicants and books viewings. {ASSISTANT} works with your office. Docs drafts the paperwork.</p>
+          <p className="mt-5 max-w-md text-base leading-relaxed text-slate-800">Swarmp Push texts applicants and books viewings. {ASSISTANT} works with your office. Docs drafts the paperwork.</p>
         </div>
         <p className="relative text-xs text-slate-700">&copy; 2026 Aultrum Technologies Ltd.</p>
       </section>

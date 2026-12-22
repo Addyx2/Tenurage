@@ -7,7 +7,6 @@ import { recordAudit } from "@/lib/audit";
 import { requireUser, type SessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { slotLabel } from "@/lib/linkbot/campaign";
-import { OFFICE_MESSAGE, OFFICE_MESSAGE_DONE } from "@/lib/linkbot/inbound";
 import { textApplicant } from "@/lib/linkbot/sms";
 import { safeNextPath } from "@/lib/utils";
 import { bookSlot, cancelBooking, moveBooking } from "@/lib/viewings";
@@ -68,11 +67,4 @@ export async function cancelViewingAction(form: FormData): Promise<void> {
   await recordAudit(user, { action: "viewing.cancel", summary: `Cancelled a viewing of ${v.property.address} on ${when}`, targetType: "viewing", targetId: v.id });
   const told = v.applicant ? await tell(user, form, v.applicant.id, v.applicant.firstName, `sorry, your viewing at ${v.property.address} on ${when} is cancelled. We'll be in touch about another time.`) : "";
   back(form, "done", `Cancelled ${when}. The slot is free again.${told}`);
-}
-
-/** The office has dealt with a message an applicant texted in. */
-export async function doneMessageAction(form: FormData): Promise<void> {
-  const user = await requireUser();
-  await prisma.auditEvent.updateMany({ where: { id: String(form.get("recordId") ?? ""), agencyId: user.agencyId, action: OFFICE_MESSAGE }, data: { action: OFFICE_MESSAGE_DONE } });
-  revalidatePath("/today");
 }

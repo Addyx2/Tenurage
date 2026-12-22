@@ -7,15 +7,16 @@ import { buttonClass, inputClass, labelClass } from "@/components/ui";
 import { saveApplicantAction, type FormState } from "./actions";
 
 /** Adds an applicant, or edits one when `id` is given. What was typed is kept when something needs fixing. */
-export function ApplicantForm({ id, initial = {} }: { id?: string; initial?: Record<string, string> }) {
+export function ApplicantForm({ id, enquiryId, initial = {} }: { id?: string; enquiryId?: string; initial?: Record<string, string> }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveApplicantAction, {});
   const v = (name: string, otherwise = "") => state.values?.[name] ?? initial[name] ?? otherwise;
   return (
     <form action={action} key={state.attempt} className="grid gap-4 sm:grid-cols-2">
       {id ? <input type="hidden" name="recordId" value={id} /> : null}
+      {enquiryId ? <input type="hidden" name="enquiryId" value={enquiryId} /> : null}
       <div><label className={labelClass} htmlFor="firstName">First name</label><input id="firstName" name="firstName" required defaultValue={v("firstName")} className={`mt-1 ${inputClass}`} /></div>
       <div><label className={labelClass} htmlFor="lastName">Last name</label><input id="lastName" name="lastName" required defaultValue={v("lastName")} className={`mt-1 ${inputClass}`} /></div>
-      <div><label className={labelClass} htmlFor="phone">Mobile</label><input id="phone" name="phone" type="tel" defaultValue={v("phone")} placeholder="07700 900123" className={`mt-1 ${inputClass}`} /><p className="mt-1 text-xs text-slate-500">Linkbot texts them viewings on this number.</p></div>
+      <div><label className={labelClass} htmlFor="phone">Mobile</label><input id="phone" name="phone" type="tel" defaultValue={v("phone")} placeholder="07700 900123" className={`mt-1 ${inputClass}`} /><p className="mt-1 text-xs text-slate-500">Swarmp Push texts them viewings on this number.</p></div>
       <div><label className={labelClass} htmlFor="email">Email</label><input id="email" name="email" type="email" defaultValue={v("email")} className={`mt-1 ${inputClass}`} /></div>
       <div><label className={labelClass} htmlFor="market">Looking to</label><select id="market" name="market" defaultValue={v("market", "LET")} className={`mt-1 ${inputClass}`}><option value="LET">Rent</option><option value="SALE">Buy</option></select></div>
       <div><label className={labelClass} htmlFor="minBedrooms">At least … bedrooms</label><input id="minBedrooms" name="minBedrooms" type="number" min={0} max={20} required defaultValue={v("minBedrooms", "1")} className={`mt-1 ${inputClass}`} /></div>

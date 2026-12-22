@@ -10,18 +10,18 @@ import { nextTextingTime, textingHours } from "@/lib/time";
 import { retryWaitingNumbers } from "./number";
 import { smsSender, textApplicant } from "./sms";
 
-// Linkbot filling a property's open viewing slots. It texts the best-matched
+// Swarmp Push filling a property's open viewing slots. It texts the best-matched
 // applicants a few at a time, each with a code; "YES 4821" books the first
 // free slot, "YES 4821 10:20" a chosen one. The first to reply get the slots.
 // When every slot is booked, everyone still holding an invitation is told.
 // If nobody's left to ask, the last slot has passed or the property comes off
-// the market, the campaign ends. Texts Linkbot starts go out 8am to 8pm.
+// the market, the campaign ends. Texts Swarmp Push starts go out 8am to 8pm.
 
 const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" });
 const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
 export const slotLabel = (d: Date) => `${day.format(d)} ${hm.format(d)}`;
 
-/** The applicants Linkbot may invite to a property's viewings, best first. */
+/** The applicants Swarmp Push may invite to a property's viewings, best first. */
 export async function candidates(agencyId: string, propertyId: string, campaignId?: string) {
   const property = await prisma.property.findFirst({ where: { id: propertyId, agencyId } });
   if (!property) return { property: null, ranked: [], skipped: [] as { name: string; reason: string }[] };
@@ -51,10 +51,10 @@ export async function startCampaign(agencyId: string, propertyId: string, starte
   if (property.status !== "AVAILABLE") return { ok: false, error: "Only an available property can be shown." };
   const open = await prisma.viewing.count({ where: { propertyId, status: "OPEN", startAt: { gt: new Date() } } });
   if (open === 0) return { ok: false, error: "Add some viewing slots first." };
-  if (await prisma.viewingCampaign.findFirst({ where: { propertyId, status: "RUNNING" } })) return { ok: false, error: "Linkbot is already filling this property's viewings." };
+  if (await prisma.viewingCampaign.findFirst({ where: { propertyId, status: "RUNNING" } })) return { ok: false, error: "Swarmp Push is already filling this property's viewings." };
   const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { waveSize: true, waveGapMins: true } });
-  if (!bot) return { ok: false, error: "Create your Linkbot first, under Linkbot → Settings." };
-  if (!(await smsSender(agencyId))) return { ok: false, error: "Linkbot can't text yet. See Linkbot → Settings." };
+  if (!bot) return { ok: false, error: "Set up Swarmp Push first, in its Settings." };
+  if (!(await smsSender(agencyId))) return { ok: false, error: "Swarmp Push can't text yet. See its Settings." };
   const startsAt = nextTextingTime(now);
   const campaign = await prisma.viewingCampaign.create({
     data: { agencyId, propertyId, startedById, waveSize: bot.waveSize, waveGapMins: bot.waveGapMins, nextWaveAt: startsAt },
@@ -63,7 +63,7 @@ export async function startCampaign(agencyId: string, propertyId: string, starte
   const { invited, failed } = await runWave(campaign, now);
   if (invited === 0 && failed) {
     await finish(campaign, "stopped");
-    return { ok: false, error: `Linkbot's texts didn't go through: ${failed}` };
+    return { ok: false, error: `Swarmp Push's texts didn't go through: ${failed}` };
   }
   return { ok: true, campaignId: campaign.id, invited, startsAt: null };
 }
@@ -160,7 +160,7 @@ export async function onlyOpenInvite(agencyId: string, applicantId: string): Pro
   return open.length === 1 ? open[0]!.code : null;
 }
 
-/** Changes a property's status. Off the market, Linkbot stops inviting people to it. */
+/** Changes a property's status. Off the market, Swarmp Push stops inviting people to it. */
 export async function setPropertyStatus(agencyId: string, propertyId: string, status: string): Promise<boolean> {
   const p = await prisma.property.updateMany({ where: { id: propertyId, agencyId }, data: { status } });
   if (p.count && status !== "AVAILABLE") {

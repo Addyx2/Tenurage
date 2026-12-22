@@ -7,6 +7,7 @@ import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
+import { stoppedTextsAt } from "@/lib/linkbot/sms";
 import { applicantSchema } from "@/lib/validation";
 import { cancelBooking } from "@/lib/viewings";
 
@@ -45,10 +46,17 @@ export async function saveApplicantAction(prev: FormState, form: FormData): Prom
   };
   // STOP belongs to the number, not the record: a new number starts afresh, unless it too has opted out.
   const moved = phone !== (before?.phone ?? null);
-  const stopped = phone && moved ? await prisma.applicant.findFirst({ where: { agencyId: user.agencyId, phone, smsOptOutAt: { not: null } }, select: { smsOptOutAt: true } }) : null;
-  const optOut = moved ? { smsOptOutAt: stopped?.smsOptOutAt ?? null } : {};
+  const optOut = moved ? { smsOptOutAt: phone ? await stoppedTextsAt(user.agencyId, phone) : null } : {};
   const applicant = before ? await prisma.applicant.update({ where: { id }, data: { ...data, ...optOut } }) : await prisma.applicant.create({ data: { agencyId: user.agencyId, ...data, ...optOut } });
   await recordAudit(user, { action: before ? "applicant.update" : "applicant.create", summary: `${before ? "Edited" : "Added"} applicant ${applicant.firstName} ${applicant.lastName}`, targetType: "applicant", targetId: applicant.id });
+  // Added from an enquiry: it's theirs now, and so are the texts sent from that number before Tenurage knew them.
+  const enquiryId = String(form.get("enquiryId") ?? "");
+  if (enquiryId && !before) {
+    await prisma.enquiry.updateMany({ where: { id: enquiryId, agencyId: user.agencyId }, data: { applicantId: applicant.id, name: `${applicant.firstName} ${applicant.lastName}` } });
+    if (phone) await prisma.smsMessage.updateMany({ where: { agencyId: user.agencyId, phone, applicantId: null, userId: null }, data: { applicantId: applicant.id } });
+    if (phone) await prisma.pushCall.updateMany({ where: { agencyId: user.agencyId, phone, applicantId: null, userId: null }, data: { applicantId: applicant.id } });
+    redirect(`/reception/${enquiryId}`);
+  }
   redirect(`/applicants/${applicant.id}`);
 }
 
@@ -82,8 +90,12 @@ export async function deleteApplicantAction(form: FormData): Promise<void> {
   for (const v of a.viewings) await cancelBooking(user.agencyId, v.id);
   await prisma.$transaction([
     prisma.smsMessage.deleteMany({ where: { agencyId: user.agencyId, applicantId: id } }),
+    prisma.pushCall.deleteMany({ where: { agencyId: user.agencyId, OR: [{ applicantId: id }, ...(a.phone ? [{ phone: a.phone, userId: null }] : [])] } }),
     prisma.viewingInvite.deleteMany({ where: { applicantId: id, campaign: { agencyId: user.agencyId } } }),
     prisma.viewing.updateMany({ where: { agencyId: user.agencyId, applicantId: id }, data: { feedback: null } }),
+    prisma.enquiry.deleteMany({ where: { agencyId: user.agencyId, OR: [{ applicantId: id }, ...(a.phone ? [{ phone: a.phone }] : []), ...(a.email ? [{ email: { equals: a.email, mode: "insensitive" as const } }] : [])] } }),
+    // An offer stays on the property's record, without who made it.
+    prisma.deal.updateMany({ where: { agencyId: user.agencyId, applicantId: id }, data: { name: "Someone", phone: null, email: null, conditions: "" } }),
     prisma.auditEvent.deleteMany({ where: { agencyId: user.agencyId, targetType: "applicant", targetId: id } }),
     prisma.applicant.delete({ where: { id } }),
   ]);

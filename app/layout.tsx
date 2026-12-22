@@ -15,7 +15,7 @@ export const viewport: Viewport = { themeColor: "#ffffff", width: "device-width"
 
 export const metadata: Metadata = {
   title: { default: "Tenurage: the AI-run estate and letting agency", template: "%s · Tenurage" },
-  description: `Tenurage runs your viewings, applicants and paperwork with AI: Linkbot texts applicants and books viewings, ${ASSISTANT} works with your office, Docs drafts the paperwork.`,
+  description: `Tenurage runs your viewings, applicants and paperwork with AI: Swarmp Push texts applicants and books viewings, ${ASSISTANT} works with your office, Docs drafts the paperwork.`,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

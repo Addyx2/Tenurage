@@ -9,7 +9,7 @@ import { bookSlot, cancelBooking, moveBooking } from "@/lib/viewings";
 import { startCampaign, tick } from "./campaign";
 import { inboundToLinkbot, inboundToShared } from "./inbound";
 
-// Linkbot end to end against a real database, with a stand-in for Twilio
+// Swarmp Push end to end against a real database, with a stand-in for Twilio
 // that records every text: invitations go out in waves to matched
 // applicants, a NO is recorded, the next wave goes when due, the first YES
 // gets a slot, everyone still holding an invitation hears when it's full,
@@ -29,7 +29,7 @@ const later = (work: () => Promise<unknown>) => void pending.push(work());
 const settle = async () => { await Promise.all(pending.splice(0)); };
 
 before(async () => {
-  // Linkbot starts conversations by day only, so these tests always run at noon yesterday (before any time the database stamps).
+  // Swarmp Push starts conversations by day only, so these tests always run at noon yesterday (before any time the database stamps).
   mock.timers.enable({ apis: ["Date"], now: londonTime(addDays(londonDay(), -1), "12:00")! });
   twilio = createServer((req, res) => {
     let raw = "";
@@ -197,8 +197,8 @@ test("without AI, an applicant's message reaches the office and they're told so 
   await settle();
   await inboundToLinkbot(linkbotId, phone, "Are you there?", "in13", later);
   await settle();
-  const messages = await prisma.auditEvent.findMany({ where: { agencyId, action: "linkbot.message" }, orderBy: { createdAt: "asc" } });
-  assert.deepEqual(messages.map((m) => m.summary), ["I'd like to offer £1,350", "Are you there?"]);
+  const messages = await prisma.enquiry.findMany({ where: { agencyId, source: "linkbot" }, orderBy: { createdAt: "asc" } });
+  assert.deepEqual(messages.map((m) => [m.message, m.kind, m.status]), [["I'd like to offer £1,350", "offer", "NEW"], ["Are you there?", "other", "NEW"]]);
   assert.equal(texts.slice(from).filter((t) => /passed your message/.test(t.body)).length, 1);
 });
 

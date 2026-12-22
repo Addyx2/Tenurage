@@ -23,7 +23,7 @@ export interface CardProperty {
 /** The first line of the address, for cards: "3 Ashley Hill, Bristol" → "3 Ashley Hill". */
 export const street = (address: string) => address.split(",")[0]!.trim();
 
-/** A property as a photo card: status, price, viewings, and "Fill with Linkbot" when it has free slots. */
+/** A property as a photo card: status, price, viewings, and "Fill with Swarmp Push" when it has free slots. */
 export function PropertyCard({ p, booked, open, filling, fillAction }: { p: CardProperty; booked: number; open: number; filling?: boolean; fillAction?: (form: FormData) => Promise<void> }) {
   const closed = !["AVAILABLE", "UNDER_OFFER"].includes(p.status);
   const viewings = closed ? "Closed" : booked || open ? `${booked} booked · ${open} open slot${open === 1 ? "" : "s"}` : "No viewings yet";
@@ -40,12 +40,12 @@ export function PropertyCard({ p, booked, open, filling, fillAction }: { p: Card
         <p className="tabular mb-0.5 mt-2 text-base font-semibold tracking-[-0.02em] sm:text-xl">{money(p.price, p.market)}</p>
         <p className="text-xs text-slate-500 sm:text-[13px]">{viewings}</p>
         {filling ? (
-          <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-ai-600"><Sparkles className="h-3.5 w-3.5" /> Linkbot is filling slots</p>
+          <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-ai-600"><Sparkles className="h-3.5 w-3.5" /> Swarmp Push is filling slots</p>
         ) : fillAction && p.status === "AVAILABLE" && open > 0 ? (
           <form action={fillAction} className="relative z-20 mt-auto pt-3.5">
             <input type="hidden" name="propertyId" value={p.id} />
             <button className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-slate-900 px-3 py-2 text-[13px] font-medium text-white hover:bg-black">
-              <Sparkles className="h-3.5 w-3.5 text-ai-500" /> Fill with Linkbot
+              <Sparkles className="h-3.5 w-3.5 text-ai-500" /> Fill with Swarmp Push
             </button>
           </form>
         ) : null}
