@@ -23,7 +23,7 @@ export const saveFinalDocAction = async (form: FormData) => saveDoc(form, "FINAL
 
 async function saveDoc(form: FormData, status: "DRAFT" | "FINAL"): Promise<void> {
   const user = await requireUser();
-  const id = String(form.get("id") ?? "");
+  const id = String(form.get("recordId") ?? "");
   await prisma.document.updateMany({ where: { id, agencyId: user.agencyId }, data: { title: String(form.get("title") ?? "").slice(0, 200), body: String(form.get("body") ?? "").slice(0, 20_000), status } });
   revalidatePath(`/docs/${id}`);
   redirect(`/docs/${id}?saved=1`);

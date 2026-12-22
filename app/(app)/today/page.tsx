@@ -316,7 +316,7 @@ export default async function TodayPage() {
                     <p className="text-sm text-slate-500">{n.detail}</p>
                   </div>
                   {n.messageId ? (
-                    <form action={doneMessageAction}><input type="hidden" name="id" value={n.messageId} /><button className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 px-3 py-1.5 text-[13px] font-medium hover:bg-slate-50">Done</button></form>
+                    <form action={doneMessageAction}><input type="hidden" name="recordId" value={n.messageId} /><button className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 px-3 py-1.5 text-[13px] font-medium hover:bg-slate-50">Done</button></form>
                   ) : n.person?.phone && n.hot ? (
                     <ContactButtons compact phone={n.person.phone} name={`${n.person.first} ${n.person.last}`} />
                   ) : (

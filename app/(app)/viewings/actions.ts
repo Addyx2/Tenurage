@@ -73,6 +73,6 @@ export async function cancelViewingAction(form: FormData): Promise<void> {
 /** The office has dealt with a message an applicant texted in. */
 export async function doneMessageAction(form: FormData): Promise<void> {
   const user = await requireUser();
-  await prisma.auditEvent.updateMany({ where: { id: String(form.get("id") ?? ""), agencyId: user.agencyId, action: OFFICE_MESSAGE }, data: { action: OFFICE_MESSAGE_DONE } });
+  await prisma.auditEvent.updateMany({ where: { id: String(form.get("recordId") ?? ""), agencyId: user.agencyId, action: OFFICE_MESSAGE }, data: { action: OFFICE_MESSAGE_DONE } });
   revalidatePath("/today");
 }

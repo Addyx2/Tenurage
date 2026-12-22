@@ -26,7 +26,7 @@ export async function saveApplicantAction(prev: FormState, form: FormData): Prom
   const phone = d.phone ? toE164(d.phone) : null;
   if (d.phone && !phone) return fail("Enter a mobile number Tenurage can text, e.g. 07700 900123");
   if (!phone && !d.email) return fail("Add a mobile or an email, so you can reach them");
-  const id = String(form.get("id") ?? "");
+  const id = String(form.get("recordId") ?? "");
   const before = id ? await prisma.applicant.findFirst({ where: { id, agencyId: user.agencyId } }) : null;
   if (id && !before) return { error: "That applicant isn't there any more." };
   // A second record with the same mobile would split their texts between two people.

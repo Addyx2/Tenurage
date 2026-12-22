@@ -12,7 +12,7 @@ export function PropertyForm({ id, initial = {} }: { id?: string; initial?: Reco
   const v = (name: string, otherwise = "") => state.values?.[name] ?? initial[name] ?? otherwise;
   return (
     <form action={action} key={state.attempt} className="grid gap-4 sm:grid-cols-2">
-      {id ? <input type="hidden" name="id" value={id} /> : null}
+      {id ? <input type="hidden" name="recordId" value={id} /> : null}
       <div><label className={labelClass} htmlFor="market">For</label><select id="market" name="market" defaultValue={v("market", "LET")} className={`mt-1 ${inputClass}`}><option value="LET">To let</option><option value="SALE">For sale</option></select></div>
       <div><label className={labelClass} htmlFor="kind">Type</label><select id="kind" name="kind" defaultValue={v("kind", "flat")} className={`mt-1 ${inputClass}`}><option value="flat">Flat</option><option value="house">House</option><option value="bungalow">Bungalow</option><option value="other">Other</option></select></div>
       <div className="sm:col-span-2"><label className={labelClass} htmlFor="address">Address</label><input id="address" name="address" required maxLength={200} defaultValue={v("address")} placeholder="Flat 2, 14 Cotham Hill, Bristol" className={`mt-1 ${inputClass}`} /></div>
