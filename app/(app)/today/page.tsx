@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { complianceItems, countStates } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { candidates, maybeTick } from "@/lib/linkbot/campaign";
+import { ownerItems } from "@/lib/legals/owners-store";
 import { legalItems } from "@/lib/legals/store";
 import { stageOf, targetStatus } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
@@ -154,8 +155,8 @@ export default async function TodayPage() {
   const late = repairs.filter((r) => targetStatus(r).state === "overdue");
   for (const r of repairs.filter((x) => x.urgency === "EMERGENCY" && stageOf(x) === "ARRANGE").slice(0, 3)) needs.push({ key: `repair-${r.id}`, hot: true, title: `${r.title} at ${street(r.property.address)}`, detail: "An emergency repair with nobody on it", href: `/maintenance/${r.id}`, action: "Arrange", icon: Wrench });
   if (late.length) needs.push({ key: "repairs", title: `${cap(count(late.length, "repair"))} past ${late.length === 1 ? "its" : "their"} target`, detail: "Chase the contractor or book a visit", href: "/maintenance", action: "See", icon: Wrench });
-  const legalLate = legals.filter((i) => i.status.state === "overdue").length;
-  if (legalLate) needs.push({ key: "legals", hot: true, title: `${cap(count(legalLate, "legal deadline"))} missed`, detail: "Tenancy paperwork, deposits or notices", href: "/legals", action: "See", icon: Scale });
+  const legalLate = [...legals, ...(await ownerItems(agencyId))].filter((i) => i.status.state === "overdue").length;
+  if (legalLate) needs.push({ key: "legals", hot: true, title: `${cap(count(legalLate, "legal deadline"))} missed`, detail: "Agreements, deposits, notices or other legal dates", href: "/legals", action: "See", icon: Scale });
   const untold = deals.filter((d) => !d.toldOn);
   if (untold.length) needs.push({ key: "offers", hot: true, title: `${cap(count(untold.length, "offer"))} to pass on`, detail: untold.length === 1 ? `${untold[0]!.name}, ${money(untold[0]!.amount, untold[0]!.market)}` : "Tell the sellers and landlords", href: untold.length === 1 ? `/disposition/${untold[0]!.id}` : "/disposition", action: "Open", icon: KeyRound });
   if (failedTexts) needs.push({ key: "failed-texts", title: `${cap(count(failedTexts, "text"))} didn't go through today`, detail: "They show in red in the conversation", href: "/push/texts", action: "See texts", icon: MessageSquare });

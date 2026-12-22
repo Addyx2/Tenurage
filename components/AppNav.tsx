@@ -20,6 +20,15 @@ interface NavLink {
   pages?: { href: string; label: string }[];
 }
 
+const LEGALS_PAGES = [
+  { href: "/legals", label: "Due" },
+  { href: "/legals/landlords", label: "Landlords" },
+  { href: "/legals/ownerships", label: "Ownerships" },
+  { href: "/legals/agreements", label: "Agreements" },
+  { href: "/legals/notices", label: "Notices" },
+  { href: "/legals/other", label: "Other" },
+];
+
 /** Everything in Tenurage, in the order the sidebar and the phone menu show it. */
 const NAV: { title?: string; links: NavLink[] }[] = [
   {
@@ -43,7 +52,7 @@ const NAV: { title?: string; links: NavLink[] }[] = [
       { href: "/reception", label: "Reception", icon: ConciergeBell },
       { href: "/maintenance", label: "Maintenance", icon: Wrench },
       { href: "/compliance", label: "Compliance", icon: ShieldCheck, pages: [{ href: "/compliance", label: "Due" }, ...CATEGORIES.map((c) => ({ href: `/compliance/${c.slug}`, label: c.label }))] },
-      { href: "/legals", label: "Legals", icon: Scale },
+      { href: "/legals", label: "Legals", icon: Scale, pages: LEGALS_PAGES },
       { href: "/disposition", label: "Disposition", icon: KeyRound },
     ],
   },

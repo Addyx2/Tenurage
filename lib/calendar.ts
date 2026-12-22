@@ -3,6 +3,7 @@ import { complianceItems, day, toDate } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { nextOn } from "@/lib/disposition/rules";
 import { dealFacts } from "@/lib/disposition/store";
+import { ownerItems } from "@/lib/legals/owners-store";
 import { legalItems } from "@/lib/legals/store";
 import { londonDay, londonTime } from "@/lib/time";
 
@@ -104,20 +105,25 @@ const repairs: Source = async (agencyId, from, to) => {
   }));
 };
 
-/** Tenancies starting, and each deadline on their paperwork and notices. */
+/** Tenancies starting, and each deadline in Legals. */
 const legals: Source = async (agencyId, from, to) => {
   const within = (d: string | null) => {
     const at = d ? londonTime(d) : null;
     return at && at >= from && at < to ? at : null;
   };
-  const [items, starting] = await Promise.all([
+  const [items, owners, starting] = await Promise.all([
     legalItems(agencyId),
+    ownerItems(agencyId),
     prisma.tenancy.findMany({ where: { agencyId, startOn: { gte: toDate(londonDay(from))!, lt: toDate(londonDay(to))! } }, include: { property: { select: { address: true } } } }),
   ]);
   return [
     ...items.flatMap((i): CalendarItem[] => {
       const at = i.status.state === "none" ? null : within(i.status.date);
       return at ? [{ key: `legal-${i.key}`, kind: "legal", at, allDay: true, title: `${i.label}: ${i.status.label.charAt(0).toLowerCase()}${i.status.label.slice(1)}`, detail: `${street(i.address)} · ${i.tenants}`, href: `/legals/${i.tenancyId}` }] : [];
+    }),
+    ...owners.flatMap((i): CalendarItem[] => {
+      const at = i.status.state === "none" ? null : within(i.status.date);
+      return at ? [{ key: `legal-${i.key}`, kind: "legal", at, allDay: true, title: i.area === "other" ? i.label : `${i.label}: ${i.status.label.charAt(0).toLowerCase()}${i.status.label.slice(1)}`, detail: [i.area === "landlords" ? i.about : street(i.about), i.detail].filter(Boolean).join(" · "), href: i.href }] : [];
     }),
     ...starting.map((t): CalendarItem => ({ key: `tenancy-${t.id}`, kind: "legal", at: londonTime(day(t.startOn)!)!, allDay: true, title: `Tenancy starts at ${street(t.property.address)}`, detail: t.tenants, href: `/legals/${t.id}` })),
   ];
