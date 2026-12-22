@@ -54,6 +54,20 @@ export default async function LinkbotPage() {
         </Card>
       ) : null}
 
+      {rung.length ? (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold text-slate-900">Calls</h2>
+          <Card className="divide-y divide-slate-100">
+            {rung.map(({ call, name, href }) => (
+              <Link key={call.id} href={href} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
+                <span className="min-w-0"><span className="font-medium text-slate-900">{name}</span><span className="block truncate text-xs text-slate-500">{call.reply ? `Answered: ${call.reply}` : call.message}</span></span>
+                <CallBadge call={call} />
+              </Link>
+            ))}
+          </Card>
+        </section>
+      ) : null}
+
       <section>
         <h2 className="mb-2 text-sm font-semibold text-slate-900">Filling viewings now</h2>
         {running.length === 0 ? (
@@ -81,20 +95,6 @@ export default async function LinkbotPage() {
           </div>
         )}
       </section>
-
-      {rung.length ? (
-        <section>
-          <h2 className="mb-2 text-sm font-semibold text-slate-900">Calls</h2>
-          <Card className="divide-y divide-slate-100">
-            {rung.map(({ call, name, href }) => (
-              <Link key={call.id} href={href} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
-                <span className="min-w-0"><span className="font-medium text-slate-900">{name}</span><span className="block truncate text-xs text-slate-500">{call.reply ? `Answered: ${call.reply}` : call.message}</span></span>
-                <CallBadge call={call} />
-              </Link>
-            ))}
-          </Card>
-        </section>
-      ) : null}
 
       {jobs.length ? (
         <section>

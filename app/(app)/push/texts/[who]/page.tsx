@@ -61,7 +61,7 @@ export default async function ConversationPage({ params, searchParams }: { param
         )}
       </Card>
       {error ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
-      {sent ? <p role="status" className="text-sm text-emerald-700">{sent === "call" ? `Ringing ${p.name} now.` : "Sent."}</p> : null}
+      {sent === "text" || (sent && ringing) ? <p role="status" className="text-sm text-emerald-700">{sent === "text" ? "Sent." : `Ringing ${p.name} now.`}</p> : null}
       {!p.phone ? <p className="text-sm text-slate-500">Add a phone number for {p.first} to text or call them.</p>
         : stopped ? <p className="text-sm text-slate-500">{p.name} asked for no more texts or calls. They can text START to change that.</p>
         : !sender ? <p className="text-sm text-slate-500">Swarmp Push can&apos;t text or call yet. <Link href="/push/settings" className="font-medium text-slate-900 underline">Check its settings</Link>.</p>

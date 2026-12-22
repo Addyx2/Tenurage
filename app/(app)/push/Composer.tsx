@@ -22,7 +22,8 @@ export function Composer({ person, name, first, draft, canText, canCall }: { per
           {canText ? <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="textIfMissed" defaultChecked /> If a call isn&apos;t heard, text it instead</label> : null}
           <p className="text-xs text-slate-500">On a call, Swarmp Push says it&apos;s automated and who it&apos;s from, reads your message once they press 1, and writes down their answer. Please don&apos;t use calls for marketing: the law needs their consent first.</p>
         </>
-      ) : null}
+      ) : <p className="text-xs text-slate-500">Swarmp Push can&apos;t ring this number. It rings ordinary UK numbers only.</p>}
+      {canText ? null : <p className="text-xs text-slate-500">It isn&apos;t a UK mobile, so it can&apos;t be texted.</p>}
     </form>
   );
 }
