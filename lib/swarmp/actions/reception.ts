@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { giveToTeam, receiveEnquiry, sourceLabel, textReply, type Source } from "@/lib/reception/enquiries";
 import { id, oneOf, optional, shape, str } from "@/lib/schema";
+import { closeInbox, enquiryKey } from "@/lib/teamline/inbox";
 
 import { done, refused, type Change, type OfficeCtx } from "../action";
 import { at, memberName } from "./common";
@@ -78,8 +79,10 @@ export const receptionChanges: Record<string, Change> = {
       return what && `mark ${what} as dealt with`;
     },
     run: async (i, ctx) => {
-      const r = await prisma.enquiry.updateMany({ where: { id: String(i.enquiryId), agencyId: ctx.agencyId, status: { not: "DONE" } }, data: { status: "DONE", doneAt: new Date() } });
-      return r.count ? done("Closed.") : refused("It's already closed.");
+      const r = await prisma.enquiry.updateMany({ where: { id: String(i.enquiryId), agencyId: ctx.agencyId, status: { not: "DONE" } }, data: { status: "DONE", doneAt: new Date(), nextAt: null } });
+      if (!r.count) return refused("It's already closed.");
+      await closeInbox(ctx.agencyId, enquiryKey(String(i.enquiryId)), ctx.user.id ?? undefined);
+      return done("Closed.");
     },
   },
 };

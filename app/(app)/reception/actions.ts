@@ -14,6 +14,7 @@ import { answersItself, pickUp, startTalking, talk } from "@/lib/reception/auto"
 import { claimForDraft, MAX_REPLY, writeDraft } from "@/lib/reception/draft";
 import { giveToTeam, pickOf, receiveEnquiry, textReply } from "@/lib/reception/enquiries";
 import { nextTextingTime } from "@/lib/time";
+import { closeInbox, enquiryKey, sendEnquiryToInbox } from "@/lib/teamline/inbox";
 
 export interface FormState {
   error?: string;
@@ -109,6 +110,11 @@ export async function setDoneAction(form: FormData): Promise<void> {
   const id = String(form.get("enquiryId") ?? "");
   const done = form.get("done") === "1";
   await prisma.enquiry.updateMany({ where: { id, agencyId: user.agencyId, status: done ? { not: "DONE" } : "DONE" }, data: done ? { status: "DONE", doneAt: new Date(), nextAt: null } : { status: "TEAM", doneAt: null, assigneeId: user.id } });
+  if (done) await closeInbox(user.agencyId, enquiryKey(id), user.id);
+  else {
+    const e = await prisma.enquiry.findFirst({ where: { id, agencyId: user.agencyId, status: "TEAM" } });
+    if (e) await sendEnquiryToInbox(e, user.id, user.id);
+  }
   back(id, form);
 }
 

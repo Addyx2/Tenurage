@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { poundsLabel, toPence } from "@/lib/pounds";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
+import { closeInbox, repairKey, sendToInbox, withdrawInbox } from "@/lib/teamline/inbox";
 import { londonTime } from "@/lib/time";
 
 import { isUrgency, urgencyOf } from "./rules";
@@ -75,6 +76,8 @@ export async function arrangeRepair(by: Actor, id: string, v: Values): Promise<S
   if (changes.length) {
     await prisma.repair.update({ where: { id: r.id }, data: { partnerId: partner?.id ?? null, assigneeId: assignee?.id ?? null, visitAt } });
     await note(by, r.id, changes.join(" "));
+    if (assignee && assignee.id !== r.assigneeId) await sendToInbox(by.agencyId, { from: by.id ? "office" : "swarmp", kind: "repair", title: `${r.title} at ${street(r.property.address)}`, body: visitAt ? `Visit booked for ${when.format(visitAt)}.` : "Yours to look after.", href: `/maintenance/${r.id}`, urgent: r.urgency === "EMERGENCY", userId: assignee.id, sentById: by.id ?? undefined, repairId: r.id });
+    else if (!assignee && r.assigneeId) await withdrawInbox(by.agencyId, repairKey(r.id));
     await recordAudit(by, { action: "repair.arrange", summary: `${street(r.property.address)}: ${changes.join(" ")}`, targetType: "repair", targetId: r.id });
   }
   return { ok: true, id: r.id };
@@ -97,6 +100,7 @@ export async function closeRepair(by: Actor, id: string, v: Values): Promise<Sav
   if (!fixed && !v.body) return wrong("Say why it isn't needed.");
   const { count } = await prisma.repair.updateMany({ where: { id: r.id, status: "OPEN" }, data: { status: fixed ? "DONE" : "CANCELLED", doneAt: new Date(), costPence } });
   if (!count) return wrong(CLOSED);
+  await closeInbox(by.agencyId, repairKey(r.id), by.id ?? undefined);
   await note(by, r.id, [fixed ? "Fixed." : "Not needed.", costPence !== null ? `Cost ${poundsLabel(costPence)}.` : null, v.body || null].filter(Boolean).join(" "));
   await recordAudit(by, { action: "repair.close", summary: `${fixed ? "Finished" : "Closed"} a repair at ${r.property.address}`, targetType: "repair", targetId: r.id });
   return { ok: true, id: r.id };

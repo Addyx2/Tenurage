@@ -186,5 +186,5 @@ test("Swarmp finds Teamline by name, shows the whole message for approval, and r
 test("an enquiry given to someone in Teamline is texted to them", async () => {
   const e = await receiveEnquiry(agencyId, { source: "phone", name: "Tom", phone: "07700 900914", message: "The boiler has stopped working" });
   assert.ok(await giveToTeam(agencyId, e.id, anna.id, debo.id));
-  assert.deepEqual(texts.at(-1), { to: ANNA, body: `Enquiry for you from Tom: "The boiler has stopped working" It's in Reception in Tenurage.` });
+  assert.deepEqual(texts.at(-1), { to: ANNA, body: `Enquiry for you from Tom: "The boiler has stopped working" It's in your Teamline inbox.` });
 });
