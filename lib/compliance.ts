@@ -1,3 +1,4 @@
+import { isFileHref } from "@/lib/files/types";
 import { addDays } from "@/lib/time";
 
 // What a letting agency in England has to keep in date, and what state each
@@ -181,7 +182,7 @@ export function readRecord(kind: Kind, form: Record<string, string>, previous: R
   const notes = get("notes").slice(0, 1000);
   const reference = get("reference").slice(0, 120);
   const link = get("link");
-  if (link && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(link)) return { error: "The document link must start with https://" };
+  if (link && !isFileHref(link) && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(link)) return { error: "The document link must start with https://" };
   if (link.length > 1000) return { error: "That document link is too long." };
   const blank = { issuedOn: null, expiresOn: null, rating: null, exemptUntil: null };
   if (get("notNeeded")) return notes ? { data: { ...blank, notNeeded: true, reference: "", link: link || null, notes } } : { error: "Say in the notes why there's nothing to track." };

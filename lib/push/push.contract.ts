@@ -172,13 +172,13 @@ test("premium numbers and numbers abroad aren't rung, people outside Teamline ar
 });
 
 test("Swarmp finds Teamline by name, shows the whole message for approval, and rings them once approved", async () => {
-  const ctx = { agencyId, user: { id: debo.id, email: "debo@push.test", agencyId, firstName: "Debo", lastName: "Smith" } };
+  const ctx = { agencyId, user: { id: debo.id, email: "debo@push.test", agencyId, firstName: "Debo", lastName: "Smith", role: "ADMIN" } };
   const found = (await READS.find!.run({ query: "Anna Smith" }, ctx)) as { teamline: { person: string }[] };
   assert.equal(found.teamline[0]?.person, `user:${anna.id}`);
   const input = { person: found.teamline[0]!.person, message: "Please bring the keys to 14 Cotham Grove." };
   assert.equal(await CHANGES.call_person!.describe(input, ctx), 'ring Anna Smith and say: "Please bring the keys to 14 Cotham Grove."');
   const from = calls.length;
-  assert.match(await runChange("call_person", input, ctx), /^Ringing Anna Smith/);
+  assert.match((await runChange("call_person", input, ctx)).message, /^Ringing Anna Smith/);
   assert.equal(calls.length, from + 1);
   assert.equal(await CHANGES.text_person!.describe({ person: "user:nobody", message: "Hi" }, ctx), null);
 });
@@ -186,5 +186,5 @@ test("Swarmp finds Teamline by name, shows the whole message for approval, and r
 test("an enquiry given to someone in Teamline is texted to them", async () => {
   const e = await receiveEnquiry(agencyId, { source: "phone", name: "Tom", phone: "07700 900914", message: "The boiler has stopped working" });
   assert.ok(await giveToTeam(agencyId, e.id, anna.id, debo.id));
-  assert.deepEqual(texts.at(-1), { to: ANNA, body: `Enquiry for you from Tom: "The boiler has stopped working" It's in Reception in Tenurage.` });
+  assert.deepEqual(texts.at(-1), { to: ANNA, body: `Enquiry for you from Tom: "The boiler has stopped working" It's in your Teamline inbox.` });
 });

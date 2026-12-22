@@ -15,14 +15,15 @@ export default function PrivacyPage() {
       <Section title="If an agency has texted you">
         <p>Estate and letting agencies use Tenurage to keep their records and to text people about viewings. If you&apos;re looking to rent or buy, <strong>the agency decides what is held about you and why</strong>. It is the &ldquo;controller&rdquo; of your information, and we handle it on the agency&apos;s instructions.</p>
         <p>Ask the agency to see, correct or delete your details; its own privacy policy explains how it uses them. If you write to us instead, we&apos;ll pass your request to the agency. To stop the texts, reply <strong>STOP</strong>.</p>
-        <p>An agency may hold your name, mobile, email, what you&apos;re looking for and your budget, its notes, your viewings and feedback, the texts between you, and what was said to you and what you answered when Swarmp Push rang you (in writing; calls aren&apos;t recorded). Some replies are written by an AI assistant called Swarmp Push, or by the name the agency has given it. It suggests viewings by comparing your budget, bedrooms and areas with the agency&apos;s properties. It can&apos;t accept an offer or decide whether you get a property: people at the agency do that.</p>
+        <p>An agency may hold your name, mobile, email, documents and photos to do with you, what you&apos;re looking for and your budget, its notes, your viewings and feedback, the texts between you, and what was said to you and what you answered when Swarmp Push rang you (in writing; calls aren&apos;t recorded). It may also photograph a home it lets or sells, room by room, and list what&apos;s in it and what that would cost to buy again. It can share those rooms as a tour with anyone it gives the link to, without the list. Some replies are written by an AI assistant called Swarmp Push, or by the name the agency has given it. It suggests viewings by comparing your budget, bedrooms and areas with the agency&apos;s properties. It can&apos;t accept an offer or decide whether you get a property: people at the agency do that.</p>
       </Section>
 
       <Section title="If you work at an agency that uses Tenurage">
         <p>For your own account, we are the controller. We hold:</p>
         <ul>
           <li><strong>Your account:</strong> name, work email, role, your mobile if an admin adds it, and your password in a scrambled form we can&apos;t read back.</li>
-          <li><strong>Your use of Tenurage:</strong> when you last signed in, a record of changes you make with your internet (IP) address, and your conversations with {ASSISTANT}.</li>
+          <li><strong>Your use of Tenurage:</strong> when you last signed in, a record of changes you make with your internet (IP) address, your conversations with {ASSISTANT}, and your messages to colleagues in Teamline.</li>
+          <li><strong>Walkthroughs you take:</strong> your name, the time, the camera&apos;s name and, if you allow it, where the phone was for each photo. They show that the photos were taken live, at the property.</li>
           <li><strong>What you send us,</strong> if you contact us.</li>
         </ul>
         <p>You give us this yourself, or an admin at your agency does when they add you. Without a name, email and password, we can&apos;t give you an account.</p>
@@ -40,12 +41,16 @@ export default function PrivacyPage() {
       <Section id="suppliers" title="Who else handles it">
         <p>These suppliers handle information for us, only to run Tenurage:</p>
         <ul>
-          <li><strong>Vercel:</strong> hosts the site and app, in the United States.</li>
+          <li><strong>Vercel:</strong> hosts the site and app, in the United States, and stores the files agencies keep in Docs, in the UK.</li>
           <li><strong>Neon:</strong> hosts the database, in the United States.</li>
           <li><strong>Twilio:</strong> carries texts and automated calls, turns spoken answers into writing and provides phone numbers.</li>
-          <li><strong>Anthropic:</strong> provides the AI behind {ASSISTANT}, Swarmp Push&apos;s replies and drafting in Docs. It is sent the records and messages needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
+          <li><strong>Anthropic:</strong> provides the AI behind {ASSISTANT}, Swarmp Push&apos;s replies, drafting in Docs, and naming what&apos;s in walkthrough photos. It is sent the records, messages and files needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
+          <li><strong>OpenAI and Google (Gemini):</strong> other AIs {ASSISTANT} can use, when they&apos;re switched on for Tenurage and someone picks one, or when another isn&apos;t answering. They&apos;re sent the same kind of information.</li>
+          <li><strong>postcodes.io:</strong> is sent a property&apos;s postcode, and nothing else, to find where it is on the map.</li>
+          <li><strong>SerpApi:</strong> when it&apos;s switched on, is sent the words someone searches for to price an item in a walkthrough.</li>
           <li><strong>Resend:</strong> sends emails, such as password links.</li>
         </ul>
+        <p>If you connect your own Google or Microsoft account, {ASSISTANT} uses your email and calendar there when you ask it to. What it looks up is sent to the AI that answers you, and isn&apos;t copied into your agency&apos;s records unless you ask for that. We keep the sign-in encrypted, never use this information for advertising, and delete the sign-in when you disconnect.</p>
         <p>If your agency connects Reapit, we copy its properties and applicants from Reapit using the access the agency gives us. We may also share information where the law requires it, or with a new owner if the business is sold, who would have to protect it in the same way.</p>
       </Section>
 

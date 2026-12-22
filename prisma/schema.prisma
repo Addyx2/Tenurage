@@ -35,9 +35,12 @@ model Agency {
   smsMessages  SmsMessage[]
   pushCalls    PushCall[]
   documents    Document[]
+  files        File[]
   integrations Integration[]
   auditEvents  AuditEvent[]
   botMessages  BotMessage[]
+  swarmpChats  SwarmpChat[]
+  appAccounts  AppAccount[]
   enquiries    Enquiry[]
   compliance   ComplianceRecord[]
   partners     Partner[]
@@ -46,6 +49,9 @@ model Agency {
   tenancies    Tenancy[]
   notices      LegalNotice[]
   deals        Deal[]
+  inbox        InboxItem[]
+  chats        Chat[]
+  walkthroughs Walkthrough[]
 }
 
 model User {
@@ -71,9 +77,15 @@ model User {
   agency      Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   linkbotJobs LinkbotAction[]
   botMessages BotMessage[]
+  swarmpChats SwarmpChat[]
+  appAccounts AppAccount[]
   enquiries   Enquiry[]
   events      CalendarEvent[]
   repairs     Repair[]
+  inbox       InboxItem[]     @relation("InboxFor")
+  inboxDone   InboxItem[]     @relation("InboxDoneBy")
+  chats       ChatMember[]
+  chatPosts   ChatMessage[]
 
   @@index([agencyId])
 }
@@ -106,16 +118,18 @@ model Property {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  agency     Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  viewings   Viewing[]
-  campaigns  ViewingCampaign[]
-  documents  Document[]
-  compliance ComplianceRecord[]
-  enquiries  Enquiry[]
-  events     CalendarEvent[]
-  repairs    Repair[]
-  tenancies  Tenancy[]
-  deals      Deal[]
+  agency       Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  viewings     Viewing[]
+  campaigns    ViewingCampaign[]
+  documents    Document[]
+  files        File[]
+  compliance   ComplianceRecord[]
+  enquiries    Enquiry[]
+  events       CalendarEvent[]
+  repairs      Repair[]
+  tenancies    Tenancy[]
+  deals        Deal[]
+  walkthroughs Walkthrough[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -153,6 +167,7 @@ model Applicant {
   smsMessages SmsMessage[]
   enquiries   Enquiry[]
   deals       Deal[]
+  inbox       InboxItem[]
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -248,6 +263,8 @@ model Linkbot {
   waveGapMins   Int      @default(30)
   /// Hours before a viewing to text a reminder.
   reminderHours Int      @default(24)
+  /// The Auto-Swarmp switch in Reception: "auto" (Swarmp triages, answers and books) or "approve" (a person triages, and sends what it drafts).
+  reception     String   @default("approve")
   number        String?
   numberSid     String?
   /// none | buying | active | failed
@@ -363,6 +380,169 @@ model Document {
   @@index([agencyId, createdAt])
 }
 
+/// A file kept in Docs: a photo, tour video, certificate or anything else
+/// someone uploaded or Swarmp made. The bytes are in file storage, at `path`:
+/// see lib/files/store.ts.
+model File {
+  id          String   @id @default(cuid())
+  agencyId    String
+  propertyId  String?
+  name        String
+  /// Its MIME type, from the list in lib/files/types.ts.
+  type        String
+  /// photo | video | pdf | document
+  kind        String
+  /// Bytes. At most 500 MB, so it fits an INTEGER.
+  size        Int
+  path        String   @unique
+  /// upload | swarmp | teamline | compliance | legals | property | walkthrough
+  source      String   @default("upload")
+  /// UPLOADING until the browser has sent it all, then READY.
+  status      String   @default("UPLOADING")
+  /// Nobody when Swarmp made it.
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, status, createdAt])
+  @@index([propertyId])
+}
+
+/// A property walked round with the camera: rooms in 3D, and what's in them.
+/// Its photos are only ever taken live in Tenurage: see lib/walkthroughs/capture.ts.
+model Walkthrough {
+  id          String    @id @default(cuid())
+  agencyId    String
+  propertyId  String
+  /// tour | move_in | assets
+  kind        String
+  /// OPEN while rooms and items can change, then LOCKED for good.
+  status      String    @default("OPEN")
+  createdById String?
+  /// Who took it, kept as it was at the time.
+  byName      String
+  /// Where the property's postcode is, to compare with where photos were taken.
+  lat         Float?
+  lng         Float?
+  lockedAt    DateTime?
+  lockedBy    String?
+  /// SHA-256 of everything in it when it was locked: see lib/walkthroughs/seal.ts.
+  seal        String?
+  /// In the public link to a tour, while it's shared.
+  shareToken  String?   @unique
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  agency   Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  rooms    WalkthroughRoom[]
+  items    WalkthroughItem[]
+
+  @@index([agencyId, createdAt])
+  @@index([propertyId])
+}
+
+/// A room, photographed by turning round in the middle of it.
+model WalkthroughRoom {
+  id            String    @id @default(cuid())
+  walkthroughId String
+  name          String
+  position      Int       @default(0)
+  /// When the last photo it needs arrived. Null while it's being taken.
+  doneAt        DateTime?
+  /// The turn Tenurage asked for, picked at random as it started: see planShots in lib/walkthroughs/rules.ts.
+  plan          Json      @default("{}")
+  startedAt     DateTime  @default(now())
+  /// How the photos join up: { fov, photos: { [photoId]: [yaw, pitch] } }.
+  fit           Json?
+  /// Where the floor meets the walls, in metres from the camera: [[x, z], …]. Empty until someone marks them.
+  corners       Json      @default("[]")
+  cameraHeight  Float     @default(1.4)
+  ceiling       Float     @default(2.4)
+  /// Doorways to other rooms: [{ yaw, to }].
+  doors         Json      @default("[]")
+  createdAt     DateTime  @default(now())
+
+  walkthrough Walkthrough        @relation(fields: [walkthroughId], references: [id], onDelete: Cascade)
+  photos      WalkthroughPhoto[]
+  items       WalkthroughItem[]
+
+  @@index([walkthroughId, position])
+}
+
+/// One photo from the live camera, with what was known when it was taken.
+model WalkthroughPhoto {
+  id         String    @id @default(cuid())
+  roomId     String
+  fileId     String    @unique
+  /// Which of the room's shots it is, or -1 for a close-up of an item.
+  shot       Int
+  /// Which way the phone pointed, in degrees, from its motion sensors.
+  yaw        Float     @default(0)
+  pitch      Float     @default(0)
+  roll       Float     @default(0)
+  width      Int
+  height     Int
+  /// The browser's SHA-256 of the photo, sent as it was taken, before the photo itself.
+  sha256     String
+  /// The phone's clock, and ours.
+  takenAt    DateTime
+  receivedAt DateTime  @default(now())
+  /// When the photo had arrived and matched its SHA-256.
+  matchedAt  DateTime?
+  lat        Float?
+  lng        Float?
+  /// Metres.
+  accuracy   Float?
+  camera     String    @default("")
+  /// Why it may not be of the real room, if the AI thought so.
+  doubt      String?
+
+  room  WalkthroughRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  items WalkthroughItem[]
+
+  @@index([roomId, shot])
+}
+
+/// Something in a room, named and priced.
+model WalkthroughItem {
+  id             String    @id @default(cuid())
+  walkthroughId  String
+  roomId         String
+  photoId        String?
+  name           String
+  /// See CATEGORIES in lib/walkthroughs/rules.ts.
+  category       String    @default("other")
+  brand          String    @default("")
+  model          String    @default("")
+  condition      String    @default("")
+  quantity       Int       @default(1)
+  /// Where it is in the photo, in thousandths of its size: [x, y, width, height].
+  box            Json?
+  /// SUGGESTED by the AI until someone says it's right, then CONFIRMED.
+  status         String    @default("CONFIRMED")
+  /// For one, new today.
+  pricePence     Int?
+  /// shop (Tenurage read the shop's page) | search (found by Google Shopping) | receipt | typed (nobody has checked it)
+  priceSource    String?
+  priceUrl       String?
+  /// What the shop calls it, and who the shop is.
+  priceTitle     String?
+  priceShop      String?
+  priceCheckedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  walkthrough Walkthrough       @relation(fields: [walkthroughId], references: [id], onDelete: Cascade)
+  room        WalkthroughRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  photo       WalkthroughPhoto? @relation(fields: [photoId], references: [id], onDelete: SetNull)
+
+  @@index([walkthroughId])
+  @@index([roomId])
+}
+
 /// A connection to another system: reapit, elements (Gateway), aultrum.
 model Integration {
   id         String    @id @default(cuid())
@@ -388,19 +568,44 @@ model BotMessage {
   id        String   @id @default(cuid())
   agencyId  String
   userId    String
+  /// Null only while a deploy that adds chats is going out.
+  chatId    String?
   /// user | bot
   role      String
   body      String
-  /// A change Swarmp proposed, waiting for the person to approve it.
+  /// Files the person added (their ids in Docs).
+  fileIds   String[] @default([])
+  /// A change Swarmp proposed, and what happened once they approved it.
   proposal  Json?
   /// pending | approved | declined (for proposals)
   status    String?
   createdAt DateTime @default(now())
 
-  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agency Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chat   SwarmpChat? @relation(fields: [chatId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([chatId, createdAt])
+}
+
+/// One conversation with Swarmp. Only the person who started it can see it.
+model SwarmpChat {
+  id        String   @id @default(cuid())
+  agencyId  String
+  userId    String
+  title     String
+  /// The AI they picked, as "provider:model". Null for the usual one.
+  model     String?
+  createdAt DateTime @default(now())
+  /// When something was last said.
+  lastAt    DateTime @default(now())
+
+  agency   Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages BotMessage[]
+
+  @@index([userId, lastAt])
 }
 
 /// Someone getting in touch. Reception triages it, then it goes to the
@@ -432,6 +637,13 @@ model Enquiry {
   draft       String?
   draftStatus String?
   draftAt     DateTime?
+  /// Swarmp talks to them itself while status is AI, and has done if it's anything else.
+  auto        Boolean   @default(false)
+  /// When Swarmp should next answer them. Null while it waits for them.
+  nextAt      DateTime?
+  /// What Swarmp booked, e.g. "Viewing at 14 Cotham Grove, Sat 2 Jan 10:20", and where it is.
+  outcome     String?
+  outcomeHref String?
   reply       String?
   repliedAt   DateTime?
   routedAt    DateTime?
@@ -439,14 +651,16 @@ model Enquiry {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  agency    Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  assignee  User?      @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
-  applicant Applicant? @relation(fields: [applicantId], references: [id], onDelete: SetNull)
-  property  Property?  @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  agency    Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  assignee  User?       @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  applicant Applicant?  @relation(fields: [applicantId], references: [id], onDelete: SetNull)
+  property  Property?   @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  inbox     InboxItem[]
 
   @@unique([agencyId, source, externalId])
   @@index([agencyId, status, createdAt])
   @@index([agencyId, phone])
+  @@index([nextAt])
 }
 
 /// One certificate, licence, test or membership. Renewing adds a record and
@@ -573,6 +787,7 @@ model Repair {
   partner  Partner?     @relation(fields: [partnerId], references: [id], onDelete: SetNull)
   assignee User?        @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
   notes    RepairNote[]
+  inbox    InboxItem[]
 
   @@index([agencyId, status])
   @@index([propertyId])
@@ -713,6 +928,101 @@ model LegalNotice {
   @@index([tenancyId])
 }
 
+/// Something for a person in Teamline to handle, sent by Reception, Swarmp,
+/// Swarmp Push or a colleague. Everything comes in through sendToInbox in
+/// lib/teamline/inbox.ts.
+model InboxItem {
+  id          String    @id @default(cuid())
+  agencyId    String
+  /// What it's about, so sending it again updates this one: "enquiry:<id>".
+  key         String
+  /// Who has it; whoever's free when null.
+  userId      String?
+  /// reception | swarmp | push | office
+  source      String
+  /// Who in the office sent it, when a person did.
+  sentById    String?
+  /// enquiry | viewing | repair | offer | task
+  kind        String    @default("task")
+  title       String
+  body        String    @default("")
+  /// Where to deal with it: a page in Tenurage, "/reception/abc".
+  href        String?
+  urgent      Boolean   @default(false)
+  /// The record it's about. Erasing that erases this too.
+  enquiryId   String?
+  repairId    String?
+  applicantId String?
+  /// When whoever has it first looked.
+  readAt      DateTime?
+  doneAt      DateTime?
+  doneById    String?
+  /// When it last arrived or changed hands.
+  sentAt      DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+
+  agency    Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user      User?      @relation("InboxFor", fields: [userId], references: [id], onDelete: SetNull)
+  doneBy    User?      @relation("InboxDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+  enquiry   Enquiry?   @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  repair    Repair?    @relation(fields: [repairId], references: [id], onDelete: Cascade)
+  applicant Applicant? @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, key])
+  @@index([agencyId, doneAt, userId])
+}
+
+/// A conversation between people in Teamline. Only its members can read it.
+model Chat {
+  id          String   @id @default(cuid())
+  agencyId    String
+  /// "everyone" for the whole office, "<userId>:<userId>" for two people, none for a group.
+  key         String?
+  /// A group's name.
+  name        String   @default("")
+  createdById String?
+  /// When something was last said, for the order of the list.
+  lastAt      DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@unique([agencyId, key])
+  @@index([agencyId, lastAt])
+}
+
+model ChatMember {
+  chatId   String
+  userId   String
+  /// Messages after this are unread.
+  readAt   DateTime @default(now())
+  joinedAt DateTime @default(now())
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([chatId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  chatId    String
+  /// Null when Swarmp said it.
+  userId    String?
+  /// Their name at the time, so it still reads after they leave.
+  byName    String
+  body      String
+  createdAt DateTime @default(now())
+
+  chat Chat  @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([chatId, createdAt])
+}
+
 model AuditEvent {
   id         String   @id @default(cuid())
   agencyId   String
@@ -735,4 +1045,27 @@ model ServiceKey {
   name      String   @id
   value     String
   createdAt DateTime @default(now())
+}
+
+/// Someone's own Google or Microsoft account, for Swarmp to use their email
+/// and calendar. Nobody else in the agency can use it.
+model AppAccount {
+  id        String   @id @default(cuid())
+  agencyId  String
+  userId    String
+  /// google | microsoft
+  provider  String
+  email     String
+  /// What they allowed.
+  scopes    String[] @default([])
+  /// The sign-in, sealed (lib/integrations/crypto.ts).
+  secrets   String
+  /// CONNECTED | RECONNECT
+  status    String   @default("CONNECTED")
+  createdAt DateTime @default(now())
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
 }
