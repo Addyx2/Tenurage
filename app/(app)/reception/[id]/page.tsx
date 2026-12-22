@@ -8,10 +8,11 @@ import { aiAvailable } from "@/lib/ai";
 import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { displayPhone, toE164 } from "@/lib/integrations/phone";
-import { stoppedTextsAt } from "@/lib/linkbot/sms";
+import { displayPhone, isUkMobile, toE164 } from "@/lib/integrations/phone";
+import { OPT_WORD, smsSender, stoppedTextsAt } from "@/lib/linkbot/sms";
 import { draftState } from "@/lib/reception/draft";
 import { pickOf, sourceLabel } from "@/lib/reception/enquiries";
+import { talkState } from "@/lib/reception/state";
 import { KIND_LABEL, TEAMLINE, nameOf, type Kind } from "@/lib/reception/triage";
 
 import { deleteEnquiryAction, routeAction, setDoneAction } from "../actions";
@@ -47,11 +48,16 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
   const phone = toE164(e.phone);
   const stopped = phone ? await stoppedTextsAt(user.agencyId, phone) : null;
   const open = e.status !== "DONE";
-  const has = e.status === "NEW" ? "To triage" : e.status === "AI" ? `With ${ASSISTANT}` : e.status === "TEAM" ? `With ${e.assignee ? `${e.assignee.firstName} ${e.assignee.lastName}` : TEAMLINE}` : e.repliedAt ? "Replied" : "Done";
+  const talk = talkState(e);
+  const canTalk = ai && !!phone && isUkMobile(phone) && !stopped && !!(await smsSender(user.agencyId));
+  // Their texts since they got in touch, once there's been an answer.
+  const texts = phone ? await prisma.smsMessage.findMany({ where: { agencyId: user.agencyId, phone, userId: null, createdAt: { gte: new Date(e.createdAt.getTime() - 60_000), ...(e.doneAt ? { lte: new Date(e.doneAt.getTime() + 60_000) } : {}) }, OR: [{ code: null }, { code: { not: OPT_WORD } }] }, orderBy: { createdAt: "desc" }, take: 40 }) : [];
+  const conversation = e.auto && texts.some((t) => t.direction === "OUT") ? texts.reverse() : [];
+  const has = e.status === "NEW" ? "To triage" : e.status === "AI" ? `With ${ASSISTANT}` : e.status === "TEAM" ? `With ${e.assignee ? `${e.assignee.firstName} ${e.assignee.lastName}` : TEAMLINE}` : e.outcome ? "Booked" : e.repliedAt || e.auto ? "Replied" : "Done";
 
   return (
     <div className="pt-4 md:pt-8">
-      {open && draft === "DRAFTING" ? <Refresh /> : null}
+      {open && (draft === "DRAFTING" || talk?.busy) ? <Refresh /> : null}
       <Link href="/reception" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Reception</Link>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-5 md:mb-8">
         <div className="min-w-0">
@@ -61,6 +67,7 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
             {e.urgent ? <Badge tone="red">Urgent</Badge> : null}
             <Badge tone="slate">{KIND_LABEL[e.kind as Kind] ?? "General"}</Badge>
             <Badge tone={open ? "blue" : "green"}>{has}</Badge>
+            {talk ? <Badge tone={talk.tone}>{talk.label}</Badge> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -77,6 +84,25 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
             <h2 className={h2}>What they said</h2>
             <p className="mt-3 whitespace-pre-line break-words text-[15px]">{e.message}</p>
           </section>
+          {e.outcome ? (
+            <section className={`${panel} flex flex-wrap items-center justify-between gap-4`}>
+              <div><h2 className={h2}>Booked by {ASSISTANT}</h2><p className="mt-1 text-[15px]">{e.outcome}</p></div>
+              {e.outcomeHref ? <Link href={e.outcomeHref} className={subtleButtonClass}>Open it</Link> : null}
+            </section>
+          ) : null}
+          {conversation.length ? (
+            <section className={panel}>
+              <h2 className={h2}>Conversation</h2>
+              <ol className="mt-4 space-y-3">
+                {conversation.map((t) => (
+                  <li key={t.id} className={t.direction === "OUT" ? "ml-auto max-w-[85%] text-right" : "max-w-[85%]"}>
+                    <p className={`inline-block whitespace-pre-line break-words rounded-2xl px-4 py-2.5 text-left text-[15px] ${t.direction === "OUT" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>{t.body}</p>
+                    <p className="mt-1 text-xs text-slate-500">{t.direction === "OUT" ? (t.sentById ? "The office" : ASSISTANT) : nameOf(e)} · {when.format(t.createdAt)}{t.status === "FAILED" ? " · Not sent" : ""}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
           {e.reply ? (
             <section className={panel}>
               <h2 className={h2}>Your reply</h2>
@@ -87,11 +113,12 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
           {open ? (
             <section className={panel}>
               <h2 className={h2}>Reply</h2>
+              {talk ? <p className="mb-3 mt-1 text-sm text-slate-500">{ASSISTANT} is handling this one. If you reply yourself, it stops.</p> : null}
               {draft === "DRAFTING" ? (
                 <p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-600"><Sparkles className="h-4 w-4 animate-pulse text-ai-500" /> {ASSISTANT} is drafting a reply…</p>
               ) : (
                 <>
-                  <p className="mb-3 mt-1 text-sm text-slate-500">{draft === "READY" && e.status === "AI" ? `${ASSISTANT} drafted this. Check it before it goes.` : draft === "FAILED" ? `${ASSISTANT} couldn't draft this one. Write it yourself, or ask again.` : "Nothing is sent until you press send."}</p>
+                  {talk ? null : <p className="mb-3 mt-1 text-sm text-slate-500">{draft === "READY" && e.status === "AI" ? `${ASSISTANT} drafted this. Check it before it goes.` : draft === "FAILED" ? `${ASSISTANT} couldn't draft this one. Write it yourself, or ask again.` : "Nothing is sent until you press send."}</p>}
                   {stopped ? <p className="mb-3 text-sm text-amber-800">They texted STOP, so you can&apos;t text them.</p> : null}
                   {(phone && !stopped) || e.email ? <ReplyForm key={e.draft ?? ""} id={e.id} draft={e.draft ?? ""} canText={!!phone && !stopped} email={e.email} agency={user.agency.name} /> : !stopped ? <p className="text-sm text-slate-500">There&apos;s no number or email to reply to.</p> : null}
                 </>
@@ -105,10 +132,12 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
             <section className={panel}>
               <h2 className={h2}>Who takes it</h2>
               {e.status === "NEW" ? <p className="mt-1 text-sm text-slate-500">Reception suggests <b className="font-semibold text-slate-900">{pick === "AI" ? ASSISTANT : TEAMLINE}</b>: {reason.charAt(0).toLowerCase() + reason.slice(1)}.</p> : null}
+              {e.status === "TEAM" && e.auto && e.pickReason ? <p className="mt-1 text-sm text-slate-500">{e.pickReason}.</p> : null}
               {ai && draft !== "DRAFTING" ? (
                 <form action={routeAction} className="mt-4">
                   <input type="hidden" name="enquiryId" value={e.id} />
-                  <button name="to" value="AI" className={`${subtleButtonClass} w-full`}><Sparkles className="h-4 w-4 text-ai-500" /> {e.status === "AI" ? "Draft it again" : `Give to ${ASSISTANT}`}</button>
+                  {canTalk && !talk && !e.outcome ? <button name="to" value="TALK" className={`${subtleButtonClass} mb-2 w-full`}><Sparkles className="h-4 w-4 text-ai-500" /> Let {ASSISTANT} answer it</button> : null}
+                  <button name="to" value="AI" className={`${subtleButtonClass} w-full`}>{e.status === "AI" && !talk ? "Draft it again" : `Ask ${ASSISTANT} for a draft`}</button>
                 </form>
               ) : null}
               <form action={routeAction} className="mt-4 space-y-2">

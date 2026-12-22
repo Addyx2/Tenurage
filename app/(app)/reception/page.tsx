@@ -11,9 +11,11 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { draftState } from "@/lib/reception/draft";
 import { pickOf, sourceLabel } from "@/lib/reception/enquiries";
+import { talkState } from "@/lib/reception/state";
 import { KIND_LABEL, TEAMLINE, nameOf, type Kind } from "@/lib/reception/triage";
 import { cn } from "@/lib/utils";
 
+import { AutoSwarmp } from "./AutoSwarmp";
 import { followPicksAction, routeAction } from "./actions";
 import { Refresh } from "./Refresh";
 
@@ -36,12 +38,14 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const { show, error } = await searchParams;
   const ai = aiAvailable();
-  const [open, done, doneCount] = await Promise.all([
+  const [open, done, doneCount, push] = await Promise.all([
     // Urgent first, then whoever has waited longest.
     prisma.enquiry.findMany({ where: { agencyId: user.agencyId, status: { not: "DONE" } }, include, orderBy: [{ urgent: "desc" }, { createdAt: "asc" }], take: 300 }),
     show === "done" ? prisma.enquiry.findMany({ where: { agencyId: user.agencyId, status: "DONE" }, include, orderBy: { doneAt: "desc" }, take: 60 }) : [],
     prisma.enquiry.count({ where: { agencyId: user.agencyId, status: "DONE" } }),
+    prisma.linkbot.findUnique({ where: { agencyId: user.agencyId }, select: { reception: true } }),
   ]);
+  const auto = push?.reception === "auto";
   const by = (status: string) => open.filter((e) => e.status === status);
   const waiting = by("NEW");
   const tab = TABS.find((t) => t.key === show)?.key ?? "NEW";
@@ -49,11 +53,11 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      {open.some((e) => e.status === "AI" && draftState(e) === "DRAFTING") ? <Refresh /> : null}
+      {open.some((e) => e.status === "AI" && (draftState(e) === "DRAFTING" || talkState(e)?.busy)) ? <Refresh /> : null}
       <PageTitle
         title="Reception."
         subtitle={waiting.length ? `${waiting.length} to triage.` : "All picked up."}
-        description={`Enquiries land here. Reception suggests who should take each one: ${ASSISTANT}, which drafts a reply for you to check, or ${TEAMLINE}, your own people.`}
+        description={ai && auto ? `${ASSISTANT} picks up new enquiries, texts people back and books viewings, visits and calls into the Calendar. Anything that needs a person goes to ${TEAMLINE}.` : `Enquiries land here. Reception suggests who should take each one: ${ASSISTANT}, which drafts a reply for you to check, or ${TEAMLINE}, your own people.`}
         actions={
           <>
             <Link href={show === "done" ? "/reception" : "/reception?show=done"} className={subtleButtonClass}>{show === "done" ? "Open enquiries" : `Done (${doneCount})`}</Link>
@@ -61,11 +65,12 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
           </>
         }
       />
+      <AutoSwarmp on={auto} ready={!!push && ai} setUp={!!push} waiting={waiting.length} />
       {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
       {!ai ? <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{ASSISTANT} can&apos;t take enquiries until AI is set up for Tenurage, so everything goes to {TEAMLINE} for now.</p> : null}
 
       {show === "done" ? (
-        done.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{done.map((e) => <EnquiryCard key={e.id} e={e} ai={ai} />)}</ul> : <EmptyState icon={ConciergeBell} title="Nothing done yet" description="Enquiries you've replied to or closed are kept here." />
+        done.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{done.map((e) => <EnquiryCard key={e.id} e={e} ai={ai} auto={auto} />)}</ul> : <EmptyState icon={ConciergeBell} title="Nothing done yet" description="Enquiries that were answered or closed are kept here." />
       ) : open.length === 0 ? (
         <EmptyState icon={ConciergeBell} title="No enquiries waiting" description="Texts to your Swarmp Push number from people you don't know yet land here, with anything Swarmp Push passes on. Add calls, emails and walk-ins yourself." action={<Link href="/reception/new" className={buttonClass}>Add an enquiry</Link>} />
       ) : (
@@ -85,7 +90,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
                 </div>
                 <ul className="space-y-3">
                   {by(t.key).length === 0 ? <li className="rounded-card border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-500">{t.key === "NEW" ? "Nothing to triage" : "Nothing here"}</li> : null}
-                  {by(t.key).map((e) => <EnquiryCard key={e.id} e={e} ai={ai} />)}
+                  {by(t.key).map((e) => <EnquiryCard key={e.id} e={e} ai={ai} auto={auto} />)}
                 </ul>
               </section>
             ))}
@@ -96,9 +101,10 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function EnquiryCard({ e, ai }: { e: Row; ai: boolean }) {
+function EnquiryCard({ e, ai, auto }: { e: Row; ai: boolean; auto: boolean }) {
   const { pick, reason } = pickOf(e);
   const draft = draftState(e);
+  const talk = talkState(e);
   const small = "rounded-full border px-3 py-1.5 text-[13px] font-medium";
   const choice = (to: "AI" | "TEAM") => cn(small, pick === to ? "border-slate-900 bg-slate-900 text-white hover:bg-black" : "border-slate-200 bg-white text-slate-900 hover:bg-slate-50");
   return (
@@ -112,17 +118,19 @@ function EnquiryCard({ e, ai }: { e: Row; ai: boolean }) {
       <div className="mt-3 flex flex-wrap gap-1.5">
         {e.urgent ? <Badge tone="red">Urgent</Badge> : null}
         <Badge tone="slate">{KIND_LABEL[e.kind as Kind] ?? "General"}</Badge>
-        {e.status === "AI" ? <Badge tone={draft === "READY" ? "green" : draft === "DRAFTING" ? "blue" : "amber"}>{draft === "READY" ? "Reply ready to check" : draft === "DRAFTING" ? "Drafting a reply" : "Couldn't draft"}</Badge> : null}
+        {talk ? <Badge tone={talk.tone}>{talk.label}</Badge> : e.status === "AI" ? <Badge tone={draft === "READY" ? "green" : draft === "DRAFTING" ? "blue" : "amber"}>{draft === "READY" ? "Reply ready to check" : draft === "DRAFTING" ? "Drafting a reply" : "Couldn't draft"}</Badge> : null}
         {e.status === "TEAM" ? <Badge tone={e.assignee ? "blue" : "amber"}>{e.assignee ? `${e.assignee.firstName} ${e.assignee.lastName}` : "Nobody yet"}</Badge> : null}
-        {e.status === "DONE" ? <Badge tone="green">{e.repliedAt ? "Replied" : "Done"}</Badge> : null}
+        {e.status === "DONE" ? <Badge tone="green">{e.outcome ? "Booked" : e.repliedAt || e.auto ? "Replied" : "Done"}</Badge> : null}
       </div>
+      {e.outcome ? <p className="mt-3 text-[13px] font-medium">{e.outcome}</p> : null}
+      {e.status === "TEAM" && e.auto && e.pickReason ? <p className="mt-2 text-xs text-slate-500">{e.pickReason}.</p> : null}
       {e.status === "NEW" ? (
         <form action={routeAction} className="relative z-10 mt-3 border-t border-slate-100 pt-3">
           <input type="hidden" name="enquiryId" value={e.id} />
           <input type="hidden" name="from" value="board" />
           <p className="mb-2 text-xs text-slate-500">Suggests <b className="font-semibold text-slate-900">{pick === "AI" ? ASSISTANT : TEAMLINE}</b>: {reason.charAt(0).toLowerCase() + reason.slice(1)}</p>
           <div className="flex flex-wrap gap-2">
-            {ai ? <button name="to" value="AI" className={choice("AI")}>{ASSISTANT}</button> : null}
+            {ai ? <button name="to" value={auto && e.phone ? "TALK" : "AI"} className={choice("AI")}>{ASSISTANT}</button> : null}
             <button name="to" value="TEAM" className={choice("TEAM")}>{TEAMLINE}</button>
           </div>
         </form>

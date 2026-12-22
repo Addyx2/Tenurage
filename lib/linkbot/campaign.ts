@@ -236,6 +236,8 @@ export async function maybeTick(now = new Date()) {
       if (claimed.count === 0) return;
     } else await prisma.serviceKey.create({ data: { name: LAST_TICK, value: String(now.getTime()) } }).catch(() => undefined);
     await tick(now);
+    // Loaded here because Reception uses this file too.
+    await (await import("@/lib/reception/auto")).runDue();
     await retryWaitingNumbers(now);
     await syncStaleReapit(now, 1);
   } catch (error) {

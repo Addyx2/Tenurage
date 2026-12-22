@@ -4,7 +4,9 @@
 export const FILE_KINDS = ["photo", "video", "pdf", "document"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
-export const FILE_SOURCES = ["upload", "swarmp", "teamline", "compliance", "legals", "property"] as const;
+export const FILE_SOURCES = ["upload", "swarmp", "teamline", "compliance", "legals", "property", "walkthrough"] as const;
+/** What the ordinary upload takes. Walkthrough photos only come from the live camera: see lib/walkthroughs/capture.ts. */
+export const UPLOAD_SOURCES = FILE_SOURCES.filter((s) => s !== "walkthrough");
 export type FileSource = (typeof FILE_SOURCES)[number];
 
 export interface FileInfo {

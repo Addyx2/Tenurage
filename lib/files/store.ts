@@ -150,7 +150,7 @@ export async function readFile(agencyId: string, id: string): Promise<{ file: Fi
   return { file: info(row), bytes: new Uint8Array(await new Response(found.stream).arrayBuffer()) };
 }
 
-/** Newest first. `query` looks in the name and the property's address. */
+/** Newest first. `query` looks in the name and the property's address. Walkthroughs have dozens of photos each, so theirs only come when asked for. */
 export async function findFiles(agencyId: string, by: { query?: string; kind?: FileKind; propertyId?: string; source?: FileSource; take?: number } = {}): Promise<FileInfo[]> {
   return (await fileRows(agencyId, by)).map(info);
 }
@@ -158,7 +158,7 @@ export async function findFiles(agencyId: string, by: { query?: string; kind?: F
 export function fileRows(agencyId: string, { query, kind, propertyId, source, take = 20 }: Parameters<typeof findFiles>[1] = {}) {
   const has = { contains: query?.trim(), mode: "insensitive" as const };
   return prisma.file.findMany({
-    where: { agencyId, status: "READY", kind, propertyId, source, ...(query?.trim() ? { OR: [{ name: has }, { property: { address: has } }] } : {}) },
+    where: { agencyId, status: "READY", kind, propertyId, source: source ?? { not: "walkthrough" }, ...(query?.trim() ? { OR: [{ name: has }, { property: { address: has } }] } : {}) },
     include: { property: { select: { address: true } } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take,
@@ -189,18 +189,28 @@ export async function serveFile(agencyId: string, id: string, { download, range 
 
 /** Where a file is used, in words. It can't be deleted until it isn't. */
 export async function usesOf(agencyId: string, id: string): Promise<{ label: string; href: string }[]> {
-  const [properties, records, tenancies, notices] = await Promise.all([
+  const [walkthrough, priced, properties, records, tenancies, notices] = await Promise.all([
+    prisma.walkthrough.findFirst({ where: { agencyId, rooms: { some: { photos: { some: { fileId: id } } } } }, select: { id: true, property: { select: { address: true } } } }),
+    prisma.walkthroughItem.findMany({ where: { walkthrough: { agencyId }, priceUrl: fileHref(id) }, select: { name: true, walkthroughId: true } }),
     prisma.property.findMany({ where: { agencyId, OR: [{ photos: { has: fileSrc(id) } }, { videoUrl: fileSrc(id) }] }, select: { id: true, address: true, videoUrl: true } }),
     prisma.complianceRecord.findMany({ where: { agencyId, link: fileHref(id) }, select: { property: { select: { address: true } } } }),
     prisma.tenancy.findMany({ where: { agencyId, link: fileHref(id) }, select: { id: true, tenants: true } }),
     prisma.legalNotice.findMany({ where: { agencyId, link: fileHref(id) }, select: { tenancyId: true } }),
   ]);
   return [
+    ...(walkthrough ? [{ label: `The walkthrough of ${walkthrough.property.address}`, href: `/walkthroughs/${walkthrough.id}` }] : []),
+    ...priced.map((i) => ({ label: `The receipt for ${i.name}, in Walkthroughs`, href: `/walkthroughs/${i.walkthroughId}` })),
     ...properties.map((p) => ({ label: `${p.videoUrl === fileSrc(id) ? "The video tour" : "A photo"} of ${p.address}`, href: `/properties/${p.id}#media` })),
     ...records.map((r) => ({ label: `A Compliance record for ${r.property?.address ?? "the agency"}`, href: "/compliance" })),
     ...tenancies.map((t) => ({ label: `The agreement with ${t.tenants}`, href: `/legals/${t.id}` })),
     ...notices.map((n) => ({ label: "A notice in Legals", href: `/legals/${n.tenancyId}` })),
   ];
+}
+
+/** Erases a walkthrough's photos, once their records are gone. */
+export async function eraseWalkthroughFiles(agencyId: string, ids: string[]): Promise<void> {
+  const rows = await prisma.file.findMany({ where: { agencyId, id: { in: ids }, source: "walkthrough" } });
+  for (let i = 0; i < rows.length; i += 10) await Promise.all(rows.slice(i, i + 10).map((row) => erase(row).catch((error) => console.error("files: couldn't erase", row.id, error))));
 }
 
 export async function deleteFile(agencyId: string, id: string): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
