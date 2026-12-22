@@ -1,8 +1,7 @@
-import type { Prisma } from "@prisma/client";
-
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD, optOutWord } from "@/lib/linkbot/sms";
+import { onAListing } from "@/lib/listing-applicants";
 import { partnerTrade } from "@/lib/partners";
 import { londonDay } from "@/lib/time";
 
@@ -13,16 +12,6 @@ import { joinUp, type DirectoryPerson, type Held } from "./match";
 // once each. It's read from where they're already kept (applicants, tenancies,
 // landlords, partners), plus the Contact table for people held nowhere else,
 // so there's no second copy to go out of date.
-
-/** Tied to a listing: they enquired about it, viewed it, offered, or the office put them on it. */
-const onAListing: Prisma.ApplicantWhereInput = {
-  OR: [
-    { listings: { some: {} } },
-    { viewings: { some: { status: { in: ["BOOKED", "DONE", "NO_SHOW"] } } } },
-    { deals: { some: {} } },
-    { enquiries: { some: { propertyId: { not: null } } } },
-  ],
-};
 
 const street = (address: string) => address.split(",")[0]!.trim();
 const latest = (...d: (Date | null | undefined)[]) => new Date(Math.max(...d.map((x) => x?.getTime() ?? 0)));

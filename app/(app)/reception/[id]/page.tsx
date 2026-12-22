@@ -8,6 +8,7 @@ import { aiAvailable } from "@/lib/ai";
 import { ASSISTANT } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { directory } from "@/lib/directory/people";
 import { displayPhone, isUkMobile, toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD, smsSender, stoppedTextsAt } from "@/lib/linkbot/sms";
 import { linesOf } from "@/lib/live/think";
@@ -43,6 +44,8 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
     prisma.deal.findFirst({ where: { agencyId: user.agencyId, enquiryId: e.id }, select: { id: true } }),
   ]);
   const next = repair ? { href: `/maintenance/${repair.id}`, label: "Open the repair" } : deal ? { href: `/disposition/${deal.id}`, label: "Open the offer" } : e.kind === "repair" ? { href: `/maintenance/new?enquiry=${e.id}`, label: "Log the repair" } : e.kind === "offer" ? { href: `/disposition/new?enquiry=${e.id}`, label: "Record the offer" } : null;
+  // Who they are to the agency already: a tenant, a landlord, someone who has asked before.
+  const known = (await directory(user.agencyId)).find((p) => p.held.some((h) => (e.applicantId ? h.type === "applicant" && h.id === e.applicantId : e.contactId ? h.type === "contact" && h.id === e.contactId : (!!e.phone && h.phone === e.phone) || (!!e.email && h.email?.toLowerCase() === e.email.toLowerCase()))));
   const ai = aiAvailable();
   const draft = draftState(e);
   const { pick, reason } = pickOf(e);
@@ -73,7 +76,7 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {e.phone ? <ContactButtons push={e.applicant ? `applicant:${e.applicant.id}` : `phone:${e.phone}`} phone={e.phone} name={nameOf(e)} /> : null}
+          {e.phone ? <ContactButtons push={e.applicant ? `applicant:${e.applicant.id}` : e.contactId ? `contact:${e.contactId}` : `phone:${e.phone}`} phone={e.phone} name={nameOf(e)} /> : null}
           {next ? <Link href={next.href} className={buttonClass}>{next.label}</Link> : null}
           <form action={setDoneAction}><input type="hidden" name="enquiryId" value={e.id} /><button name="done" value={open ? "1" : "0"} className={subtleButtonClass}>{open ? <><Check className="h-4 w-4" /> Mark done</> : "Open again"}</button></form>
         </div>
@@ -172,6 +175,7 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
               {e.phone ? <div><dt className="text-slate-500">Phone</dt><dd>{displayPhone(e.phone)}</dd></div> : null}
               {e.email ? <div><dt className="text-slate-500">Email</dt><dd className="break-words">{e.email}</dd></div> : null}
               {e.property ? <div><dt className="text-slate-500">Property</dt><dd><Link href={`/properties/${e.property.id}`} className="font-medium hover:underline">{e.property.address}</Link></dd></div> : null}
+              {known ? <div><dt className="text-slate-500">Directory</dt><dd><Link href={`/directory/${known.key}`} className="font-medium hover:underline">{known.name || "No name yet"}</Link><span className="block text-slate-500">{known.held.map((h) => h.role).join(", ")}</span></dd></div> : null}
               <div><dt className="text-slate-500">Applicant</dt><dd>{e.applicant ? <Link href={`/applicants/${e.applicant.id}`} className="font-medium hover:underline">{e.applicant.firstName} {e.applicant.lastName}</Link> : <Link href={`/applicants/new?enquiry=${e.id}`} className="font-medium underline">Add as an applicant</Link>}</dd></div>
             </dl>
             <details className="mt-5 border-t border-slate-200 pt-4 text-sm">

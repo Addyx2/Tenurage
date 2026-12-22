@@ -72,7 +72,8 @@ export async function recognise(agencyId: string, who: { name: string; phone: st
   if (known) return { contactId: null, name: name || known };
   const data = { agencyId, name: name.slice(0, 120), phone, email, source: who.source, kind: who.kind === "valuation" ? "owner" : "enquiry" };
   // Two at once from one number: the second finds the first's.
-  const made = phone ? await prisma.contact.upsert({ where: { agencyId_phone: { agencyId, phone } }, create: data, update: {} }) : await prisma.contact.create({ data });
+  if (phone) await prisma.contact.createMany({ data, skipDuplicates: true });
+  const made = phone ? await prisma.contact.findUniqueOrThrow({ where: { agencyId_phone: { agencyId, phone } }, select: { id: true } }) : await prisma.contact.create({ data });
   return { contactId: made.id, name };
 }
 

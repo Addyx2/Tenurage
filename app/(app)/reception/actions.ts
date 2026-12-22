@@ -8,6 +8,7 @@ import { z } from "zod";
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { dropIfUnused } from "@/lib/directory/contacts";
 import { toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD } from "@/lib/linkbot/sms";
 import { answersItself, pickUp, setAuto, startTalking, talk } from "@/lib/reception/auto";
@@ -127,7 +128,7 @@ export async function setDoneAction(form: FormData): Promise<void> {
   back(id, form);
 }
 
-/** Erases an enquiry, and the texts with that number if they aren't an applicant's. */
+/** Erases an enquiry, the texts with that number if they aren't an applicant's, and who they are in the Directory if this is all there was. */
 export async function deleteEnquiryAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = String(form.get("enquiryId") ?? "");
@@ -138,6 +139,7 @@ export async function deleteEnquiryAction(form: FormData): Promise<void> {
     if (e.phone && !others) await prisma.smsMessage.deleteMany({ where: { agencyId: user.agencyId, phone: e.phone, applicantId: null, userId: null, OR: [{ code: null }, { code: { not: OPT_WORD } }] } });
     if (e.phone && !others) await prisma.pushCall.deleteMany({ where: { agencyId: user.agencyId, phone: e.phone, applicantId: null, userId: null } });
     await prisma.enquiry.delete({ where: { id } });
+    await dropIfUnused(user.agencyId, e.contactId);
     await recordAudit(user, { action: "enquiry.delete", summary: "Deleted an enquiry" });
   }
   revalidatePath("/reception");

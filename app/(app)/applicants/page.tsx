@@ -7,6 +7,7 @@ import { street } from "@/components/PropertyCard";
 import { EmptyState, buttonClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { onAListing } from "@/lib/listing-applicants";
 import { money } from "@/lib/matching";
 import { STAGES, STAGE_TITLES, stageOf, type Stage } from "@/lib/pipeline";
 import { cn } from "@/lib/utils";
@@ -22,8 +23,10 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   const { stage: only, view, deleted, error } = await searchParams;
   const now = new Date();
+  const mine = { agencyId: user.agencyId, status: { not: "ARCHIVED" } };
+  const elsewhere = await prisma.applicant.count({ where: { ...mine, NOT: onAListing } });
   const applicants = await prisma.applicant.findMany({
-    where: { agencyId: user.agencyId, status: { not: "ARCHIVED" } },
+    where: { ...mine, ...onAListing },
     include: { viewings: { where: { status: { in: ["BOOKED", "DONE", "NO_SHOW"] } }, include: { property: true }, orderBy: { startAt: "desc" } } },
     orderBy: { updatedAt: "desc" },
   });
@@ -94,7 +97,7 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
               </section>
             ))}
           </div>
-          </> : <ByListing agencyId={user.agencyId} applicants={applicants} />}
+          </> : <ByListing agencyId={user.agencyId} elsewhere={elsewhere} />}
         </>
       )}
     </>

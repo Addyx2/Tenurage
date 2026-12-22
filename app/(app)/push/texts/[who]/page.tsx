@@ -44,8 +44,8 @@ export default async function ConversationPage({ params, searchParams }: { param
       {ringing ? <Refresh /> : null}
       <Link href="/push/texts" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> All conversations</Link>
       <div>
-        <h2 className="flex flex-wrap items-center gap-2 font-display text-lg font-bold text-slate-900">{p.kind === "applicant" ? <Link href={`/applicants/${p.id}`} className="hover:text-brand-700">{p.name}</Link> : p.name}{stopped ? <Badge tone="slate">Texted STOP</Badge> : null}</h2>
-        <p className="text-sm text-slate-500">{[p.role, p.phone ? displayPhone(p.phone) : "No phone number"].filter((x, i, all) => x !== p.name && all.indexOf(x) === i).join(" · ")}</p>
+        <h2 className="flex flex-wrap items-center gap-2 font-display text-lg font-bold text-slate-900">{p.kind === "applicant" ? <Link href={`/applicants/${p.id}`} className="hover:text-brand-700">{p.name}</Link> : p.directory ? <Link href={`/directory/${p.directory}`} className="hover:text-brand-700">{p.name}</Link> : p.name}{stopped ? <Badge tone="slate">Texted STOP</Badge> : null}</h2>
+        <p className="text-sm text-slate-500">{[p.role, p.phone ? displayPhone(p.phone) : "No phone number"].filter((x, i, all) => x !== p.name && all.indexOf(x) === i).join(" · ")}{p.kind === "other" && !p.directory ? <> · <Link href={`/directory/new?${new URLSearchParams({ phone: p.phone ?? "", name: p.first })}`} className="font-medium text-slate-900 underline">Add to the Directory</Link></> : null}</p>
       </div>
       <Card className="space-y-2 p-4">
         {items.length === 0 ? <p className="text-sm text-slate-500">No texts or calls yet.</p> : null}

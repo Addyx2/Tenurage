@@ -7,12 +7,13 @@ import { buttonClass, inputClass, labelClass } from "@/components/ui";
 import { saveApplicantAction, type FormState } from "./actions";
 
 /** Adds an applicant for a listing, or edits one when `id` is given. What was typed is kept when something needs fixing. */
-export function ApplicantForm({ id, enquiryId, listings = [], initial = {} }: { id?: string; enquiryId?: string; listings?: { id: string; label: string }[]; initial?: Record<string, string> }) {
+export function ApplicantForm({ id, enquiryId, contactId, listings = [], initial = {} }: { id?: string; enquiryId?: string; contactId?: string; listings?: { id: string; label: string }[]; initial?: Record<string, string> }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveApplicantAction, {});
   const v = (name: string, otherwise = "") => state.values?.[name] ?? initial[name] ?? otherwise;
   return (
     <form action={action} key={state.attempt} className="grid gap-4 sm:grid-cols-2">
       {id ? <input type="hidden" name="recordId" value={id} /> : null}
+      {contactId ? <input type="hidden" name="contactId" value={contactId} /> : null}
       {enquiryId ? <input type="hidden" name="enquiryId" value={enquiryId} /> : null}
       {id ? null : (
         <div className="sm:col-span-2"><label className={labelClass} htmlFor="listingId">Listing</label><select id="listingId" name="listingId" required defaultValue={v("listingId")} className={`mt-1 ${inputClass}`}><option value="" disabled>Choose the listing they&apos;re interested in</option>{listings.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select></div>

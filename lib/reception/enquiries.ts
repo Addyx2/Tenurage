@@ -2,6 +2,7 @@ import type { Enquiry } from "@prisma/client";
 
 import { aiAvailable } from "@/lib/ai";
 import { prisma } from "@/lib/db";
+import { recognise } from "@/lib/directory/contacts";
 import { sendEmail } from "@/lib/email";
 import { displayPhone, toE164 } from "@/lib/integrations/phone";
 import { sendAndKeep, stoppedTextsAt, textApplicant, type SmsResult } from "@/lib/linkbot/sms";
@@ -29,6 +30,9 @@ export const SOURCE_LABEL = {
 } as const;
 export type Source = keyof typeof SOURCE_LABEL;
 export const sourceLabel = (s: string) => SOURCE_LABEL[s as Source] ?? "Other";
+
+/** Where the Directory says someone's details came from. */
+const DETAILS_FROM: Record<Source, string> = { ...SOURCE_LABEL, linkbot: "Swarmp Push" };
 
 const MAX_MESSAGE = 4000;
 
@@ -58,11 +62,13 @@ export async function receiveEnquiry(agencyId: string, e: NewEnquiry): Promise<E
     prisma.property.findMany({ where: { agencyId, status: { not: "WITHDRAWN" } }, select: { id: true, address: true } }),
   ]);
   const t = triage(message, e.kind);
+  const said = e.name?.trim().slice(0, 120) ?? "";
+  const known = applicant ? { contactId: null, name: said || `${applicant.firstName} ${applicant.lastName}` } : await recognise(agencyId, { name: said, phone, email, source: DETAILS_FROM[e.source], kind: t.kind });
   const data = {
     agencyId,
     source: e.source,
     externalId: e.externalId || null,
-    name: e.name?.trim().slice(0, 120) || (applicant ? `${applicant.firstName} ${applicant.lastName}` : ""),
+    name: known.name.slice(0, 120),
     phone: phone ?? applicant?.phone ?? null,
     email: email ?? applicant?.email ?? null,
     message,
@@ -71,6 +77,7 @@ export async function receiveEnquiry(agencyId: string, e: NewEnquiry): Promise<E
     pick: t.pick,
     pickReason: t.reason,
     applicantId: applicant?.id ?? null,
+    contactId: known.contactId,
     propertyId: propertyMentioned(message, properties)?.id ?? null,
   };
   try {
