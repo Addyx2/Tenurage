@@ -22,8 +22,8 @@ export async function saveApplicantAction(prev: FormState, form: FormData): Prom
   const values = Object.fromEntries([...form].map(([k, v]) => [k, String(v)]));
   const r = await saveApplicant(user, values);
   if (!r.ok) return { error: r.error, values, attempt: (prev.attempt ?? 0) + 1 };
-  if (values.listingId && !values.recordId) redirect(`/listings/${encodeURIComponent(values.listingId)}/applicants`);
-  redirect(values.enquiryId && !values.recordId ? `/reception/${values.enquiryId}` : `/applicants/${r.id}`);
+  if (values.recordId) redirect(`/applicants/${r.id}`);
+  redirect(values.enquiryId ? `/reception/${values.enquiryId}` : `/listings/${encodeURIComponent(values.listingId ?? "")}/applicants`);
 }
 
 export async function setApplicantStatusAction(form: FormData): Promise<void> {
@@ -47,12 +47,14 @@ export async function setApplicantStageAction(form: FormData): Promise<void> {
   revalidatePath("/applicants");
 }
 
-/** Puts an applicant on a listing, or takes off one the office put there. */
+/** Puts an applicant on a listing, or takes off one the office put there, then goes back to where it was pressed. */
 export async function setOnListingAction(form: FormData): Promise<void> {
   const user = await requireUser();
+  const applicantId = String(form.get("applicantId") ?? "");
   const propertyId = String(form.get("propertyId") ?? "");
-  const r = await setOnListing(user, propertyId, String(form.get("applicantId") ?? ""), form.get("on") === "yes");
-  const page = `/listings/${encodeURIComponent(propertyId)}/applicants`;
+  const r = await setOnListing(user, propertyId, applicantId, form.get("on") === "yes");
+  const back = form.get("back");
+  const page = back === "applicant" ? `/applicants/${encodeURIComponent(applicantId)}` : back === "applicants" ? "/applicants" : `/listings/${encodeURIComponent(propertyId)}/applicants`;
   if (!r.ok) redirect(`${page}?error=${encodeURIComponent(r.error)}`);
   revalidatePath(page);
   redirect(page);
