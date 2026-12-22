@@ -131,6 +131,21 @@ async function main() {
     await prisma.repair.create({ data: { agencyId: agency.id, ...data, notes: { create: { body: note, byName: "Alex Morgan", createdAt: data.createdAt } } } });
   }
 
+  // Assets: a home with most of its things recorded, one with a gap to fill, and the insurance to set beside them.
+  const seen = { priceSource: "search", priceShop: "Example Shop", priceUrl: "https://shop.example/product", priceCheckedAt: at(-9, 11) };
+  const boiler = await prisma.asset.create({ data: { agencyId: agency.id, propertyId: ashley!.id, name: "Combi boiler", category: "system", fixed: true, room: "Kitchen", brand: "Example Heating", model: "Compact 30", serial: "EH30-114872", condition: "Good", boughtOn: on(-1500), serviceDueOn: on(30), warrantyUntil: on(326), lifeYears: 12, lifeFrom: "Alex Morgan", details: "30 kW, runs on mains gas. The maker asks for a service every year to keep the guarantee.", pricePence: 124900, priceTitle: "Example Heating Compact 30 combi boiler", ...seen, notes: { create: { body: "Recorded.", byName: "Alex Morgan" } } } });
+  await prisma.repair.updateMany({ where: { agencyId: agency.id, title: "No heating or hot water" }, data: { assetId: boiler.id } });
+  for (const a of [
+    { name: "Washing machine", category: "appliance", room: "Kitchen", brand: "Example Home", model: "WM700", serial: "7730021", condition: "Good", boughtOn: on(-900), warrantyUntil: on(-170), pricePence: 34999, priceTitle: "Example Home WM700 7kg washing machine", ...seen },
+    { name: "Electric oven", category: "appliance", fixed: true, room: "Kitchen", brand: "Example Home", condition: "Worn door seal", boughtOn: on(-2900), pricePence: 27900, priceTitle: "Example Home built-in oven", ...seen },
+    { name: "Fridge freezer", category: "appliance", room: "Kitchen", boughtOn: on(-300), warrantyUntil: on(65) },
+    { name: "Wool carpet", category: "soft", room: "Living room", condition: "Small stain by the door", boughtOn: on(-1100), pricePence: 82000, priceSource: "receipt" },
+    { name: "Curtains", category: "soft", room: "Living room", quantity: 2, boughtOn: on(-1100), pricePence: 9500, priceSource: "typed" },
+    { name: "Double bed and mattress", category: "furniture", room: "Bedroom 1", condition: "Good", boughtOn: on(-500), pricePence: 59900, ...seen, priceTitle: "Double bed with pocket sprung mattress" },
+  ]) await prisma.asset.create({ data: { agencyId: agency.id, propertyId: ashley!.id, ...a, notes: { create: { body: "Recorded.", byName: "Alex Morgan" } } } });
+  await prisma.asset.create({ data: { agencyId: agency.id, propertyId: whiteladies!.id, name: "Extractor fan", category: "fixture", fixed: true, room: "Bathroom", notes: { create: { body: "Recorded.", byName: "Alex Morgan" } } } });
+  await prisma.propertyCover.create({ data: { agencyId: agency.id, propertyId: ashley!.id, insurer: "Example Mutual", policyNumber: "LL-204418", contentsPence: 150000, buildingsPence: 31000000, renewsOn: on(48) } });
+
   // Legals: a tenancy with everything done and a rent increase on its way, and one with gaps.
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: ashley!.id, tenants: "Grace Lin and Owen Price", phone: "+447700900203", rent: 1850, startOn: on(-500), rightToRentOn: on(-510), termsOn: new Date("2026-05-12T00:00:00Z"), depositPence: 213400, depositOn: on(-505), protectedOn: on(-490), depositScheme: "DPS 88213", depositInfoOn: on(-490), notices: { create: { agencyId: agency.id, kind: "RENT", newRent: 1925, servedOn: on(-20), effectiveOn: on(52) } } } });
   await prisma.tenancy.create({ data: { agencyId: agency.id, propertyId: whiteladies!.id, tenants: "Noor Aziz", phone: "+447700900204", rent: 1100, startOn: on(9), rightToRentOn: on(-3), rightToRentUntil: on(400), depositPence: 126900, depositOn: on(-4) } });

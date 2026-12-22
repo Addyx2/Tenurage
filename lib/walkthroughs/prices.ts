@@ -46,6 +46,25 @@ export async function searchPrices(query: string): Promise<{ ok: true; prices: F
   }
 }
 
+export interface WebResult {
+  title: string;
+  url: string;
+  says: string;
+}
+/** Google, through SerpApi, for what's written about a product. Empty when nothing came up, null when it couldn't be asked. */
+export async function searchWeb(query: string): Promise<WebResult[] | null> {
+  if (!searchReady()) return null;
+  try {
+    const r = await fetch(`${process.env.SERPAPI_URL || "https://serpapi.com"}/search.json?${new URLSearchParams({ engine: "google", q: query.slice(0, 200), gl: "uk", hl: "en", api_key: process.env.SERPAPI_KEY! })}`, { signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error(`It answered ${r.status}`);
+    const data = (await r.json()) as { organic_results?: { title?: string; link?: string; snippet?: string }[] };
+    return (data.organic_results ?? []).flatMap((x) => (x.title && x.link?.startsWith("https://") ? [{ title: x.title, url: x.link, says: x.snippet ?? "" }] : [])).slice(0, 8);
+  } catch (error) {
+    console.error("web search:", String(error).replace(/api_key=[^&\s]+/g, "api_key=…").slice(0, 200));
+    return null;
+  }
+}
+
 // The choices go to the browser and one comes back, so each is signed: a price
 // can't be changed on the way and still say it was checked.
 

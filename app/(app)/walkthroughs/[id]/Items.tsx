@@ -1,15 +1,16 @@
 "use client";
 
-import { Check, ExternalLink, Search, Sparkles } from "lucide-react";
+import { Check, ExternalLink, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 
-import { DocumentField } from "@/components/files/DocumentField";
+import { PriceForm } from "@/components/PriceForm";
 import { aiButtonClass, Badge, buttonClass, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import type { FormState } from "@/lib/form-state";
 import { poundsLabel } from "@/lib/pounds";
-import { CATEGORIES, CONDITIONS, priceSource } from "@/lib/walkthroughs/rules";
+import { CATEGORIES, CONDITIONS, priceSource, sameName } from "@/lib/walkthroughs/rules";
 
-import { confirmItemsAction, deleteItemAction, priceAction, recogniseAction, saveItemAction, type PriceState } from "../actions";
+import { confirmItemsAction, deleteItemAction, priceAction, recogniseAction, saveItemAction, seenHereAction } from "../actions";
 
 export interface ItemRow {
   id: string;
@@ -30,6 +31,15 @@ export interface ItemRow {
   priceShop: string | null;
   /** The day it was seen, in words. */
   priceSeen: string | null;
+  /** The same thing in Assets. */
+  assetHref: string | null;
+}
+/** Something in Assets this walkthrough hasn't recorded. */
+export interface Unseen {
+  id: string;
+  name: string;
+  about: string;
+  room: string;
 }
 type Room = { id: string; name: string };
 
@@ -48,7 +58,7 @@ function Picture({ item }: { item: ItemRow }) {
   );
 }
 
-export function Items({ walkthroughId, rooms, items, open, canName, canSearch }: { walkthroughId: string; rooms: Room[]; items: ItemRow[]; open: boolean; canName: boolean; canSearch: boolean }) {
+export function Items({ walkthroughId, rooms, items, unseen, open, canName, canSearch }: { walkthroughId: string; rooms: Room[]; items: ItemRow[]; unseen: Unseen[]; open: boolean; canName: boolean; canSearch: boolean }) {
   const suggested = items.filter((i) => i.status === "SUGGESTED").length;
   return (
     <div>
@@ -75,6 +85,23 @@ export function Items({ walkthroughId, rooms, items, open, canName, canSearch }:
           </section>
         );
       })}
+      {open && rooms.length && unseen.length ? (
+        <details className="mt-5 border-t border-slate-200 pt-4">
+          <summary className="w-fit cursor-pointer text-sm font-medium">In Assets, not recorded here yet <span className="tabular font-normal text-slate-500">{unseen.length}</span></summary>
+          <ul className="mt-2">
+            {unseen.map((a) => (
+              <li key={a.id} className="border-t border-slate-200 py-3 first:border-t-0">
+                <form action={seenHereAction} className="flex flex-wrap items-center gap-2 text-sm">
+                  <input type="hidden" name="walkthroughId" value={walkthroughId} /><input type="hidden" name="assetId" value={a.id} />
+                  <span className="min-w-0 flex-1 basis-48"><span className="block break-words font-medium">{a.name}</span>{a.about ? <span className="block break-words text-slate-500">{a.about}</span> : null}</span>
+                  <select name="roomId" aria-label={`Room ${a.name} is in`} defaultValue={rooms.find((r) => sameName(r.name, a.room))?.id ?? rooms[0]!.id} className={`${inputClass} w-auto py-1.5`}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
+                  <button className={`${subtleButtonClass} py-1.5`}>It&apos;s here</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {open && rooms.length ? (
         <details className="mt-5 border-t border-slate-200 pt-4">
           <summary className="w-fit cursor-pointer text-sm font-medium">Add an item yourself</summary>
@@ -120,6 +147,7 @@ function Row({ item: i, walkthroughId, rooms, open, canSearch }: { item: ItemRow
             </p>
           ) : null}
           {source?.checked && i.priceTitle ? <p className="mt-1 break-words text-xs text-slate-500">Priced as &ldquo;{i.priceTitle}&rdquo;</p> : null}
+          {i.assetHref ? <p className="mt-1 text-xs"><Link href={i.assetHref} className="text-slate-500 underline hover:text-slate-900">In Assets</Link></p> : null}
           {open ? (
             <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
               {i.status === "SUGGESTED" ? <form action={confirmItemsAction}><input type="hidden" name="walkthroughId" value={walkthroughId} /><input type="hidden" name="itemId" value={i.id} /><button className="inline-flex items-center gap-1 text-xs font-medium text-ai-700 hover:underline"><Check className="h-3.5 w-3.5" aria-hidden="true" /> Confirm</button></form> : null}
@@ -131,7 +159,7 @@ function Row({ item: i, walkthroughId, rooms, open, canSearch }: { item: ItemRow
         </div>
       </div>
       {editing === "details" ? <div className="mt-3 rounded-xl bg-slate-50 p-4"><ItemForm walkthroughId={walkthroughId} rooms={rooms} item={i} done={() => setEditing("")} /></div> : null}
-      {editing === "price" ? <div className="mt-3 rounded-xl bg-slate-50 p-4"><PriceForm item={i} canSearch={canSearch} done={() => setEditing("")} /></div> : null}
+      {editing === "price" ? <div className="mt-3 rounded-xl bg-slate-50 p-4"><PriceForm item={i} canSearch={canSearch} save={priceAction} done={() => setEditing("")} /></div> : null}
     </li>
   );
 }
@@ -156,50 +184,5 @@ function ItemForm({ walkthroughId, rooms, item, done }: { walkthroughId: string;
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
       <div className="sm:col-span-2"><button disabled={pending} className={buttonClass}>{pending ? "Saving…" : item ? "Save" : "Add the item"}</button></div>
     </form>
-  );
-}
-
-function PriceForm({ item, canSearch, done }: { item: ItemRow; canSearch: boolean; done: () => void }) {
-  const [state, action, pending] = useActionState<PriceState, FormData>(priceAction, {});
-  useEffect(() => { if (state.saved) done(); }, [state.saved, done]);
-  const at = (name: string) => `${item.id}-${name}`;
-  const v = (name: string, otherwise: string) => state.values?.[name] ?? otherwise;
-  const typed = item.priceSource === "typed" || item.priceSource === "receipt";
-  return (
-    <div className="grid gap-5" key={state.attempt}>
-      {canSearch ? (
-        <form action={action}>
-          <input type="hidden" name="itemId" value={item.id} />
-          <label className={labelClass} htmlFor={at("query")}>Search shops</label>
-          <div className="mt-1 flex gap-2"><input id={at("query")} name="query" required maxLength={200} defaultValue={v("query", [item.brand, item.model, item.name].filter(Boolean).join(" "))} className={`${inputClass} min-w-0 flex-1`} /><button name="do" value="search" disabled={pending} className={subtleButtonClass}><Search className="h-4 w-4" aria-hidden="true" /> {pending ? "Looking…" : "Search"}</button></div>
-          {state.choices ? (
-            <ul aria-label="Prices found" className="mt-3 rounded-xl border border-slate-200 bg-white">
-              {state.choices.map((c) => (
-                <li key={c.token} className="flex items-center gap-3 border-t border-slate-200 px-3 py-2.5 text-sm first:border-t-0">
-                  <span className="min-w-0 flex-1"><a href={c.url} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline">{c.title}</a><span className="text-xs text-slate-500">{c.shop}</span></span>
-                  <span className="tabular font-semibold">{poundsLabel(c.pence)}</span>
-                  <button name="do" value={`choose:${c.token}`} formNoValidate disabled={pending} className={`${subtleButtonClass} px-3 py-1.5`}>Use</button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </form>
-      ) : null}
-      <form action={action}>
-        <input type="hidden" name="itemId" value={item.id} />
-        <label className={labelClass} htmlFor={at("address")}>{canSearch ? "Or check a shop's page" : "Check a shop's page"}</label>
-        <div className="mt-1 flex gap-2"><input id={at("address")} name="address" type="url" required placeholder="https://…" defaultValue={v("address", "")} className={`${inputClass} min-w-0 flex-1`} /><button name="do" value="shop" disabled={pending} className={subtleButtonClass}>{pending ? "Checking…" : "Check"}</button></div>
-        <p className="mt-1 text-xs text-slate-500">Paste the page for the same product. Tenurage opens it and records the price, the shop and the day.</p>
-      </form>
-      <form action={action} className="border-t border-slate-200 pt-4">
-        <input type="hidden" name="itemId" value={item.id} />
-        <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
-          <div><label className={labelClass} htmlFor={at("price")}>Or type it, for one</label><input id={at("price")} name="price" inputMode="decimal" placeholder="349.99" defaultValue={v("price", typed && item.pricePence !== null ? (item.pricePence / 100).toFixed(2) : "")} className={`mt-1 ${inputClass}`} /></div>
-          <DocumentField label="Receipt (optional)" initial={item.priceSource === "receipt" ? (item.priceUrl ?? "") : ""} source="upload" />
-        </div>
-        <button name="do" value="typed" disabled={pending} className={`${subtleButtonClass} mt-3`}>Save this price</button>
-      </form>
-      {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-    </div>
   );
 }

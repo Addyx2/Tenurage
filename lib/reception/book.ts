@@ -1,3 +1,4 @@
+import { aboutAsset } from "@/lib/assets/match";
 import { prisma } from "@/lib/db";
 import { slotLabel } from "@/lib/linkbot/campaign";
 import { applicantByPhone, OPT_WORD } from "@/lib/linkbot/sms";
@@ -80,10 +81,12 @@ export async function bookRepair(c: Caller, r: { title: string; details: string;
   }
   if (await prisma.repair.findFirst({ where: { agencyId: c.agencyId, enquiryId: c.enquiryId }, select: { id: true } })) return no("This repair is already logged. Hand it over if something has changed.");
   const label = visitAt ? slotLabel(visitAt) : null;
+  // So whoever goes knows what it is: only when one thing on record fits what they said.
+  const asset = aboutAsset(r.title, await prisma.asset.findMany({ where: { agencyId: c.agencyId, propertyId: home.property.id, status: "HERE" }, select: { id: true, name: true } }));
   const repair = await prisma.repair.create({
     data: {
-      agencyId: c.agencyId, propertyId: home.property.id, title: r.title, details: r.details, urgency: r.urgent ? "URGENT" : "ROUTINE", reporterName: home.tenants.slice(0, 120), reporterPhone: c.phone, reporterEmail: c.email, visitAt, enquiryId: c.enquiryId,
-      notes: { create: { byName: "Swarmp", body: `Logged from Reception.${label ? ` Visit booked for ${label}.` : ""}` } },
+      agencyId: c.agencyId, propertyId: home.property.id, title: r.title, details: r.details, urgency: r.urgent ? "URGENT" : "ROUTINE", reporterName: home.tenants.slice(0, 120), reporterPhone: c.phone, reporterEmail: c.email, visitAt, enquiryId: c.enquiryId, assetId: asset?.id,
+      notes: { create: { byName: "Swarmp", body: `Logged from Reception.${label ? ` Visit booked for ${label}.` : ""}${asset ? ` It sounds like the ${asset.name} in Assets.` : ""}` } },
     },
   });
   await prisma.enquiry.updateMany({ where: { id: c.enquiryId }, data: { propertyId: home.property.id } });

@@ -17,6 +17,7 @@ export const SPENT_ON = {
   reception: "Answering enquiries",
   docs: "Writing and reading documents",
   walkthroughs: "Walkthroughs",
+  assets: "Looking up and pricing assets",
   texts: "Texts",
   calls: "Calls",
 } as const;

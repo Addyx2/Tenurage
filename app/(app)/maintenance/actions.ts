@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 import { failed, formValues, type FormState } from "@/lib/form-state";
 import { addRepairNote, arrangeRepair, closeRepair, reopenRepair, saveRepair } from "@/lib/maintenance/store";
 
@@ -19,6 +20,13 @@ export async function saveRepairAction(prev: FormState, form: FormData): Promise
 function back(id: string, error?: string): never {
   revalidatePath("/maintenance");
   redirect(`/maintenance/${id}${error ? `?error=${encodeURIComponent(error)}` : ""}`);
+}
+
+/** What's recorded at a property, to say which of it needs fixing. `keep` is the one already chosen, even if it has gone since. */
+export async function assetsAt(propertyId: string, keep = ""): Promise<{ id: string; name: string }[]> {
+  const user = await requireUser();
+  const rows = await prisma.asset.findMany({ where: { agencyId: user.agencyId, propertyId: String(propertyId), OR: [{ status: "HERE" }, { id: String(keep) }] }, select: { id: true, name: true, room: true, brand: true }, orderBy: { name: "asc" } });
+  return rows.map((a) => ({ id: a.id, name: [[a.brand, a.name].filter(Boolean).join(" "), a.room].filter(Boolean).join(", ") }));
 }
 
 /** Who does the work, and when they visit. */

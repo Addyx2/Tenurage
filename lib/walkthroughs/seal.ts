@@ -27,7 +27,8 @@ export async function sealOf(id: string): Promise<string> {
         orderBy: { id: "asc" },
         select: { id: true, name: true, position: true, plan: true, startedAt: true, doneAt: true, fit: true, corners: true, cameraHeight: true, ceiling: true, doors: true, photos: { orderBy: { id: "asc" }, omit: { roomId: true } } },
       },
-      items: { orderBy: { id: "asc" }, omit: { updatedAt: true } },
+      // What it is in Assets is decided later, and isn't part of what was recorded.
+      items: { orderBy: { id: "asc" }, omit: { updatedAt: true, assetId: true, notAsset: true } },
     },
   });
   return createHash("sha256").update(`tenurage-walkthrough-1\n${plain(w)}`).digest("hex");

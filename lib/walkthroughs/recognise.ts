@@ -1,4 +1,6 @@
 import { aiAvailable, aiTurn, OutOfCredits, type Part, type Tool } from "@/lib/ai";
+import { sameThing } from "@/lib/assets/match";
+import { factsOf, notSeenYet } from "@/lib/assets/walkthroughs";
 import { prisma } from "@/lib/db";
 import { readFile } from "@/lib/files/store";
 import { int, oneOf, optional, shape, str } from "@/lib/schema";
@@ -29,7 +31,10 @@ export async function recogniseRoom(agencyId: string, roomId: string): Promise<{
   const content: Part[] = looking.flatMap((p, i): Part[] => (read[i] ? [{ type: "text", text: `Photo ${i + 1}${p.shot === -1 ? " (a close-up)" : ""}:` }, { type: "file", name: `photo-${i + 1}.jpg`, mediaType: "image/jpeg", data: read[i]!.bytes }] : []));
   if (!content.length) return { ok: false, error: "The photos couldn't be opened. Try again." };
   const known = room.items.filter((i) => i.status === "CONFIRMED").map((i) => i.name);
-  content.push({ type: "text", text: `These are all of one room, the ${room.name}, going round it.${known.length ? ` Already recorded, so leave out: ${known.join("; ")}.` : ""} Record what's in it.` });
+  // What Assets says is here helps Swarmp recognise it. It's still only recorded if the photos show it.
+  const kept = (await notSeenYet(agencyId, room.walkthroughId)).slice(0, 80);
+  const expected = kept.length ? ` Known to be at this property, by number: ${kept.map((a, i) => `${i + 1}. ${[a.brand, a.model, a.name].filter(Boolean).join(" ")}${a.room ? ` (${a.room})` : ""}`).join("; ")}. Give the number only when a photo shows that very thing; it may have moved, changed or gone.` : "";
+  content.push({ type: "text", text: `These are all of one room, the ${room.name}, going round it.${known.length ? ` Already recorded, so leave out: ${known.join("; ")}.` : ""}${expected} Record what's in it.` });
 
   const found: Parameters<typeof prisma.walkthroughItem.createMany>[0] = { data: [] };
   const items = found.data as Extract<typeof found.data, unknown[]>;
@@ -46,6 +51,7 @@ export async function recogniseRoom(agencyId: string, roomId: string): Promise<{
         model: optional(str("The model, only if it can be read", 80)),
         condition: optional(str("Marks, wear or damage that can be seen. Leave out if there's nothing to say.", 200)),
         quantity: optional(int("How many the same", 1, 100)),
+        known: optional(int("Its number, if it's one known to be at this property", 1, 80)),
         left: place("Its left edge"), top: place("Its top edge"), right: place("Its right edge"), bottom: place("Its bottom edge"),
       }),
       run: async (i) => {
@@ -53,7 +59,12 @@ export async function recogniseRoom(agencyId: string, roomId: string): Promise<{
         if (!photo) return { error: "There's no photo with that number." };
         if (items.length >= MOST_ITEMS) return { error: "That's enough items for one room." };
         const [x, y, r, b] = [i.left, i.top, i.right, i.bottom].map(Number) as [number, number, number, number];
-        items.push({ walkthroughId: room.walkthroughId, roomId, photoId: photo.id, name: String(i.name), category: isCategory(String(i.category)) ? String(i.category) : "other", brand: String(i.brand ?? ""), model: String(i.model ?? ""), condition: String(i.condition ?? ""), quantity: Number(i.quantity ?? 1), box: r > x && b > y ? [x, y, r - x, b - y] : undefined, status: "SUGGESTED" });
+        const seen = { brand: String(i.brand ?? ""), model: String(i.model ?? "") };
+        const used = new Set(items.map((x) => x.assetId).filter((x): x is string => !!x));
+        // A make or model that disagrees with the photo means it isn't that one.
+        const picked = kept[Number(i.known ?? 0) - 1];
+        const asset = picked ? sameThing({ name: picked.name, room: picked.room, ...seen }, [picked], used) : null;
+        items.push({ walkthroughId: room.walkthroughId, roomId, photoId: photo.id, name: String(i.name), category: isCategory(String(i.category)) ? String(i.category) : "other", ...seen, ...(asset ? { ...factsOf(asset), assetId: asset.id } : {}), condition: String(i.condition ?? ""), quantity: Number(i.quantity ?? 1), box: r > x && b > y ? [x, y, r - x, b - y] : undefined, status: "SUGGESTED" });
         return { recorded: true };
       },
     },

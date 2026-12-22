@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import type { Prisma } from "@prisma/client";
 
+import { noteCondition } from "@/lib/assets/walkthroughs";
 import { recordAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -138,6 +139,8 @@ export async function lockWalkthrough(user: Person, id: string): Promise<Saved> 
   const seal = await sealOf(id);
   await prisma.walkthrough.update({ where: { id }, data: { seal } });
   await recordAudit(user, { action: "walkthrough.lock", summary: `Locked the ${kindLabel(w.kind).toLowerCase()} of ${w.property.address}`, targetType: "walkthrough", targetId: id, metadata: { seal } });
+  // The record is finished either way; this only tells Assets about it.
+  await noteCondition(user, id).catch((error) => console.error("assets: couldn't note a walkthrough", id, error));
   return { ok: true, id };
 }
 

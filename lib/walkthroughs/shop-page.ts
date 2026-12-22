@@ -62,28 +62,48 @@ export function shopAddress(raw: string): URL | null {
   }
 }
 
+type Opened = { page: Got; url: URL } | "moved" | null;
+/** Opens a page, following it if it has moved. "moved" when that leads somewhere it can't go, null when it goes round in circles. */
+async function open(url: URL, fetchPage: (url: URL) => Promise<Got>): Promise<Opened> {
+  for (let hop = 0; hop < 4; hop++) {
+    const page = await fetchPage(url);
+    if (!(page.status >= 300 && page.status < 400 && page.location)) return { page, url };
+    const next = shopAddress(new URL(page.location, url).toString());
+    if (!next) return "moved";
+    url = next;
+  }
+  return null;
+}
+
 export async function readShopPage(raw: string, fetchPage: (url: URL) => Promise<Got> = get): Promise<ShopAnswer> {
-  let url = shopAddress(raw);
-  if (!url) return { ok: false, error: "Paste the full address of the product's page, starting with https://." };
+  const start = shopAddress(raw);
+  if (!start) return { ok: false, error: "Paste the full address of the product's page, starting with https://." };
   const BLOCKED = "The shop wouldn't let Tenurage read that page. Try another shop's page, or type the price below.";
   try {
-    for (let hop = 0; hop < 4; hop++) {
-      const page = await fetchPage(url);
-      if (page.status >= 300 && page.status < 400 && page.location) {
-        const next = shopAddress(new URL(page.location, url).toString());
-        if (!next) return { ok: false, error: BLOCKED };
-        url = next;
-        continue;
-      }
-      if (page.status !== 200) return { ok: false, error: page.status === 404 ? "That page isn't there any more." : BLOCKED };
-      const found = priceIn(page.html);
-      if (!found) return { ok: false, error: "There's no price in pounds on that page that Tenurage can be sure of. Check it's the page for one product, or type the price below." };
-      return { ok: true, price: { ...found, url: url.toString(), shop: found.shop || url.hostname.replace(/^www\./, "") } };
-    }
+    const got = await open(start, fetchPage);
+    if (!got || got === "moved") return { ok: false, error: BLOCKED };
+    const { page, url } = got;
+    if (page.status !== 200) return { ok: false, error: page.status === 404 ? "That page isn't there any more." : BLOCKED };
+    const found = priceIn(page.html);
+    if (!found) return { ok: false, error: "There's no price in pounds on that page that Tenurage can be sure of. Check it's the page for one product, or type the price below." };
+    return { ok: true, price: { ...found, url: url.toString(), shop: found.shop || url.hostname.replace(/^www\./, "") } };
   } catch (error) {
-    console.warn("shop page:", url.hostname, String(error).slice(0, 200));
+    console.warn("shop page:", start.hostname, String(error).slice(0, 200));
   }
   return { ok: false, error: BLOCKED };
+}
+
+/** The words on a public page, without its menus and scripts, or null when it can't be read. */
+export async function readWords(raw: string, fetchPage: (url: URL) => Promise<Got> = get): Promise<string | null> {
+  const start = shopAddress(raw);
+  if (!start) return null;
+  try {
+    const got = await open(start, fetchPage);
+    if (!got || got === "moved" || got.page.status !== 200) return null;
+    return text(got.page.html.replace(/<(script|style|nav|header|footer|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ")).slice(0, 12_000) || null;
+  } catch {
+    return null;
+  }
 }
 
 type Json = Record<string, unknown>;

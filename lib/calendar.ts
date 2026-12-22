@@ -18,6 +18,7 @@ export const CALENDAR_KINDS = {
   repair: { label: "Repair visits", dot: "bg-emerald-500" },
   legal: { label: "Legals", dot: "bg-violet-500" },
   deal: { label: "Offers", dot: "bg-rose-400" },
+  asset: { label: "Assets", dot: "bg-teal-500" },
 } as const;
 
 export type CalendarKind = keyof typeof CALENDAR_KINDS;
@@ -139,7 +140,31 @@ const deals: Source = async (agencyId, from, to) => {
   });
 };
 
-const SOURCES: Source[] = [viewings, events, compliance, repairs, legals, deals];
+/** Services due and guarantees ending on what's in each property, and its insurance renewing. */
+const assets: Source = async (agencyId, from, to) => {
+  // The columns are days, so a day either side covers the clocks; `within` is exact.
+  const near = { gte: toDate(londonDay(from))!, lte: toDate(londonDay(to))! };
+  const within = (d: Date | null) => {
+    const at = d && londonTime(day(d)!);
+    return at && at >= from && at < to ? at : null;
+  };
+  const [things, covers] = await Promise.all([
+    prisma.asset.findMany({ where: { agencyId, status: "HERE", OR: [{ serviceDueOn: near }, { warrantyUntil: near }] }, include: { property: { select: { address: true } } } }),
+    prisma.propertyCover.findMany({ where: { agencyId, renewsOn: near }, include: { property: { select: { address: true } } } }),
+  ]);
+  return [
+    ...things.flatMap((a) => ([["service", a.serviceDueOn, `${a.name}: service due`], ["guarantee", a.warrantyUntil, `${a.name}: guarantee ends`]] as const).flatMap(([what, on, title]): CalendarItem[] => {
+      const at = within(on);
+      return at ? [{ key: `asset-${what}-${a.id}`, kind: "asset", at, allDay: true, title, detail: street(a.property.address), href: `/properties/${a.propertyId}/assets/${a.id}` }] : [];
+    })),
+    ...covers.flatMap((c): CalendarItem[] => {
+      const at = within(c.renewsOn);
+      return at ? [{ key: `cover-${c.id}`, kind: "asset", at, allDay: true, title: "Insurance renews", detail: [street(c.property.address), c.insurer].filter(Boolean).join(" · "), href: `/properties/${c.propertyId}/assets#insurance` }] : [];
+    }),
+  ];
+};
+
+const SOURCES: Source[] = [viewings, events, compliance, repairs, legals, deals, assets];
 
 /** Everything dated in the agency between two instants, all-day items first within a day. */
 export async function calendarItems(agencyId: string, from: Date, to: Date): Promise<CalendarItem[]> {
