@@ -52,7 +52,7 @@ export interface MemberLinkState {
 /** A link for a team member who can't get in to choose a new password. Their old one works until they use it. */
 export async function memberLinkAction(_prev: MemberLinkState, form: FormData): Promise<MemberLinkState> {
   const user = await requireAdmin();
-  const member = await prisma.user.findFirst({ where: { id: String(form.get("id") ?? ""), agencyId: user.agencyId, deactivatedAt: null } });
+  const member = await prisma.user.findFirst({ where: { id: String(form.get("recordId") ?? ""), agencyId: user.agencyId, deactivatedAt: null } });
   if (!member) return { error: "They can't sign in at the moment." };
   const link = await resetLink(member, INVITE_HOURS);
   const { delivered } = await sendEmail({ to: member.email, subject: "Choose a new Tenurage password", text: `Hello ${member.firstName},\n\n${user.firstName} ${user.lastName} has sent you a link to choose a new Tenurage password. It works once, for 3 days:\n\n${link}` });
@@ -62,7 +62,7 @@ export async function memberLinkAction(_prev: MemberLinkState, form: FormData): 
 
 export async function updateMemberAction(form: FormData): Promise<void> {
   const user = await requireAdmin();
-  const id = String(form.get("id") ?? "");
+  const id = String(form.get("recordId") ?? "");
   const op = String(form.get("op") ?? "");
   const member = await prisma.user.findFirst({ where: { id, agencyId: user.agencyId } });
   if (!member) redirect("/settings");

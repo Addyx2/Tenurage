@@ -57,8 +57,11 @@ export async function askBotAction(form: FormData): Promise<void> {
 
 export async function decideProposalAction(form: FormData): Promise<void> {
   const user = await requireUser();
-  const id = String(form.get("id") ?? "");
-  const approve = form.get("decision") === "approve";
+  const id = String(form.get("recordId") ?? "");
+  const decision = form.get("decision");
+  // Anything but a clear answer leaves the change waiting, never declined.
+  if (decision !== "approve" && decision !== "decline") redirect("/swarmp");
+  const approve = decision === "approve";
   const msg = await prisma.botMessage.findFirst({ where: { id, userId: user.id, status: "pending" } });
   if (!msg?.proposal) redirect("/swarmp");
   const claimed = await prisma.botMessage.updateMany({ where: { id, status: "pending" }, data: { status: approve ? "approved" : "declined" } });

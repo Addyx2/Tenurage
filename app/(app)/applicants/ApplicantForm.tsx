@@ -12,7 +12,7 @@ export function ApplicantForm({ id, enquiryId, initial = {} }: { id?: string; en
   const v = (name: string, otherwise = "") => state.values?.[name] ?? initial[name] ?? otherwise;
   return (
     <form action={action} key={state.attempt} className="grid gap-4 sm:grid-cols-2">
-      {id ? <input type="hidden" name="id" value={id} /> : null}
+      {id ? <input type="hidden" name="recordId" value={id} /> : null}
       {enquiryId ? <input type="hidden" name="enquiryId" value={enquiryId} /> : null}
       <div><label className={labelClass} htmlFor="firstName">First name</label><input id="firstName" name="firstName" required defaultValue={v("firstName")} className={`mt-1 ${inputClass}`} /></div>
       <div><label className={labelClass} htmlFor="lastName">Last name</label><input id="lastName" name="lastName" required defaultValue={v("lastName")} className={`mt-1 ${inputClass}`} /></div>

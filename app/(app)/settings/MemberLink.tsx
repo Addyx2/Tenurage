@@ -10,7 +10,7 @@ export function MemberLink({ id }: { id: string }) {
   if (state.link) return <LinkBox link={state.link} note={state.emailed ? "Emailed to them too." : undefined} />;
   return (
     <form action={action}>
-      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="recordId" value={id} />
       <button disabled={pending} className="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:border-brand-300">{pending ? "Making…" : "Password link"}</button>
       {state.error ? <p role="alert" className="mt-1 text-xs text-red-700">{state.error}</p> : null}
     </form>

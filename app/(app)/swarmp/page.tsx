@@ -47,7 +47,7 @@ export default async function BotPage({ searchParams }: { searchParams: Promise<
                 <p className="mt-1 text-slate-900">{m.body}</p>
                 {m.status === "pending" ? (
                   <form action={decideProposalAction} className="mt-3 flex gap-2">
-                    <input type="hidden" name="id" value={m.id} />
+                    <input type="hidden" name="recordId" value={m.id} />
                     <button name="decision" value="approve" className={buttonClass}><Check className="h-4 w-4" /> Approve</button>
                     <button name="decision" value="decline" className={subtleButtonClass}><X className="h-4 w-4" /> Decline</button>
                   </form>
