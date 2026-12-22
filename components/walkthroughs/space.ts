@@ -16,6 +16,8 @@ export interface SpaceEvents {
   onError?: () => void;
   /** A tap that wasn't a drag: which way, in the room's own angles. */
   onTap?: (at: { yaw: number; pitch: number }) => void;
+  /** Someone turned or zoomed the view, rather than the page doing it. */
+  onLook?: () => void;
   /** After each picture is drawn, to move labels along with it. */
   onDraw?: () => void;
 }
@@ -312,6 +314,18 @@ export class Space {
     this.draw();
   }
 
+  /** Which way it faces, in the room's own angles, and how wide it sees. */
+  get looking() {
+    return { yaw: this.yaw - this.placeOf(this.current).turn, pitch: this.pitch, fov: this.camera.fov };
+  }
+  set looking({ yaw, pitch, fov }: { yaw: number; pitch: number; fov: number }) {
+    if (fov !== this.camera.fov) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.face(yaw, pitch);
+  }
+
   /** Where something in this direction is on the canvas, or null when it's out of sight. */
   onScreen(yaw: number, pitch: number): { x: number; y: number } | null {
     if (this.above) return null;
@@ -340,6 +354,7 @@ export class Space {
     const zoom = (by: number) => {
       this.camera.fov = Math.max(30, Math.min(90, this.camera.fov * by));
       this.resize();
+      this.events.onLook?.();
     };
     const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a!.x - b!.x, a!.y - b!.y); };
     on("pointerdown", (e) => {
@@ -360,6 +375,7 @@ export class Space {
       this.yaw += (e.clientX - was.x) * perPixel;
       this.pitch = Math.max(-85, Math.min(85, this.pitch + (e.clientY - was.y) * perPixel));
       this.draw();
+      this.events.onLook?.();
     });
     const up = (e: PointerEvent) => {
       if (!fingers.delete(e.pointerId) || this.above || fingers.size || travelled > 8 || e.type === "pointercancel") return;
@@ -382,6 +398,7 @@ export class Space {
       this.yaw += step[0]!;
       this.pitch = Math.max(-85, Math.min(85, this.pitch + step[1]!));
       this.draw();
+      this.events.onLook?.();
     });
     const lost = () => this.events.onError?.();
     c.addEventListener("webglcontextlost", lost);

@@ -11,7 +11,7 @@ import { liveOn } from "@/lib/legals/owners-store";
 import { stageOf, STAGES } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
 import { londonDay } from "@/lib/time";
-import { kindLabel } from "@/lib/walkthroughs/rules";
+import { kindLabel, signState } from "@/lib/walkthroughs/rules";
 
 const panel = "rounded-card border border-line bg-white p-5 md:p-7";
 const h2 = "text-lg font-semibold tracking-[-0.01em]";
@@ -36,7 +36,7 @@ export async function PropertyFeatures({ agencyId, propertyId, market }: { agenc
     prisma.deal.findMany({ where, orderBy: { createdAt: "desc" }, take: 6 }),
     market === "LET" ? prisma.tenancy.findMany({ where, orderBy: { startOn: "desc" }, take: 4 }) : [],
     prisma.repair.findMany({ where, orderBy: [{ status: "desc" }, { createdAt: "desc" }], take: 6 }),
-    prisma.walkthrough.findMany({ where, orderBy: { createdAt: "desc" }, take: 6 }),
+    prisma.walkthrough.findMany({ where, include: { signOffs: { select: { name: true, signedAt: true } } }, orderBy: { createdAt: "desc" }, take: 6 }),
   ]);
   return (
     <>
@@ -63,7 +63,7 @@ export async function PropertyFeatures({ agencyId, propertyId, market }: { agenc
         {repairs.map((r) => <li key={r.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/maintenance/${r.id}`} className={row}><span className="min-w-0 break-words font-medium group-hover:underline">{r.title}</span><Badge tone={r.status === "OPEN" ? "amber" : "slate"}>{STAGES[stageOf(r)]}</Badge></Link></li>)}
       </Panel>
       <Panel id="walkthroughs" title="Walkthroughs" add="Start" addHref={`/walkthroughs/new?property=${propertyId}`} empty="None yet.">
-        {walkthroughs.map((w) => <li key={w.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/walkthroughs/${w.id}`} className={row}><span className="font-medium group-hover:underline">{kindLabel(w.kind)}</span><span className="tabular text-slate-500">{dayLabel(londonDay(w.createdAt))}{w.status === "LOCKED" ? "" : ", not locked"}</span></Link></li>)}
+        {walkthroughs.map((w) => <li key={w.id} className="border-t border-slate-200 first:border-t-0"><Link href={`/walkthroughs/${w.id}`} className={row}><span className="font-medium group-hover:underline">{kindLabel(w.kind)}</span><span className="tabular text-slate-500">{dayLabel(londonDay(w.createdAt))}{w.status !== "LOCKED" ? ", not locked" : signState(w.signOffs) ? `, ${signState(w.signOffs)!.label}` : ""}</span></Link></li>)}
       </Panel>
     </>
   );

@@ -18,6 +18,7 @@ import { receptionChanges, receptionReads } from "@/lib/swarmp/actions/reception
 import { teamChanges } from "@/lib/swarmp/actions/team";
 import { teamlineChanges, teamlineReads } from "@/lib/swarmp/actions/teamline";
 import { viewingChanges, viewingReads } from "@/lib/swarmp/actions/viewings";
+import { walkthroughReads } from "@/lib/swarmp/actions/walkthroughs";
 
 export type { Change, OfficeCtx, Outcome };
 export { DRAFT_TOOL, FILE_TOOL, withApps, WRITE_TOOL };
@@ -59,7 +60,7 @@ const numbers: Tool<OfficeCtx> = {
   run: async (_i, ctx) => launchpadNumbers(ctx.agencyId),
 };
 
-export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads, ...appReads };
+export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads, ...walkthroughReads, ...appReads };
 
 export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...dispositionChanges, ...docChanges, ...fileChanges, ...teamlineChanges, ...teamChanges, ...appChanges };
 

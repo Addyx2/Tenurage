@@ -14,6 +14,7 @@ import { legalItems, noticeFacts, tenancyFacts } from "@/lib/legals/store";
 import { poundsLabel } from "@/lib/pounds";
 import { bool, date, id, int, oneOf, optional, shape, str } from "@/lib/schema";
 import { londonDay } from "@/lib/time";
+import { recordsOf } from "@/lib/walkthroughs/record";
 
 import { asValues, details, dayWords, done, from, over, refused, type Change, type OfficeCtx } from "../action";
 import { addressOf } from "./common";
@@ -80,17 +81,18 @@ export const legalReads: Record<string, Tool<OfficeCtx>> = {
     },
   },
   tenancy: {
-    description: "One tenancy in full: rent, deposit and its protection, paperwork and what's due, notices, who owns the property, and its agreements: the tenancy agreement, and the agency's own with the landlord. A fileId is the copy in Docs. Tenurage doesn't record when a tenancy agreement was signed, so never say when.",
+    description: "One tenancy in full: rent, deposit and its protection, paperwork and what's due, notices, who owns the property, and its agreements: the tenancy agreement, and the agency's own with the landlord. moveInRecords are the photographed records of the home as they moved in, and the day each tenant signed, or null. A fileId is the copy in Docs. Tenurage doesn't record when a tenancy agreement was signed, so never say when.",
     input: shape({ tenancyId: id("Tenancy id") }),
     run: async ({ tenancyId }, ctx) => {
       const t = await prisma.tenancy.findFirst({ where: { id: String(tenancyId), agencyId: ctx.agencyId }, include: { property: { select: { id: true, address: true, ownership: { include: { owners: { include: { landlord: { select: { name: true } } } } } }, agreements: { include: { landlord: { select: { name: true, kind: true } } }, orderBy: { startOn: "desc" } } } }, notices: { orderBy: { createdAt: "desc" } } } });
       if (!t) return { error: "Not found" };
       const f = tenancyFacts(t);
       const today = londonDay();
+      const moveInRecords = (await recordsOf(t)).filter((w) => w.kind === "move_in").map((w) => ({ walkthroughId: w.id, status: w.status === "LOCKED" ? "locked" : "not locked", page: `/walkthroughs/${w.id}`, tenants: w.signOffs.map((s) => ({ name: s.name, signedOn: s.signedAt && londonDay(s.signedAt) })) }));
       // The landlord's agreements that ran during this tenancy, not ones from before or after it.
       const during = t.property.agreements.filter((a) => (!t.endOn || a.startOn <= t.endOn) && (!a.endedOn || a.endedOn >= t.startOn));
       const agreements = [{ title: "Tenancy agreement", kind: "TENANCY", with: t.tenants, status: f.endOn && f.endOn < today ? "ended" : f.startOn > today ? "coming" : "current", startOn: f.startOn, endedOn: f.endOn, ...document(t.link) }, ...during.map((a) => agreementOf(a, today))];
-      return { agreements, landlords: t.property.ownership?.owners.map((o) => ({ landlordId: o.landlordId, name: o.landlord.name, share: percent(o.shareBp) })) ?? [], tenants: t.tenants, phone: t.phone, email: t.email, propertyId: t.property.id, address: t.property.address, ...f, depositPence: undefined, deposit: t.depositPence === null ? null : poundsLabel(t.depositPence), depositScheme: t.depositScheme, notes: t.notes, paperwork: tenancyItems(f, londonDay()).map((i) => ({ item: i.key, what: i.label, state: i.status.state, status: i.status.label })), notices: t.notices.map((n) => ({ noticeId: n.id, kind: n.kind, grounds: n.grounds, newRent: n.newRent, given: day(n.servedOn), takesEffect: day(n.effectiveOn), status: noticeStatus(noticeFacts(n), londonDay()).label })) };
+      return { agreements, moveInRecords, landlords: t.property.ownership?.owners.map((o) => ({ landlordId: o.landlordId, name: o.landlord.name, share: percent(o.shareBp) })) ?? [], tenants: t.tenants, phone: t.phone, email: t.email, propertyId: t.property.id, address: t.property.address, ...f, depositPence: undefined, deposit: t.depositPence === null ? null : poundsLabel(t.depositPence), depositScheme: t.depositScheme, notes: t.notes, paperwork: tenancyItems(f, londonDay()).map((i) => ({ item: i.key, what: i.label, state: i.status.state, status: i.status.label })), notices: t.notices.map((n) => ({ noticeId: n.id, kind: n.kind, grounds: n.grounds, newRent: n.newRent, given: day(n.servedOn), takesEffect: day(n.effectiveOn), status: noticeStatus(noticeFacts(n), londonDay()).label })) };
     },
   },
   landlords: {

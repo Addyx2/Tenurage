@@ -3,7 +3,6 @@ import { createHash, randomBytes } from "node:crypto";
 import type { WalkthroughSignOff } from "@prisma/client";
 
 import { clientIp, recordAudit } from "@/lib/audit";
-import type { Status } from "@/lib/compliance";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { textPhone } from "@/lib/push/push";
@@ -47,7 +46,9 @@ export async function askToSign(user: Person, walkthroughId: string, v: { tenanc
   if (v.phone?.trim() && !phone) return no("That phone number doesn't look right.");
   // A tenancy keeps one phone number, so it's only a safe guess when there's one tenant.
   const guess = tenancy && eachTenant(tenancy.tenants).length === 1 ? tenancy.phone : null;
-  await prisma.walkthroughSignOff.createMany({ data: names.map((name) => ({ agencyId: user.agencyId, walkthroughId, tenancyId: tenancy?.id, name, phone: phone ?? guess, token: randomBytes(18).toString("base64url") })) });
+  // A moment apart, so they stay in the tenancy's order.
+  const now = Date.now();
+  await prisma.walkthroughSignOff.createMany({ data: names.map((name, i) => ({ agencyId: user.agencyId, walkthroughId, tenancyId: tenancy?.id, name, phone: phone ?? guess, token: randomBytes(18).toString("base64url"), createdAt: new Date(now + i) })) });
   await recordAudit(user, { action: "walkthrough.ask_to_sign", summary: `Asked ${names.join(" and ")} to sign the move-in check of ${w.property.address}`, targetType: "walkthrough", targetId: walkthroughId });
   return { ok: true, id: walkthroughId };
 }
@@ -105,16 +106,4 @@ export async function signRecord(token: string, v: { signedName: string; notes: 
   if (!count) return no("You've already signed this.");
   await recordAudit({ id: null, email: `${s.name} (tenant)`, agencyId: s.agencyId }, { action: "walkthrough.sign", summary: `${signedName} signed the move-in check of ${s.walkthrough.property.address}${notes.length ? `, with ${notes.length === 1 ? "a comment" : `${notes.length} comments`}` : ""}`, targetType: "walkthrough", targetId: s.walkthroughId, metadata: { signOffId: s.id, proof } });
   return { ok: true };
-}
-
-export interface Signer {
-  name: string;
-  signedAt: Date | null;
-}
-/** "Signed by both", "Owen Price hasn't signed", as Legals shows it. Null when nobody has been asked. */
-export function signState(all: Signer[]): Status | null {
-  if (!all.length) return null;
-  const left = all.filter((s) => !s.signedAt);
-  if (!left.length) return { state: "ok", label: all.length === 1 ? "Signed" : all.length === 2 ? "Both signed" : `All ${all.length} signed`, date: null };
-  return { state: "soon", label: left.length === 1 ? `${left[0]!.name} hasn't signed` : `${left.length} haven't signed`, date: null };
 }
