@@ -6,6 +6,7 @@ import { street } from "@/components/PropertyCard";
 import { Badge, buttonClass, EmptyState, inputClass, subtleButtonClass } from "@/components/ui";
 import { Viewer } from "@/components/walkthroughs/Viewer";
 import { aiAvailable } from "@/lib/ai";
+import { notSeenYet, waiting } from "@/lib/assets/walkthroughs";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { filesReady } from "@/lib/files/store";
@@ -46,6 +47,8 @@ export default async function WalkthroughPage({ params, searchParams }: { params
   const checks = photos.length ? checksOn(photos, w) : [];
   const sums = totals(w.items);
   const doubted = photos.filter((p) => p.doubt);
+  const unseen = open && w.kind !== "tour" ? await notSeenYet(user.agencyId, id) : [];
+  const toBring = open ? 0 : (await waiting(user.agencyId, w.propertyId)).filter((i) => i.walkthroughId === id).length;
   const src = (photoId: string) => `/api/walkthroughs/photos/${photoId}`;
   const link = w.shareToken ? await absoluteUrl(`/tour/${w.shareToken}`) : null;
   return (
@@ -75,10 +78,11 @@ export default async function WalkthroughPage({ params, searchParams }: { params
           </div>
           {done.length ? (
             <Items
-              walkthroughId={id} open={open} canName={aiAvailable()} canSearch={searchReady()} rooms={done.map((r) => ({ id: r.id, name: r.name }))}
-              items={w.items.map((i) => ({ id: i.id, roomId: i.roomId, name: i.name, category: i.category, brand: i.brand, model: i.model, condition: i.condition, quantity: i.quantity, status: i.status, photo: i.photoId ? src(i.photoId) : null, box: i.box as [number, number, number, number] | null, pricePence: i.pricePence, priceSource: i.priceSource, priceUrl: i.priceUrl, priceTitle: i.priceTitle, priceShop: i.priceShop, priceSeen: i.priceCheckedAt && day.format(i.priceCheckedAt) }))}
+              walkthroughId={id} open={open} canName={aiAvailable()} canSearch={searchReady()} unseen={unseen.map((a) => ({ id: a.id, name: a.name, about: [a.brand, a.model].filter(Boolean).join(" "), room: a.room }))} rooms={done.map((r) => ({ id: r.id, name: r.name }))}
+              items={w.items.map((i) => ({ id: i.id, roomId: i.roomId, name: i.name, category: i.category, brand: i.brand, model: i.model, condition: i.condition, quantity: i.quantity, status: i.status, photo: i.photoId ? src(i.photoId) : null, box: i.box as [number, number, number, number] | null, pricePence: i.pricePence, priceSource: i.priceSource, priceUrl: i.priceUrl, priceTitle: i.priceTitle, priceShop: i.priceShop, priceSeen: i.priceCheckedAt && day.format(i.priceCheckedAt), assetHref: i.assetId && `/properties/${w.propertyId}/assets/${i.assetId}` }))}
             />
           ) : <p className="mt-2 text-sm text-slate-500">Items are listed by room, once there&apos;s a room.</p>}
+          {toBring ? <p className="mt-5 border-t border-slate-200 pt-4 text-sm"><Link href={`/properties/${w.propertyId}/assets#walkthroughs`} className="font-medium underline">Add {toBring === 1 ? "1 item" : `${toBring} items`} to Assets</Link></p> : null}
           {done.length && open && !aiAvailable() ? <p className="mt-4 text-xs text-slate-500">Swarmp can name what&apos;s in the photos once Tenurage has an AI key.</p> : null}
           {done.length && !open && !w.items.length ? <p className="mt-2 text-sm text-slate-500">No items were recorded.</p> : null}
         </section>

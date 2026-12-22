@@ -1,4 +1,5 @@
 import type { Tool } from "@/lib/ai";
+import { day } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { STAGES, stageOf, targetStatus, URGENCIES } from "@/lib/maintenance/rules";
@@ -39,9 +40,9 @@ export const maintenanceReads: Record<string, Tool<OfficeCtx>> = {
     description: "One repair in full, with its history.",
     input: shape({ repairId: id("Repair id") }),
     run: async ({ repairId }, ctx) => {
-      const r = await prisma.repair.findFirst({ where: { id: String(repairId), agencyId: ctx.agencyId }, include: { property: { select: { id: true, address: true } }, partner: true, assignee: { select: { id: true, firstName: true, lastName: true } }, notes: { orderBy: { createdAt: "asc" } } } });
+      const r = await prisma.repair.findFirst({ where: { id: String(repairId), agencyId: ctx.agencyId }, include: { property: { select: { id: true, address: true } }, partner: true, assignee: { select: { id: true, firstName: true, lastName: true } }, asset: true, notes: { orderBy: { createdAt: "asc" } } } });
       if (!r) return { error: "Not found" };
-      return { title: r.title, details: r.details, propertyId: r.property.id, address: r.property.address, urgency: r.urgency, stage: STAGES[stageOf(r)], reportedBy: r.reporterName, reporterPhone: r.reporterPhone && displayPhone(r.reporterPhone), reporterEmail: r.reporterEmail, contractor: r.partner && { partnerId: r.partner.id, name: r.partner.name }, lookedAfterBy: r.assignee && `${r.assignee.firstName} ${r.assignee.lastName}`, visit: at(r.visitAt), cost: r.costPence === null ? null : poundsLabel(r.costPence), history: r.notes.map((n) => `${at(n.createdAt)}, ${n.byName}: ${n.body}`) };
+      return { title: r.title, details: r.details, asset: r.asset && { assetId: r.asset.id, name: r.asset.name, make: r.asset.brand, model: r.asset.model, serial: r.asset.serial, guaranteeEnds: day(r.asset.warrantyUntil) }, propertyId: r.property.id, address: r.property.address, urgency: r.urgency, stage: STAGES[stageOf(r)], reportedBy: r.reporterName, reporterPhone: r.reporterPhone && displayPhone(r.reporterPhone), reporterEmail: r.reporterEmail, contractor: r.partner && { partnerId: r.partner.id, name: r.partner.name }, lookedAfterBy: r.assignee && `${r.assignee.firstName} ${r.assignee.lastName}`, visit: at(r.visitAt), cost: r.costPence === null ? null : poundsLabel(r.costPence), history: r.notes.map((n) => `${at(n.createdAt)}, ${n.byName}: ${n.body}`) };
     },
   },
 };
@@ -49,7 +50,7 @@ export const maintenanceReads: Record<string, Tool<OfficeCtx>> = {
 export const maintenanceChanges: Record<string, Change> = {
   log_repair: {
     description: "Log something to fix at a property, optionally with who does it and when they visit. EMERGENCY is danger, no heating or hot water, or a serious leak. Give enquiryId when it came from Reception.",
-    input: shape({ propertyId: id("Property id"), title: str("What's wrong, in a few words", 120), urgency: oneOf(urgencies, "How urgent"), details: optional(str("More about it", 4000)), reporterName: optional(str("Who reported it", 120)), reporterPhone: optional(str("Their phone number", 30)), reporterEmail: optional(str("Their email", 120)), ...visit, enquiryId: optional(id("The enquiry it came from")) }),
+    input: shape({ propertyId: id("Property id"), title: str("What's wrong, in a few words", 120), urgency: oneOf(urgencies, "How urgent"), details: optional(str("More about it", 4000)), assetId: optional(id("The thing that needs fixing, from assets")), reporterName: optional(str("Who reported it", 120)), reporterPhone: optional(str("Their phone number", 30)), reporterEmail: optional(str("Their email", 120)), ...visit, enquiryId: optional(id("The enquiry it came from")) }),
     logged: true,
     describe: async (i, ctx) => {
       const [address, who] = await Promise.all([addressOf(ctx.agencyId, i.propertyId), plan(i, ctx.agencyId)]);

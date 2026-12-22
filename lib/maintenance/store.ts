@@ -17,6 +17,7 @@ type Values = Record<string, string>;
 
 const repairSchema = z.object({
   propertyId: z.string().min(1, "Choose the property"),
+  assetId: z.string().max(64).default(""),
   title: z.string().min(1, "Say what's wrong").max(120, "Keep the title under 120 characters"),
   details: z.string().max(4000).default(""),
   urgency: z.string().refine(isUrgency, "Choose how urgent it is"),
@@ -34,16 +35,19 @@ const openRepair = (by: Actor, id: string) => prisma.repair.findFirst({ where: {
 export async function saveRepair(by: Actor, values: Values): Promise<Saved> {
   const parsed = repairSchema.safeParse(values);
   if (!parsed.success) return wrong(parsed.error.issues[0]?.message ?? "Check the details");
-  const { reporterPhone, reporterEmail, ...d } = parsed.data;
+  const { reporterPhone, reporterEmail, assetId, ...d } = parsed.data;
   const property = await prisma.property.findFirst({ where: { id: d.propertyId, agencyId: by.agencyId }, select: { address: true } });
   if (!property) return wrong("That property isn't there any more.");
-  const data = { ...d, reporterPhone: reporterPhone ? toE164(reporterPhone) : null, reporterEmail: reporterEmail || null };
+  const asset = assetId ? await prisma.asset.findFirst({ where: { id: assetId, propertyId: d.propertyId, agencyId: by.agencyId }, select: { id: true, name: true } }) : null;
+  if (assetId && !asset) return wrong("That item isn't in this property's Assets. Choose it again.");
+  const data = { ...d, assetId: asset?.id ?? null, reporterPhone: reporterPhone ? toE164(reporterPhone) : null, reporterEmail: reporterEmail || null };
   const id = values.recordId;
   if (id) {
     const before = await prisma.repair.findFirst({ where: { id, agencyId: by.agencyId } });
     if (!before) return wrong("That repair isn't there any more.");
     await prisma.repair.update({ where: { id }, data });
     if (before.urgency !== data.urgency) await note(by, id, `Changed from ${urgencyOf(before.urgency).label.toLowerCase()} to ${urgencyOf(data.urgency).label.toLowerCase()}.`);
+    if (before.assetId !== data.assetId) await note(by, id, asset ? `It's the ${asset.name}.` : "Taken off the item in Assets.");
     await recordAudit(by, { action: "repair.update", summary: `Changed a repair at ${property.address}`, targetType: "repair", targetId: id });
     return { ok: true, id };
   }

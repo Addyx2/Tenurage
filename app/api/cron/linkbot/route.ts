@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 
+import { tickRecalls } from "@/lib/assets/recalls";
 import { syncStaleReapit } from "@/lib/integrations/reapit";
 import { tick } from "@/lib/linkbot/campaign";
 import { retryWaitingNumbers } from "@/lib/linkbot/number";
@@ -16,7 +17,7 @@ function authorised(request: Request): boolean {
 }
 
 // Moves Swarmp Push on (next waves, reminders, feedback, numbers still being set up)
-// syncs Reapit for agencies due their daily sync, and reads linked banks for rent. Call it every few minutes
+// syncs Reapit for agencies due their daily sync, reads linked banks for rent, and checks assets for recalls. Call it every few minutes
 // with `Authorization: Bearer $CRON_SECRET` (Vercel cron or any scheduler).
 // Without it Swarmp Push still moves on whenever the office uses Tenurage or a text arrives.
 export async function GET(request: Request) {
@@ -28,5 +29,6 @@ export async function GET(request: Request) {
   // Stop starting new syncs with time to finish the last one; the rest go on the next run.
   await syncStaleReapit(new Date(), 100, () => Date.now() - started < 30_000);
   await tickPayments(new Date(), 100, () => Date.now() - started < 40_000);
+  await tickRecalls(new Date(), 40, () => Date.now() - started < 45_000);
   return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }

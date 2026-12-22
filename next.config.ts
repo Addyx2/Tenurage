@@ -4,7 +4,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   // Reports: pdfkit reads its own files, and ours are the fonts.
   serverExternalPackages: ["pdfkit"],
-  outputFileTracingIncludes: { "/api/swarmp/chat": ["./lib/reports/fonts/*.ttf"] },
+  outputFileTracingIncludes: { "/api/swarmp/chat": ["./lib/reports/fonts/*.ttf"], "/api/assets/schedule": ["./lib/reports/fonts/*.ttf"] },
   // Spreadsheet imports: Next allows 1 MB unless told otherwise, and Vercel stops at 4.5 MB.
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   // Viewings are in the Calendar now. Swarmp used to be called Bot, and Swarmp Push was Linkbot. Old links and bookmarks still work.

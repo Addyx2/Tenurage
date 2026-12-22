@@ -7,6 +7,7 @@ import { money } from "@/lib/matching";
 import { shape, str } from "@/lib/schema";
 import { refused, type Actor, type Change, type OfficeCtx, type Outcome } from "@/lib/swarmp/action";
 import { appChanges, appReads, withApps } from "@/lib/swarmp/actions/apps";
+import { assetChanges, assetReads } from "@/lib/swarmp/actions/assets";
 import { calendarChanges, calendarReads } from "@/lib/swarmp/actions/calendar";
 import { dispositionChanges, dispositionReads } from "@/lib/swarmp/actions/disposition";
 import { docChanges, docReads, DRAFT_TOOL, WRITE_TOOL } from "@/lib/swarmp/actions/docs";
@@ -66,9 +67,9 @@ const numbers: Tool<OfficeCtx> = {
   run: async (_i, ctx) => launchpadNumbers(ctx.agencyId),
 };
 
-export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...paymentReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads, ...walkthroughReads, ...appReads, ...skillReads };
+export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...assetReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...paymentReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads, ...walkthroughReads, ...appReads, ...skillReads };
 
-export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...paymentChanges, ...dispositionChanges, ...docChanges, ...fileChanges, ...teamlineChanges, ...teamChanges, ...appChanges, ...skillChanges };
+export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...assetChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...paymentChanges, ...dispositionChanges, ...docChanges, ...fileChanges, ...teamlineChanges, ...teamChanges, ...appChanges, ...skillChanges };
 
 /** The changes this person may make: admin ones only for admins, as on the pages. */
 export const changesFor = (user: Pick<Actor, "role">) => Object.fromEntries(Object.entries(CHANGES).filter(([, c]) => !c.admin || user.role === "ADMIN"));

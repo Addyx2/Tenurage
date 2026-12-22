@@ -48,7 +48,7 @@ const NAV: { title?: string; links: NavLink[] }[] = [
   {
     title: "Cornerstone",
     links: [
-      { href: "/properties", label: "Properties", icon: Home },
+      { href: "/properties", label: "Properties", icon: Home, also: ["/assets"], open: true, pages: [{ href: "/properties", label: "All properties" }, { href: "/assets", label: "Assets" }] },
       { href: "/listings", label: "Listings", icon: Megaphone, also: ["/applicants"], open: true, pages: [{ href: "/listings", label: "All listings" }, { href: "/applicants", label: "Applicants" }] },
       { href: "/teamline/inbox", label: TEAMLINE, icon: UsersRound, also: ["/teamline"] },
       { href: "/partners", label: "Partners", icon: Handshake },
@@ -125,7 +125,7 @@ export function SideNav({ admin, waiting }: { admin: boolean; waiting: Waiting }
 
 const TABS = [
   { href: "/today", label: "Today", icon: Sun, also: ["/launchpad"] },
-  { href: "/properties", label: "Properties", icon: Home },
+  { href: "/properties", label: "Properties", icon: Home, also: ["/assets"] },
   { href: "/listings", label: "Listings", icon: Megaphone, also: ["/applicants"] },
   { href: "/swarmp", label: ASSISTANT, icon: Sparkles, also: ["/push", "/skills"], ai: true },
 ];

@@ -75,6 +75,8 @@ model Agency {
   signOffs     WalkthroughSignOff[]
   comparisons  WalkthroughComparison[]
   creditUse    CreditUse[]
+  assets       Asset[]
+  covers       PropertyCover[]
 }
 
 /// Swarmp credits an agency used in a day, by what for. See lib/plans/usage.ts.
@@ -172,6 +174,8 @@ model Property {
   agreements   Agreement[]
   matters      LegalMatter[]
   applicants   ListingApplicant[]
+  assets       Asset[]
+  cover        PropertyCover?
 
   @@unique([agencyId, reapitId])
   @@index([agencyId, status])
@@ -756,15 +760,117 @@ model WalkthroughItem {
   priceTitle     String?
   priceShop      String?
   priceCheckedAt DateTime?
+  /// The same thing in Assets, and whether someone said it doesn't belong there. Neither is part of the seal.
+  assetId        String?
+  notAsset       Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   walkthrough Walkthrough       @relation(fields: [walkthroughId], references: [id], onDelete: Cascade)
   room        WalkthroughRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
   photo       WalkthroughPhoto? @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  asset       Asset?            @relation(fields: [assetId], references: [id], onDelete: SetNull)
 
   @@index([walkthroughId])
   @@index([roomId])
+  @@index([assetId])
+}
+
+/// Something recorded at a property. It stands on its own: walkthroughs, repairs
+/// and receipts back it up when there are any. See lib/assets.
+model Asset {
+  id             String    @id @default(cuid())
+  agencyId       String
+  propertyId     String
+  name           String
+  /// See CATEGORIES in lib/walkthroughs/rules.ts.
+  category       String    @default("other")
+  /// The room it's in, in words. Blank when nobody has said.
+  room           String    @default("")
+  brand          String    @default("")
+  model          String    @default("")
+  serial         String    @default("")
+  condition      String    @default("")
+  quantity       Int       @default(1)
+  /// landlord (or seller) | tenant | agency
+  belongsTo      String    @default("landlord")
+  /// Fixed to the building, so it isn't contents.
+  fixed          Boolean   @default(false)
+  /// SUGGESTED by Swarmp until someone says it's right, then HERE, then GONE.
+  status         String    @default("HERE")
+  goneOn         DateTime? @db.Date
+  boughtOn       DateTime? @db.Date
+  warrantyUntil  DateTime? @db.Date
+  serviceDueOn   DateTime? @db.Date
+  /// What's known about it, in words.
+  details        String    @default("")
+  /// Its receipt, manual or guarantee: a page in Docs, or a link.
+  link           String?
+  /// A photo of it in Docs. Walkthrough photos come through its walkthrough items.
+  photoFileId    String?
+  /// How long one lasts, in years, and where that came from. Null uses LIVES in lib/assets/rules.ts.
+  lifeYears      Int?
+  lifeFrom       String    @default("")
+  /// For one, new. The same as a walkthrough item's price.
+  pricePence     Int?
+  priceSource    String?
+  priceUrl       String?
+  priceTitle     String?
+  priceShop      String?
+  priceCheckedAt DateTime?
+  /// What Swarmp found when it looked it up, until someone uses it or not. See Found in lib/assets/rules.ts.
+  found          Json?
+  lookedAt       DateTime?
+  /// Recalls that may be for it, from GOV.UK: [{ title, url, on, cleared }]. See lib/assets/recalls.ts.
+  recalls        Json      @default("[]")
+  recallOpen     Boolean   @default(false)
+  recallsAt      DateTime?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  agency   Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  notes    AssetNote[]
+  seen     WalkthroughItem[]
+  repairs  Repair[]
+
+  @@index([agencyId, status])
+  @@index([propertyId, status])
+}
+
+/// An asset's history: what changed, when, by whom, and where a price came from.
+model AssetNote {
+  id        String   @id @default(cuid())
+  assetId   String
+  body      String
+  /// Their name at the time.
+  byName    String
+  createdAt DateTime @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, createdAt])
+}
+
+/// The insurance on a property, as its policy says, to set beside what's in Assets.
+model PropertyCover {
+  id             String    @id @default(cuid())
+  agencyId       String
+  propertyId     String    @unique
+  insurer        String    @default("")
+  policyNumber   String    @default("")
+  contentsPence  Int?
+  buildingsPence Int?
+  renewsOn       DateTime? @db.Date
+  link           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
 }
 
 /// A connection to another system: reapit, elements (Gateway), aultrum.
@@ -1011,6 +1117,8 @@ model Repair {
   costPence     Int?
   /// The enquiry in Reception it came from.
   enquiryId     String?
+  /// The thing in Assets that needs fixing.
+  assetId       String?
   createdById   String?
   doneAt        DateTime?
   createdAt     DateTime  @default(now())
@@ -1020,12 +1128,14 @@ model Repair {
   property Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   partner  Partner?     @relation(fields: [partnerId], references: [id], onDelete: SetNull)
   assignee User?        @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  asset    Asset?       @relation(fields: [assetId], references: [id], onDelete: SetNull)
   notes    RepairNote[]
   inbox    InboxItem[]
 
   @@index([agencyId, status])
   @@index([propertyId])
   @@index([enquiryId])
+  @@index([assetId])
 }
 
 /// A repair's history: what was done, when and by whom, to show later.

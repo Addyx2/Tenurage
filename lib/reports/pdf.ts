@@ -7,6 +7,8 @@ import sharp from "sharp";
 
 export interface ReportTable {
   columns: string[];
+  /** The share of the page each column gets. Left out, the first gets the most. */
+  widths?: number[];
   rows: string[][];
   /** Adds a row with the total of each column of money. Added up here, never by an AI. */
   total?: boolean;
@@ -99,21 +101,36 @@ export async function reportPdf(r: Report): Promise<Uint8Array> {
     if (s.table?.rows.length) {
       const { columns, rows, total } = s.table;
       const row = (r: string[]) => columns.map((_, c) => r[c] ?? "");
-      const strong = (text: string) => ({ text, font: { src: "bold", size: 9 } });
-      const last = rows.length + 1;
+      // Drawn here rather than with pdfkit's own table, which cuts words off cells that fit ("9 Aug…" for a date).
+      const shares = s.table.widths?.length === columns.length ? s.table.widths : columns.map((_, c) => (columns.length === 1 ? 1 : c === 0 ? Math.max(0.3, 1 / columns.length) : (1 - Math.max(0.3, 1 / columns.length)) / (columns.length - 1)));
+      const whole = shares.reduce((a, b) => a + b, 0);
+      const wide = shares.map((x) => (x / whole) * width);
+      const tallest = bottom() - MARGIN - 60;
+      const draw = (cells: string[], strong = false) => {
+        doc.font(strong ? "bold" : "text").fontSize(9);
+        const tall = Math.min(tallest, Math.max(doc.currentLineHeight(true), ...cells.map((c, i) => (c ? doc.heightOfString(c, { width: wide[i]! - 12 }) : 0))));
+        if (doc.y + tall + 12 > bottom()) {
+          doc.addPage();
+          if (!strong) draw(columns, true);
+          doc.font(strong ? "bold" : "text").fontSize(9);
+        }
+        const y = doc.y;
+        if (strong) doc.rect(MARGIN, y, width, tall + 12).fill("#f8fafc");
+        let x = MARGIN;
+        doc.fillColor(INK);
+        cells.forEach((c, i) => {
+          if (c) doc.text(c, x + 6, y + 6, { width: wide[i]! - 12, height: tall + 2, ellipsis: true });
+          x += wide[i]!;
+        });
+        doc.moveTo(MARGIN, y + tall + 12).lineTo(MARGIN + width, y + tall + 12).lineWidth(0.7).strokeColor(LINE).stroke();
+        doc.x = MARGIN;
+        doc.y = y + tall + 12;
+      };
       doc.moveDown(0.4);
       room(60);
-      doc.font("text").fontSize(9).fillColor(INK);
-      doc.table({
-        position: { x: MARGIN, y: doc.y },
-        maxWidth: width,
-        // The first column says what the row is, so it gets the most room.
-        columnStyles: columns.map((_, c) => (c === 0 && columns.length > 1 ? { width: Math.max(width * 0.3, width / columns.length) } : { width: "*" as const })),
-        rowStyles: (i) => (i === 0 || (total && i === last) ? { backgroundColor: "#f8fafc" } : {}),
-        defaultStyle: { border: { top: 0, left: 0, right: 0, bottom: 0.7 }, borderColor: LINE, padding: 6 },
-        data: [columns.map(strong), ...rows.map(row), ...(total ? [totalRow(s.table).map(strong)] : [])],
-      });
-      doc.x = MARGIN;
+      draw(columns, true);
+      for (const r of rows) draw(row(r));
+      if (total) draw(totalRow(s.table), true);
       doc.y += 8;
     }
     // Two across, so the start and the end sit side by side.

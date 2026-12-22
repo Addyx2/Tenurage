@@ -15,7 +15,7 @@ export const kindLabel = (k: string) => (isKind(k) ? KINDS[k].label : k);
 export const ROOM_NAMES = ["Living room", "Kitchen", "Hall", "Bedroom 1", "Bedroom 2", "Bedroom 3", "Bathroom", "Dining room", "Utility room", "Garden"];
 export const MAX_ROOMS = 30;
 
-export const CATEGORIES = { appliance: "Appliance", furniture: "Furniture", electronics: "Electronics", soft: "Curtains, carpets and bedding", fixture: "Fixture or fitting", decor: "Decoration", other: "Other" } as const;
+export const CATEGORIES = { appliance: "Appliance", furniture: "Furniture", electronics: "Electronics", soft: "Curtains, carpets and bedding", fixture: "Fixture or fitting", system: "Heating, water or electrics", decor: "Decoration", other: "Other" } as const;
 export type Category = keyof typeof CATEGORIES;
 export const isCategory = (c: string | undefined): c is Category => !!c && Object.hasOwn(CATEGORIES, c);
 

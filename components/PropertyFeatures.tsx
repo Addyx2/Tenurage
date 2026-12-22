@@ -1,6 +1,8 @@
 import Link from "next/link";
 
 import { Badge, subtleButtonClass } from "@/components/ui";
+import { needs, sums } from "@/lib/assets/rules";
+import { plainAsset } from "@/lib/assets/store";
 import { dayLabel, STATE_TONE } from "@/lib/compliance";
 import { day } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
@@ -10,6 +12,7 @@ import { agreementLabel, percent } from "@/lib/legals/owners";
 import { liveOn } from "@/lib/legals/owners-store";
 import { stageOf, STAGES } from "@/lib/maintenance/rules";
 import { money } from "@/lib/matching";
+import { poundsLabel } from "@/lib/pounds";
 import { londonDay } from "@/lib/time";
 import { kindLabel, signState } from "@/lib/walkthroughs/rules";
 
@@ -26,20 +29,33 @@ function Panel({ id, title, add, addHref, empty, children }: { id: string; title
   );
 }
 
-/** What Disposition, Legals, Maintenance and Walkthroughs hold on one property. */
+/** What Assets, Disposition, Legals, Maintenance and Walkthroughs hold on one property. */
 export async function PropertyFeatures({ agencyId, propertyId, market }: { agencyId: string; propertyId: string; market: string }) {
   const today = londonDay();
   const where = { agencyId, propertyId };
-  const [ownership, agreement, deals, tenancies, repairs, walkthroughs] = await Promise.all([
+  const [ownership, agreement, deals, tenancies, repairs, walkthroughs, held] = await Promise.all([
     prisma.ownership.findFirst({ where, include: { owners: { include: { landlord: { select: { id: true, name: true } } }, orderBy: { shareBp: "desc" } } } }),
     prisma.agreement.findFirst({ where: { ...where, ...liveOn(today) }, orderBy: { startOn: "asc" } }),
     prisma.deal.findMany({ where, orderBy: { createdAt: "desc" }, take: 6 }),
     market === "LET" ? prisma.tenancy.findMany({ where, orderBy: { startOn: "desc" }, take: 4 }) : [],
     prisma.repair.findMany({ where, orderBy: [{ status: "desc" }, { createdAt: "desc" }], take: 6 }),
     prisma.walkthrough.findMany({ where, include: { signOffs: { select: { name: true, signedAt: true } } }, orderBy: { createdAt: "desc" }, take: 6 }),
+    prisma.asset.findMany({ where: { ...where, status: { not: "GONE" } } }),
   ]);
+  const assets = held.filter((a) => a.status === "HERE").map(plainAsset);
+  const total = sums(assets, today);
+  const pressing = assets.flatMap((a) => needs(a, today).map((n) => ({ a, n }))).slice(0, 4);
+  const list = `/properties/${propertyId}/assets`;
   return (
     <>
+      <Panel id="assets" title="Assets" add={held.length ? "Open" : "Start"} addHref={list} empty="Nothing recorded yet. Record what's here, what it's worth and when it needs a service.">
+        {held.length
+          ? [
+              <li key="total"><Link href={list} className={row}><span className="font-medium group-hover:underline">{total.count} recorded{held.length > assets.length ? `, ${held.length - assets.length} to check` : ""}</span><span className="tabular text-slate-500">{total.replace ? `${poundsLabel(total.replace)} to replace` : "No prices yet"}</span></Link></li>,
+              ...pressing.map(({ a, n }) => <li key={`${a.id}${n.label}`} className="border-t border-slate-200"><Link href={`${list}/${a.id}`} className={row}><span className="min-w-0 break-words font-medium group-hover:underline">{a.name}</span><Badge tone={STATE_TONE[n.state]} className="tabular">{n.label}</Badge></Link></li>),
+            ]
+          : []}
+      </Panel>
       <Panel id="owner" title={market === "SALE" ? "Seller" : "Landlord"} add={ownership ? "Change" : "Add"} addHref={`/legals/ownerships/${propertyId}`} empty="Nobody recorded.">
         {ownership || agreement
           ? [

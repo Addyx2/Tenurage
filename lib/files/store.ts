@@ -189,13 +189,15 @@ export async function serveFile(agencyId: string, id: string, { download, range 
 
 /** Where a file is used, in words. It can't be deleted until it isn't. */
 export async function usesOf(agencyId: string, id: string): Promise<{ label: string; href: string }[]> {
-  const [walkthrough, priced, properties, records, tenancies, notices] = await Promise.all([
+  const [walkthrough, priced, properties, records, tenancies, notices, assets, covers] = await Promise.all([
     prisma.walkthrough.findFirst({ where: { agencyId, rooms: { some: { photos: { some: { fileId: id } } } } }, select: { id: true, property: { select: { address: true } } } }),
     prisma.walkthroughItem.findMany({ where: { walkthrough: { agencyId }, priceUrl: fileHref(id) }, select: { name: true, walkthroughId: true } }),
     prisma.property.findMany({ where: { agencyId, OR: [{ photos: { has: fileSrc(id) } }, { videoUrl: fileSrc(id) }] }, select: { id: true, address: true, videoUrl: true } }),
     prisma.complianceRecord.findMany({ where: { agencyId, link: fileHref(id) }, select: { property: { select: { address: true } } } }),
     prisma.tenancy.findMany({ where: { agencyId, link: fileHref(id) }, select: { id: true, tenants: true } }),
     prisma.legalNotice.findMany({ where: { agencyId, link: fileHref(id) }, select: { tenancyId: true } }),
+    prisma.asset.findMany({ where: { agencyId, OR: [{ photoFileId: id }, { link: fileHref(id) }, { priceUrl: fileHref(id) }] }, select: { id: true, name: true, propertyId: true } }),
+    prisma.propertyCover.findMany({ where: { agencyId, link: fileHref(id) }, select: { propertyId: true, property: { select: { address: true } } } }),
   ]);
   return [
     ...(walkthrough ? [{ label: `The walkthrough of ${walkthrough.property.address}`, href: `/walkthroughs/${walkthrough.id}` }] : []),
@@ -203,6 +205,8 @@ export async function usesOf(agencyId: string, id: string): Promise<{ label: str
     ...properties.map((p) => ({ label: `${p.videoUrl === fileSrc(id) ? "The video tour" : "A photo"} of ${p.address}`, href: `/properties/${p.id}#media` })),
     ...records.map((r) => ({ label: `A Compliance record for ${r.property?.address ?? "the agency"}`, href: "/compliance" })),
     ...tenancies.map((t) => ({ label: `The agreement with ${t.tenants}`, href: `/legals/${t.id}` })),
+    ...assets.map((a) => ({ label: `${a.name}, in Assets`, href: `/properties/${a.propertyId}/assets/${a.id}` })),
+    ...covers.map((c) => ({ label: `The insurance on ${c.property.address}`, href: `/properties/${c.propertyId}/assets#insurance` })),
     ...notices.map((n) => ({ label: "A notice in Legals", href: `/legals/${n.tenancyId}` })),
   ];
 }

@@ -7,9 +7,8 @@ import { requireUser } from "@/lib/auth";
 import { failed, formValues, type FormState } from "@/lib/form-state";
 import type { Door, Point } from "@/lib/walkthroughs/geometry";
 import { addChange, deleteChange, saveChange, setPair, spotChanges, startComparison, type ChangeInput, type Pair } from "@/lib/walkthroughs/compare";
-import { PRICE_SEARCH } from "@/lib/plans/rates";
-import { spend, spent } from "@/lib/plans/usage";
-import { openPrice, priceFromShop, sealPrice, searchPrices, searchReady } from "@/lib/walkthroughs/prices";
+import { seenHere } from "@/lib/assets/walkthroughs";
+import { priceStep, type PriceState } from "@/lib/walkthroughs/price-step";
 import { recogniseRoom } from "@/lib/walkthroughs/recognise";
 import { checkSeal } from "@/lib/walkthroughs/seal";
 import { askToSign, stopSigning, textToSign } from "@/lib/walkthroughs/sign";
@@ -80,43 +79,24 @@ export async function confirmItemsAction(form: FormData): Promise<void> {
   back(v.walkthroughId ?? "", await confirmItems(user, v.walkthroughId ?? "", v.itemId || undefined), "#items");
 }
 
+export async function seenHereAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const v = formValues(form);
+  back(v.walkthroughId ?? "", await seenHere(user, v.walkthroughId ?? "", v.assetId ?? "", v.roomId ?? ""), "#items");
+}
+
 export async function deleteItemAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const v = formValues(form);
   back(v.walkthroughId ?? "", await deleteItem(user, v.itemId ?? ""), "#items");
 }
 
-export interface PriceState extends FormState {
-  saved?: boolean;
-  choices?: { token: string; title: string; shop: string; pence: number; url: string }[];
-}
 /** Finds, checks or types an item's price, by which button was pressed. */
 export async function priceAction(prev: PriceState, form: FormData): Promise<PriceState> {
   const user = await requireUser();
-  const v = formValues(form);
-  const itemId = v.itemId ?? "";
-  const attempt = (prev.attempt ?? 0) + 1;
-  let r: Did;
-  if (v.do === "search") {
-    const out = await spent(user.agencyId);
-    if (out) return failed(prev, v, out);
-    const found = await searchPrices(v.query ?? "");
-    if (searchReady()) await spend(user.agencyId, "walkthroughs", PRICE_SEARCH);
-    if (!found.ok) return { ...failed(prev, v, found.error) };
-    return { values: v, attempt, choices: found.prices.map((p) => ({ token: sealPrice(p, itemId), title: p.title, shop: p.shop, pence: p.pence, url: p.url })) };
-  }
-  if (v.do === "shop") {
-    const found = await priceFromShop(v.address ?? "");
-    if (!found.ok) return failed(prev, v, found.error);
-    r = await setFoundPrice(user, itemId, found.price);
-  } else if (v.do?.startsWith("choose:")) {
-    const price = openPrice(v.do.slice(7), itemId);
-    if (!price) return failed(prev, v, "Those prices are over an hour old. Search again.");
-    r = await setFoundPrice(user, itemId, price);
-  } else r = await setTypedPrice(user, itemId, { price: v.price ?? "", receipt: v.link ?? "" });
-  if (!r.ok) return failed(prev, v, r.error);
-  revalidatePath(page(r.id));
-  return { attempt, saved: true };
+  const { state, savedOn } = await priceStep(user.agencyId, "walkthroughs", prev, formValues(form), { found: (id, p) => setFoundPrice(user, id, p), typed: (id, v) => setTypedPrice(user, id, v) });
+  if (savedOn) revalidatePath(page(savedOn));
+  return state;
 }
 
 export async function lockAction(form: FormData): Promise<void> {

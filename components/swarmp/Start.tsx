@@ -11,6 +11,7 @@ import { MODEL_KEY } from "./useSwarmp";
 
 /** What people might ask on each page, the record pages first. */
 const IDEAS: [RegExp, string[]][] = [
+  [/^\/(assets|properties\/[^/]+\/assets)/, ["What would it cost to replace everything here?", "Which guarantees end this year?", "What has no price yet?"]],
   [/^\/properties\/(?!new)./, ["Who would this suit?", "Open six viewing slots here on Saturday morning", "Is anything due on this property?"]],
   [/^\/applicants\/(?!new)./, ["Find them somewhere to view", "Book them a viewing this week", "What have we said to them so far?"]],
   [/^\/listings\/./, ["Who's keenest on this one?", "Who else would it suit?", "Book the next viewing"]],

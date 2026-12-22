@@ -5,7 +5,8 @@ import { ArrowLeft } from "lucide-react";
 import { ContactButtons } from "@/components/people";
 import { Badge, buttonClass, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { STATE_TONE } from "@/lib/compliance";
+import { dayLabel, STATE_TONE } from "@/lib/compliance";
+import { day } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
 import { displayPhone } from "@/lib/integrations/phone";
 import { STAGES, stageOf, targetStatus, urgencyOf } from "@/lib/maintenance/rules";
@@ -29,7 +30,7 @@ export default async function RepairPage({ params, searchParams }: { params: Pro
   const user = await requireUser();
   const { id } = await params;
   const { error } = await searchParams;
-  const r = await prisma.repair.findFirst({ where: { id, agencyId: user.agencyId }, include: { property: true, partner: true, assignee: true, notes: { orderBy: { createdAt: "desc" } } } });
+  const r = await prisma.repair.findFirst({ where: { id, agencyId: user.agencyId }, include: { property: true, partner: true, assignee: true, asset: { include: { repairs: { where: { id: { not: id } }, select: { costPence: true } } } }, notes: { orderBy: { createdAt: "desc" } } } });
   if (!r) notFound();
   const [partners, team, properties] = await Promise.all([
     prisma.partner.findMany({ where: { agencyId: user.agencyId, OR: [{ archivedAt: null, kind: { in: ["contractor", "other"] } }, { id: r.partnerId ?? "" }] }, orderBy: { name: "asc" } }),
@@ -40,6 +41,9 @@ export default async function RepairPage({ params, searchParams }: { params: Pro
   const urgency = urgencyOf(r.urgency);
   const target = targetStatus(r);
   const stage = stageOf(r);
+  const thing = r.asset;
+  const guarantee = thing && day(thing.warrantyUntil);
+  const before = thing?.repairs.reduce((t, x) => t + (x.costPence ?? 0), 0) ?? 0;
 
   return (
     <div className="pt-4 md:pt-8">
@@ -92,6 +96,16 @@ export default async function RepairPage({ params, searchParams }: { params: Pro
         </div>
 
         <div className="space-y-4 lg:space-y-6">
+          {thing ? (
+            <section id="asset" className={panel}>
+              <h2 className={h2}><Link href={`/properties/${r.propertyId}/assets/${thing.id}`} className="hover:underline">{thing.name}</Link></h2>
+              <p className="mt-1 text-sm text-slate-500">{[[thing.brand, thing.model].filter(Boolean).join(" "), thing.serial && `serial ${thing.serial}`, thing.room].filter(Boolean).join(", ") || "No make or model recorded"}</p>
+              {guarantee && guarantee >= londonDay() ? <p className="tabular mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Under guarantee until {dayLabel(guarantee)}. Try whoever gave it before paying for the repair.</p> : null}
+              {thing.recallOpen ? <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">It may be recalled. <Link href={`/properties/${r.propertyId}/assets/${thing.id}#recalls`} className="underline">Check the notice</Link></p> : null}
+              {thing.details ? <p className="mt-3 whitespace-pre-line break-words text-sm">{thing.details}</p> : null}
+              {thing.repairs.length || thing.pricePence !== null ? <p className="tabular mt-3 text-sm text-slate-500">{[thing.repairs.length ? `${thing.repairs.length} other repair${thing.repairs.length === 1 ? "" : "s"}${before ? `, ${poundsLabel(before)}` : ""}.` : "", thing.pricePence !== null ? `A new one costs ${poundsLabel(thing.pricePence)}.` : ""].filter(Boolean).join(" ")}</p> : null}
+            </section>
+          ) : null}
           <section className={panel}>
             <h2 className={h2}>The problem</h2>
             {r.details ? <p className="mt-3 whitespace-pre-line break-words text-[15px]">{r.details}</p> : null}
@@ -121,7 +135,7 @@ export default async function RepairPage({ params, searchParams }: { params: Pro
       <details className="mt-6 text-sm">
         <summary className="w-fit cursor-pointer text-slate-500 hover:text-slate-900">Change the details</summary>
         <div className={`${panel} mt-3 max-w-2xl`}>
-          <RepairForm properties={properties} repairId={r.id} initial={{ propertyId: r.propertyId, title: r.title, details: r.details, urgency: r.urgency, reporterName: r.reporterName, reporterPhone: r.reporterPhone ? displayPhone(r.reporterPhone) : "", reporterEmail: r.reporterEmail ?? "" }} />
+          <RepairForm properties={properties} repairId={r.id} initial={{ propertyId: r.propertyId, assetId: r.assetId ?? "", title: r.title, details: r.details, urgency: r.urgency, reporterName: r.reporterName, reporterPhone: r.reporterPhone ? displayPhone(r.reporterPhone) : "", reporterEmail: r.reporterEmail ?? "" }} />
         </div>
       </details>
     </div>
