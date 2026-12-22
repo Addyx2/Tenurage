@@ -65,7 +65,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
                   <p className="text-sm text-slate-500">{partnerTrade(p)}{p.contact ? ` · ${p.contact}` : ""}</p>
                   <div className="relative z-10 mt-auto flex items-center justify-between gap-2 pt-4">
                     <span className="truncate text-xs text-slate-500">{p.areas.join(", ") || "Anywhere"}</span>
-                    {p.phone ? <ContactButtons compact phone={p.phone} name={p.contact || p.name} /> : <span className="py-2 text-xs text-slate-500">No phone</span>}
+                    {p.phone ? <ContactButtons compact push={`partner:${p.id}`} phone={p.phone} name={p.contact || p.name} /> : <span className="py-2 text-xs text-slate-500">No phone</span>}
                   </div>
                 </li>
               ))}

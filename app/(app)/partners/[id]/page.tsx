@@ -54,7 +54,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
           <dl className="mt-3 text-sm">
             {rows.filter(([, value]) => value).map(([label, value]) => <div key={label} className="flex gap-4 border-t border-slate-100 py-2.5 first:border-t-0"><dt className="w-20 shrink-0 text-slate-500">{label}</dt><dd className="tabular min-w-0 break-words">{value}</dd></div>)}
           </dl>
-          {p.phone ? <ContactButtons className="mt-4" phone={p.phone} name={p.contact || p.name} /> : null}
+          {p.phone ? <ContactButtons className="mt-4" push={`partner:${p.id}`} phone={p.phone} name={p.contact || p.name} /> : null}
           {p.notes ? <p className="mt-5 whitespace-pre-wrap border-t border-slate-100 pt-4 text-[15px] leading-relaxed text-slate-700">{p.notes}</p> : null}
         </section>
         <section className={panel}>

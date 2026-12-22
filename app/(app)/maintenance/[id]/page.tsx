@@ -69,7 +69,7 @@ export default async function RepairPage({ params, searchParams }: { params: Pro
                 <div><label className={labelClass} htmlFor="time">At</label><input id="time" name="time" type="time" defaultValue={r.visitAt ? hm.format(r.visitAt) : ""} className={`mt-1 ${inputClass}`} /><p className="mt-1 text-xs text-slate-500">Left blank, it&apos;s 9am.</p></div>
                 <div className="sm:col-span-2"><button className={buttonClass}>Save</button></div>
               </form>
-              {r.partner?.phone ? <div className="mt-5 border-t border-slate-200 pt-5"><p className="mb-2 text-sm text-slate-500">{[r.partner.contact || r.partner.name, displayPhone(r.partner.phone)].join(" · ")}</p><ContactButtons phone={r.partner.phone} name={r.partner.name} /></div> : null}
+              {r.partner?.phone ? <div className="mt-5 border-t border-slate-200 pt-5"><p className="mb-2 text-sm text-slate-500">{[r.partner.contact || r.partner.name, displayPhone(r.partner.phone)].join(" · ")}</p><ContactButtons push={`partner:${r.partner.id}`} phone={r.partner.phone} name={r.partner.name} /></div> : null}
             </section>
           ) : null}
 
@@ -96,7 +96,7 @@ export default async function RepairPage({ params, searchParams }: { params: Pro
             <h2 className={h2}>The problem</h2>
             {r.details ? <p className="mt-3 whitespace-pre-line break-words text-[15px]">{r.details}</p> : null}
             <p className="mt-3 text-sm text-slate-500">Reported {when.format(r.createdAt)}{r.reporterName ? ` by ${r.reporterName}` : ""}</p>
-            {r.reporterPhone ? <div className="mt-3"><p className="mb-2 text-sm">{displayPhone(r.reporterPhone)}</p><ContactButtons phone={r.reporterPhone} name={r.reporterName || "them"} /></div> : null}
+            {r.reporterPhone ? <div className="mt-3"><p className="mb-2 text-sm">{displayPhone(r.reporterPhone)}</p><ContactButtons push={`phone:${r.reporterPhone}`} phone={r.reporterPhone} name={r.reporterName || "them"} /></div> : null}
             {r.reporterEmail ? <p className="mt-2 break-words text-sm"><a href={`mailto:${r.reporterEmail}`} className="hover:underline">{r.reporterEmail}</a></p> : null}
             {r.enquiryId ? <p className="mt-3 text-sm"><Link href={`/reception/${r.enquiryId}`} className="font-medium underline">The enquiry in Reception</Link></p> : null}
           </section>

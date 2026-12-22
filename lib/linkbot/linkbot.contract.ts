@@ -9,7 +9,7 @@ import { bookSlot, cancelBooking, moveBooking } from "@/lib/viewings";
 import { startCampaign, tick } from "./campaign";
 import { inboundToLinkbot, inboundToShared } from "./inbound";
 
-// Linkbot end to end against a real database, with a stand-in for Twilio
+// Swarmp Push end to end against a real database, with a stand-in for Twilio
 // that records every text: invitations go out in waves to matched
 // applicants, a NO is recorded, the next wave goes when due, the first YES
 // gets a slot, everyone still holding an invitation hears when it's full,
@@ -29,7 +29,7 @@ const later = (work: () => Promise<unknown>) => void pending.push(work());
 const settle = async () => { await Promise.all(pending.splice(0)); };
 
 before(async () => {
-  // Linkbot starts conversations by day only, so these tests always run at noon yesterday (before any time the database stamps).
+  // Swarmp Push starts conversations by day only, so these tests always run at noon yesterday (before any time the database stamps).
   mock.timers.enable({ apis: ["Date"], now: londonTime(addDays(londonDay(), -1), "12:00")! });
   twilio = createServer((req, res) => {
     let raw = "";

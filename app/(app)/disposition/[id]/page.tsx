@@ -148,7 +148,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
               {d.email ? <div><dt className="text-slate-500">Email</dt><dd className="break-words"><a href={`mailto:${d.email}`} className="hover:underline">{d.email}</a></dd></div> : null}
               {d.enquiryId ? <div><dt className="text-slate-500">Came from</dt><dd><Link href={`/reception/${d.enquiryId}`} className="font-medium underline">Reception</Link></dd></div> : null}
             </dl>
-            {d.phone ? <ContactButtons phone={d.phone} name={d.name} className="mt-4" /> : null}
+            {d.phone ? <ContactButtons push={d.applicantId ? `applicant:${d.applicantId}` : `phone:${d.phone}`} phone={d.phone} name={d.name} className="mt-4" /> : null}
           </section>
           {others.length ? (
             <section className={panel}>

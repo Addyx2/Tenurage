@@ -37,7 +37,7 @@ test("danger is urgent, whatever else it says", () => {
   assert.equal(triage("Water flooding through while I was booking a viewing").urgent, true);
 });
 
-test("a message already sorted by Linkbot keeps its kind and goes to a person", () => {
+test("a message already sorted by Swarmp Push keeps its kind and goes to a person", () => {
   assert.deepEqual([triage("£1,350?", "offer").kind, triage("£1,350?", "offer").pick], ["offer", "TEAM"]);
   assert.equal(triage("Is there a viewing slot?", "question").pick, "TEAM");
 });

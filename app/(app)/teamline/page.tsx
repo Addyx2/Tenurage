@@ -41,7 +41,7 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
         title={`${TEAMLINE}.`}
         subtitle={active.length === 1 ? "Just you so far." : `${active.length} people.`}
         description="Your agency's own staff. Reception hands them the enquiries that need a person."
-        actions={admin ? <Link href="/linkbot/settings" className={subtleButtonClass}>Set mobiles</Link> : undefined}
+        actions={admin ? <Link href="/push/settings" className={subtleButtonClass}>Set mobiles</Link> : undefined}
       />
       {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
       {unclaimed ? <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{unclaimed} {unclaimed === 1 ? "enquiry has" : "enquiries have"} been sent to {TEAMLINE} with nobody on {unclaimed === 1 ? "it" : "them"} yet. <Link href="/reception?show=TEAM" className="font-medium underline">Open Reception</Link></p> : null}
@@ -63,7 +63,7 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
               <div><dt className="text-xs text-slate-500">Appointments, next 7 days</dt><dd className="tabular font-medium">{eventsOf(m.id)}</dd></div>
             </dl>
             <div className="mt-4 flex flex-wrap items-start justify-between gap-2">
-              {m.mobile && m.id !== user.id ? <ContactButtons compact phone={m.mobile} name={`${m.firstName} ${m.lastName}`} /> : <span />}
+              {m.mobile && m.id !== user.id ? <ContactButtons compact push={`user:${m.id}`} phone={m.mobile} name={`${m.firstName} ${m.lastName}`} /> : <span />}
               {admin && m.id !== user.id ? (
                 <details className="text-sm">
                   <summary className="cursor-pointer py-2 text-right text-xs text-slate-500 hover:text-slate-900">Manage access</summary>

@@ -59,7 +59,7 @@ export function triage(text: string, known?: Kind): Triage {
   const rule = known ? RULES.find((r) => r.kind === known && r.pick === "TEAM") : RULES.find((r) => r.test.test(message));
   const kind = known ?? rule?.kind ?? (urgent ? "repair" : "other");
   if (urgent) return { kind, urgent, pick: "TEAM", reason: "Sounds urgent" };
-  if (known) return { kind, urgent, pick: "TEAM", reason: rule?.reason ?? "Linkbot couldn't answer it" };
+  if (known) return { kind, urgent, pick: "TEAM", reason: rule?.reason ?? "Swarmp Push couldn't answer it" };
   if (PERSON.test(message)) return { kind, urgent, pick: "TEAM", reason: "Asked for a person" };
   return { kind, urgent, pick: rule?.pick ?? "TEAM", reason: rule?.reason ?? "Not clear what they need" };
 }

@@ -131,7 +131,7 @@ export default async function TenancyPage({ params, searchParams }: { params: Pr
               {detail("Notes", t.notes && <span className="whitespace-pre-line">{t.notes}</span>)}
               {detail("Came from", t.dealId && <Link href={`/disposition/${t.dealId}`} className="font-medium underline">The offer</Link>)}
             </dl>
-            {t.phone ? <ContactButtons phone={t.phone} name={t.tenants} className="mt-4" /> : null}
+            {t.phone ? <ContactButtons push={`phone:${t.phone}`} phone={t.phone} name={t.tenants} className="mt-4" /> : null}
           </section>
           {!f.endOn ? (
             <details className="text-sm">

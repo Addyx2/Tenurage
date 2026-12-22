@@ -64,7 +64,7 @@ export default async function EnquiryPage({ params, searchParams }: { params: Pr
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {e.phone ? <ContactButtons phone={e.phone} name={nameOf(e)} /> : null}
+          {e.phone ? <ContactButtons push={e.applicant ? `applicant:${e.applicant.id}` : `phone:${e.phone}`} phone={e.phone} name={nameOf(e)} /> : null}
           {next ? <Link href={next.href} className={buttonClass}>{next.label}</Link> : null}
           <form action={setDoneAction}><input type="hidden" name="enquiryId" value={e.id} /><button name="done" value={open ? "1" : "0"} className={subtleButtonClass}>{open ? <><Check className="h-4 w-4" /> Mark done</> : "Open again"}</button></form>
         </div>
