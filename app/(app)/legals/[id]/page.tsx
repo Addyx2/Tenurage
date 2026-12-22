@@ -146,6 +146,7 @@ export default async function TenancyPage({ params, searchParams }: { params: Pr
             <dl className="mt-3 space-y-3 text-sm">
               {detail("Property", <Link href={`/properties/${t.propertyId}`} className="font-medium hover:underline">{t.property.address}</Link>)}
               {detail("Rent", `${money(t.rent, "LET")}, due on day ${t.rentDay}`)}
+              {detail("Rent paid", <Link href={`/payments/${t.id}`} className="font-medium underline">See in Payments</Link>)}
               {detail("Rent last went up", f.rentChangedOn && dayLabel(f.rentChangedOn))}
               {detail("Deposit", t.depositPence !== null && (t.depositPence ? poundsLabel(t.depositPence) : "None"))}
               {detail("Deposit scheme", t.depositScheme)}

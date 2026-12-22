@@ -56,6 +56,13 @@ model Agency {
   deals        Deal[]
   inbox        InboxItem[]
   chats        Chat[]
+  payments     PaymentSettings?
+  bankLinks    BankLink[]
+  bankAccounts BankAccount[]
+  bankPayments BankPayment[]
+  rentCharges  RentCharge[]
+  rentMessages RentMessage[]
+  rentPauses   RentPause[]
   walkthroughs Walkthrough[]
   signOffs     WalkthroughSignOff[]
   comparisons  WalkthroughComparison[]
@@ -1033,6 +1040,10 @@ model Tenancy {
   deal     Deal?                @relation(fields: [dealId], references: [id], onDelete: SetNull)
   notices  LegalNotice[]
   signOffs WalkthroughSignOff[]
+  charges  RentCharge[]
+  payments BankPayment[]
+  messages RentMessage[]
+  pause    RentPause?
 
   @@index([agencyId, endOn])
   @@index([propertyId])
@@ -1103,6 +1114,7 @@ model Landlord {
   shares     OwnershipShare[]
   agreements Agreement[]
   matters    LegalMatter[]
+  rentTexts  RentMessage[]
 
   @@index([agencyId, archivedAt])
 }
@@ -1217,6 +1229,177 @@ model LegalMatter {
   landlord Landlord? @relation(fields: [landlordId], references: [id], onDelete: SetNull)
 
   @@index([agencyId, closedOn])
+}
+
+/// How an agency uses Payments. Rent is only tracked once this exists.
+model PaymentSettings {
+  agencyId      String    @id
+  /// Rent due from this day on is tracked. Nothing before it counts as owed.
+  trackFrom     DateTime  @db.Date
+  /// Days after rent was due for the first and second message.
+  firstDays     Int       @default(3)
+  secondDays    Int       @default(8)
+  /// Swarmp sends these itself. Off, each waits for someone to approve it.
+  autoTenants   Boolean   @default(false)
+  autoLandlords Boolean   @default(false)
+  /// When the background run last looked at this agency.
+  checkedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([checkedAt])
+}
+
+/// Read-only permission from a bank, given through Yapily. It can see
+/// accounts and transactions, and can't move money.
+model BankLink {
+  id          String    @id @default(cuid())
+  agencyId    String
+  bankId      String
+  bankName    String
+  /// PENDING (at the bank) | LIVE | EXPIRED (has to be given again) | ERROR
+  status      String    @default("PENDING")
+  /// Random, and given back by the bank's page: proves the answer is to our question.
+  state       String    @unique
+  /// Yapily's id for the permission, and its token, sealed with AUTH_SECRET.
+  consentId   String?
+  secrets     String?
+  /// Someone has to say the agency still wants it by this day, about every 90 days.
+  confirmBy   DateTime?
+  lastError   String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  accounts BankAccount[]
+
+  @@index([agencyId])
+}
+
+/// An account rent is paid into: followed through a bank link, or kept up to
+/// date with uploaded statements when it has none.
+model BankAccount {
+  id         String    @id @default(cuid())
+  agencyId   String
+  linkId     String?
+  /// The account's id in Yapily.
+  externalId String?
+  name       String
+  /// The account number's last four digits.
+  last4      String    @default("")
+  /// Its payments are read. Off for an account that isn't used for rent.
+  followed   Boolean   @default(true)
+  /// Every payment up to the end of this day is in. Rent due later can't be called late.
+  checkedTo  DateTime? @db.Date
+  /// Linked after statements were uploaded: the bank is only read from this day, so nothing comes in twice.
+  readFrom   DateTime? @db.Date
+  createdAt  DateTime  @default(now())
+
+  agency   Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  link     BankLink?     @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  payments BankPayment[]
+
+  @@unique([linkId, externalId])
+  @@index([agencyId])
+}
+
+/// Money that came in. Money going out is never kept.
+model BankPayment {
+  id          String   @id @default(cuid())
+  agencyId    String
+  /// None when someone recorded it by hand.
+  accountId   String?
+  /// Made from the day, amount and wording, so reading it twice keeps it once.
+  key         String
+  receivedOn  DateTime @db.Date
+  amountPence Int
+  /// Who paid and what they wrote, as the bank gives it.
+  payer       String   @default("")
+  reference   String   @default("")
+  /// NEW (nobody has said whose it is) | MATCHED | IGNORED (not rent)
+  status      String   @default("NEW")
+  tenancyId   String?
+  /// Who matched it: "Swarmp", or the person's name at the time.
+  matchedBy   String   @default("")
+  createdAt   DateTime @default(now())
+
+  agency  Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  account BankAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  tenancy Tenancy?     @relation(fields: [tenancyId], references: [id], onDelete: SetNull)
+
+  @@unique([agencyId, key])
+  @@index([agencyId, status, receivedOn])
+  @@index([tenancyId])
+}
+
+/// Something a tenant owes. Payments clear the oldest first: lib/payments/rules.ts.
+model RentCharge {
+  id          String   @id @default(cuid())
+  agencyId    String
+  tenancyId   String
+  /// "2026-12" for a month's rent, so it's raised once. Random for anything else.
+  key         String
+  /// RENT | OTHER
+  kind        String   @default("RENT")
+  label       String   @default("Rent")
+  dueOn       DateTime @db.Date
+  /// The rent as it was that month. 0 when the office let them off.
+  amountPence Int
+  createdAt   DateTime @default(now())
+
+  agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+
+  @@unique([tenancyId, key])
+  @@index([agencyId, dueOn])
+}
+
+/// A message about late rent: waiting for someone to approve it, or sent.
+model RentMessage {
+  id         String    @id @default(cuid())
+  agencyId   String
+  tenancyId  String
+  /// The unpaid charge it's about, the audience and the stage: each goes once.
+  key        String
+  /// TENANT | LANDLORD | TEAM (handed to Teamline's inbox)
+  audience   String
+  landlordId String?
+  name       String
+  phone      String?
+  body       String
+  /// READY | SENDING | SENT | SKIPPED
+  status     String    @default("READY")
+  /// Why it couldn't be sent, when it's still waiting.
+  error      String?
+  sentBy     String    @default("")
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  agency   Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  tenancy  Tenancy   @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  landlord Landlord? @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+
+  @@unique([tenancyId, key])
+  @@index([agencyId, status])
+}
+
+/// No messages about a tenancy's rent: breathing space, a payment plan, a dispute.
+model RentPause {
+  tenancyId String    @id
+  agencyId  String
+  /// Its last day; until someone ends it when null.
+  until     DateTime? @db.Date
+  reason    String
+  byName    String
+  createdAt DateTime  @default(now())
+
+  agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
 }
 
 /// Something for a person in Teamline to handle, sent by Reception, Swarmp,

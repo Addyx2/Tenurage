@@ -56,7 +56,7 @@ export default async function LandlordPage({ params, searchParams }: { params: P
         <div className="space-y-4 lg:space-y-6">
           <section className={panel}>
             <h2 className={h2}>Details</h2>
-            <Details rows={[["Company number", l.companyNumber], ["Phone", l.phone && displayPhone(l.phone)], ["Email", l.email && <a href={`mailto:${l.email}`} className="hover:underline">{l.email}</a>], ["Address for post", l.address], ["HMRC approval", l.taxApproval], ["Notes", l.notes]]} />
+            <Details rows={[["Company number", l.companyNumber], ["Phone", l.phone && displayPhone(l.phone)], ["Email", l.email && <a href={`mailto:${l.email}`} className="hover:underline">{l.email}</a>], ["Address for post", l.address], ["HMRC approval", l.taxApproval], ["Rent", owned.length > 0 && <Link href="/payments/landlords" className="font-medium underline">See in Payments</Link>], ["Notes", l.notes]]} />
             {!l.phone && !l.email && !l.address ? <p className="mt-2 text-sm text-slate-500">No way to reach them yet. Edit to add a phone number or email.</p> : null}
             {l.phone ? <ContactButtons push={`phone:${l.phone}`} phone={l.phone} name={l.contact || l.name} className="mt-4" /> : null}
           </section>

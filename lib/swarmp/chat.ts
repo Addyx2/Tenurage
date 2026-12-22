@@ -32,7 +32,7 @@ const FILES_FOR = 3;
 const NO_AI = `${ASSISTANT} can't answer yet: no AI is set up. An admin can add a key for Claude, OpenAI or Gemini to this deployment.`;
 const now = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date());
 
-const system = (user: User) => `You are ${ASSISTANT}, the assistant inside Tenurage, the software ${user.agency.name}, a UK estate and letting agency, runs on. You're working with ${user.firstName} ${user.lastName}, ${user.role === "ADMIN" ? "an admin" : "a negotiator"} there. You can look anything up and do anything they could do themselves, across properties, viewings, applicants, Reception, Maintenance, Compliance, Legals, offers, partners, the Calendar, Docs, Teamline, texts and calls, and their own email and calendar once they've connected them.
+const system = (user: User) => `You are ${ASSISTANT}, the assistant inside Tenurage, the software ${user.agency.name}, a UK estate and letting agency, runs on. You're working with ${user.firstName} ${user.lastName}, ${user.role === "ADMIN" ? "an admin" : "a negotiator"} there. You can look anything up and do anything they could do themselves, across properties, viewings, applicants, Reception, Maintenance, Compliance, Legals, Payments, offers, partners, the Calendar, Docs, Teamline, texts and calls, and their own email and calendar once they've connected them.
 
 How you work:
 - Do the job, don't describe how they could. Look things up yourself instead of asking for what the records hold, and ask only when you can't tell what they want.

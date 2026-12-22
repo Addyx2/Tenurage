@@ -12,6 +12,7 @@ import { docChanges, docReads, DRAFT_TOOL, WRITE_TOOL } from "@/lib/swarmp/actio
 import { FILE_TOOL, fileChanges, fileReads } from "@/lib/swarmp/actions/files";
 import { legalChanges, legalReads } from "@/lib/swarmp/actions/legals";
 import { maintenanceChanges, maintenanceReads } from "@/lib/swarmp/actions/maintenance";
+import { paymentChanges, paymentReads } from "@/lib/swarmp/actions/payments";
 import { peopleChanges, peopleReads } from "@/lib/swarmp/actions/people";
 import { propertyChanges, propertyReads } from "@/lib/swarmp/actions/properties";
 import { receptionChanges, receptionReads } from "@/lib/swarmp/actions/reception";
@@ -60,9 +61,9 @@ const numbers: Tool<OfficeCtx> = {
   run: async (_i, ctx) => launchpadNumbers(ctx.agencyId),
 };
 
-export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads, ...walkthroughReads, ...appReads };
+export const READS: Record<string, Tool<OfficeCtx>> = { find, numbers, ...propertyReads, ...peopleReads, ...viewingReads, ...calendarReads, ...receptionReads, ...maintenanceReads, ...legalReads, ...paymentReads, ...dispositionReads, ...docReads, ...fileReads, ...teamlineReads, ...walkthroughReads, ...appReads };
 
-export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...dispositionChanges, ...docChanges, ...fileChanges, ...teamlineChanges, ...teamChanges, ...appChanges };
+export const CHANGES: Record<string, Change> = { ...viewingChanges, ...peopleChanges, ...propertyChanges, ...calendarChanges, ...receptionChanges, ...maintenanceChanges, ...legalChanges, ...paymentChanges, ...dispositionChanges, ...docChanges, ...fileChanges, ...teamlineChanges, ...teamChanges, ...appChanges };
 
 /** The changes this person may make: admin ones only for admins, as on the pages. */
 export const changesFor = (user: Pick<Actor, "role">) => Object.fromEntries(Object.entries(CHANGES).filter(([, c]) => !c.admin || user.role === "ADMIN"));
