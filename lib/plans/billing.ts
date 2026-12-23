@@ -5,7 +5,7 @@ import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { wrong, type Actor } from "@/lib/swarmp/action";
 import { sendToInbox } from "@/lib/teamline/inbox";
-import { londonDay } from "@/lib/time";
+import { londonDay, londonTime } from "@/lib/time";
 
 import { chargeDate, chargeFrom, freeForNow, isChoice, planOf, PLANS, stripeReady, type Plan, type PlanKey } from "./plans";
 import { creditsUsed, GRACE_DAYS, meteredIn, monthOf, monthStart } from "./usage";
@@ -54,19 +54,17 @@ async function customerFor(by: Actor): Promise<string> {
   return made.id;
 }
 
-/** When someone paying today is first charged: null for now, or the day charging starts. Stripe wants two days' warning of a date, so in the last two there's nothing to set up until it comes. */
-function firstCharge(now = new Date()): { from: Date | null } | null {
-  if (!freeForNow()) return { from: null };
-  const day = chargeFrom();
-  const from = day ? new Date(`${day}T00:00:00Z`) : null;
-  return from && from.getTime() - now.getTime() > 2 * DAY + 3_600_000 ? { from } : null;
+/** When an agency setting up payment today is first charged: null for now, or the day its free time ends. Stripe wants two days' warning of a date, so in the last two there's nothing to set up until it comes. */
+function firstCharge(a: Agency): { from: Date | null } | null {
+  if (!freeForNow(a)) return { from: null };
+  return a.freeUntil && a.freeUntil.getTime() - Date.now() > 2 * DAY + 3_600_000 ? { from: a.freeUntil } : null;
 }
 /** Whether an admin can set up paying today. */
-export const canPay = () => stripeReady() && firstCharge() !== null;
+export const canPay = (a: Agency) => stripeReady() && firstCharge(a) !== null;
 
 /** Stripe's page for starting to pay for a plan. Callers check that an admin asked and that what they have fits. */
 export async function startPaying(by: Actor, key: PlanKey): Promise<Go> {
-  const first = stripeReady() ? firstCharge() : null;
+  const first = stripeReady() ? firstCharge(await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } })) : null;
   if (!first || !isChoice(key)) return wrong("Paying for a plan isn't open yet.");
   const customer = await customerFor(by);
   // One that's stuck unpaid is put right with a new card, not paid for a second time.
@@ -159,7 +157,7 @@ export async function useVoucher(by: Actor, typed: string): Promise<{ ok: true }
 /** What a card would be charged now to move up, in pence, and the moment that's worked out for. Null when it's nothing. */
 export async function costToMove(agencyId: string, key: PlanKey): Promise<{ pence: number; when: number } | null> {
   const a = await prisma.agency.findUniqueOrThrow({ where: { id: agencyId } });
-  if (!a.stripeSubId || !a.stripeCustomerId || !paying(a) || freeForNow() || planOf(a.plan).price! >= PLANS[key].price!) return null;
+  if (!a.stripeSubId || !a.stripeCustomerId || !paying(a) || freeForNow(a) || planOf(a.plan).price! >= PLANS[key].price!) return null;
   const s = await stripe().subscriptions.retrieve(a.stripeSubId);
   const when = Math.floor(Date.now() / 1000);
   // A smaller plan chosen for next month is undone first, so this is from the one they have.
@@ -179,7 +177,7 @@ export async function movePlan(by: Actor, key: PlanKey, when?: number): Promise<
   const item = s.items.data[0]!.id;
   const [had, wants] = [planOf(a.plan), PLANS[key]];
   const up = wants.price! > had.price!;
-  if (freeForNow() || !up) {
+  if (freeForNow(a) || !up) {
     await stripe().subscriptions.update(s.id, { items: [{ id: item, price: await priceFor(wants) }], proration_behavior: "none" });
   } else {
     // From the plan they have and have paid for, not the smaller one they'd chosen for next month.
@@ -217,7 +215,7 @@ export async function holding<T>(agencyId: string, work: (tx: Prisma.Transaction
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Agency" WHERE "id" = ${agencyId} FOR UPDATE`;
     const a = await tx.agency.findUniqueOrThrow({ where: { id: agencyId } });
-    if (paying(a) && !freeForNow()) await close(tx, a, lastMonth());
+    if (paying(a) && !freeForNow(a)) await close(tx, a, lastMonth());
     return work(tx, a);
   }, { timeout: 40_000, maxWait: 20_000 });
 }
@@ -239,7 +237,7 @@ export async function sync(subId: string): Promise<void> {
     }
     const was = paying(a);
     if (!live) {
-      if (was && !freeForNow()) await close(tx, a, monthOf());
+      if (was && !freeForNow(a)) await close(tx, a, monthOf());
       // Never started: they left before the first payment.
       if (!was && a.payState !== "ended") return null;
       await tx.agency.update({ where: { id: a.id }, data: { payState: "ended", voucher: Prisma.DbNull, payDue: null, payEnds: null, nextPlan: null, nextPlanFrom: null } });
@@ -248,7 +246,7 @@ export async function sync(subId: string): Promise<void> {
     const plan = planIn(s);
     if (!plan) throw new Error(`Subscription ${s.id} isn't for one of the plans`);
     const month = monthOf();
-    const free = freeForNow() !== null;
+    const free = freeForNow(a) !== null;
     const had = planOf(a.plan);
     const data: Prisma.AgencyUpdateInput = { stripeSubId: s.id };
     const used = async () => Number((await tx.creditUse.aggregate({ where: { agencyId: a.id, day: { gte: monthStart() } }, _sum: { amount: true } }))._sum.amount ?? 0) / 10_000;
@@ -355,24 +353,27 @@ export async function backFromStripe(agencyId: string, sessionId: string | null)
 export async function nextBill(a: Agency): Promise<{ day: Date; plan: Plan; meter: number; off: number; total: number } | null> {
   if (!paying(a) || a.payEnds) return null;
   const plan = planOf(a.nextPlan ?? a.plan);
-  const free = freeForNow() !== null;
+  const free = freeForNow(a) !== null;
   const meter = free ? 0 : (await creditsUsed(a.id)).metered;
-  const day = free ? new Date(`${chargeFrom() ?? londonDay()}T00:00:00Z`) : nextFirst();
+  const day = free ? (a.freeUntil ?? nextFirst()) : nextFirst();
   const v = voucherOf(a);
   const price = lessVoucher(plan.price!, v?.ends && new Date(v.ends) <= day ? null : v);
   return { day, plan, meter, off: plan.price! - price, total: price + meter };
 }
 
-/** Once there's a day charging starts, tells every agency's admins, once each. Runs with the daily job. */
+/** Once charging is switched on, tells the admins of every agency that was already here, once, and says when it's their turn: the 1st of a month at least 30 days off. Runs with the daily job. */
 export async function tellCharging(most = 100): Promise<number> {
   const day = chargeFrom();
-  if (!day || !freeForNow()) return 0;
-  const some = await prisma.agency.findMany({ where: { plan: { not: "enterprise" }, OR: [{ chargeTold: null }, { chargeTold: { not: day } }] }, select: { id: true, plan: true }, take: most });
+  if (!day || londonDay() < day) return 0;
+  const some = await prisma.agency.findMany({ where: { plan: { not: "enterprise" }, freeUntil: null, createdAt: { lt: londonTime(day)! } }, select: { id: true, plan: true }, take: most });
+  const soonest = new Date(Date.now() + 31 * DAY);
+  const until = nextFirst(soonest);
   for (const a of some) {
     const plan = planOf(a.plan);
-    const claimed = await prisma.agency.updateMany({ where: { id: a.id, OR: [{ chargeTold: null }, { chargeTold: { not: day } }] }, data: { chargeTold: day } });
+    const claimed = await prisma.agency.updateMany({ where: { id: a.id, freeUntil: null }, data: { freeUntil: until } });
     if (!claimed.count) continue;
-    for (const u of await adminsOf(a.id)) await sendToInbox(a.id, { from: "swarmp", kind: "task", title: `Tenurage starts charging on ${chargeDate(day)}`, body: `You're on ${plan.name}, which will be £${plan.price} a month. You won't be charged unless you set up payment in Accounts, Billing. If you don't, everything you have stays here to read and download, but Swarmp stops and nothing new can be added.`, href: BILLING, userId: u.id, key: `charging:${day}:${u.id}` });
+    const starts = chargeDate(until.toISOString().slice(0, 10));
+    for (const u of await adminsOf(a.id)) await sendToInbox(a.id, { from: "swarmp", kind: "task", title: `Tenurage is free for you until ${starts}`, body: `After that, you're on ${plan.name}, which is £${plan.price} a month. You won't be charged unless you set up payment in Accounts, Billing. If you have a voucher, you can use it there. If you don't set it up, everything you have stays here to read and download, but Swarmp stops and nothing new can be added.`, href: BILLING, userId: u.id, key: `charging:${u.id}` });
   }
   return some.length;
 }

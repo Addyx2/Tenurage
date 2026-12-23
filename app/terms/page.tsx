@@ -27,8 +27,8 @@ export default function TermsPage() {
       </Section>
 
       <Section title="3. Charges">
-        <p>There is no charge for Tenurage at present, whichever plan you&apos;re on. Before we start charging, we&apos;ll tell you at least 30 days before. You won&apos;t be charged unless you agree, and you can close your account instead.</p>
-        <p>Our <Link href="/pricing" className={link}>pricing page</Link> says what each plan includes and what it will cost once we charge. These parts apply from then:</p>
+        <p>While Tenurage is free, there is no charge, whichever plan you&apos;re on. If your agency joins in that time, we&apos;ll tell your admins at least 30 days before its plan has to be paid for. If it joins later, you pay from the start, and Billing says so. Either way, you won&apos;t be charged unless you agree, and you can close your account instead.</p>
+        <p>Our <Link href="/pricing" className={link}>pricing page</Link> says what each plan includes and costs. These parts apply once you pay for one:</p>
         <ul>
           <li><strong>Paying.</strong> Plans are paid by card, in advance, on the 1st of each month, through Stripe. If you start part of the way through a month, you pay for the days left. An admin can cancel at any time in Billing: the plan runs to the end of the month, and we don&apos;t refund part of one unless the law requires it.</li>
           <li><strong>Vouchers.</strong> A voucher takes money off your plan, for as long as it says. It doesn&apos;t cover your meter, can&apos;t be swapped for money, and is for the agency it was given to.</li>

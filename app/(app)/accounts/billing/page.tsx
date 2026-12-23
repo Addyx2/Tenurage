@@ -8,7 +8,7 @@ import { requireAdmin } from "@/lib/auth";
 import { salesEmail } from "@/lib/company";
 import { prisma } from "@/lib/db";
 import { canPay, nextBill, paying, voucherOf } from "@/lib/plans/billing";
-import { chargeDate, chargeFrom, CHOICES, freeForNow, meterLimitSet, MOST_METER, planOf, storageOf } from "@/lib/plans/plans";
+import { chargeDate, CHOICES, freeForNow, meterLimitSet, MOST_METER, planOf, storageOf } from "@/lib/plans/plans";
 import { PRICE_LIST } from "@/lib/plans/rates";
 import { creditsRestart, creditsUsed, monthStart, peopleIn, propertiesIn, SPENT_ON } from "@/lib/plans/usage";
 import { cn } from "@/lib/utils";
@@ -51,14 +51,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     nextBill(user.agency),
   ]);
   const plan = planOf(user.agency.plan);
-  const free = freeForNow();
+  const free = freeForNow(user.agency);
   const stored = Number(files._sum.size ?? 0);
   const of = (n: number, most: number | null) => (most === null ? null : n / most);
   // What it will be once charging starts, so it can be set before then.
   const limit = meterLimitSet(plan, user.agency.meterLimit);
   const restart = creditsRestart();
   const sales = salesEmail();
-  const starts = free ? chargeFrom() : null;
+  const starts = free && user.agency.freeUntil ? dayOf(user.agency.freeUntil) : null;
   const pays = paying(user.agency);
   const next = user.agency.nextPlan ? planOf(user.agency.nextPlan) : null;
   const short = plan.name.replace("Cornerstone ", "");
@@ -70,13 +70,13 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       <div className="space-y-6">
         {error ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
         {saved ? <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{saved === "paid" ? paid : saved === "limit" ? "Limit saved." : saved === "voucher" ? "Your voucher is on." : next ? `You'll move to ${next.name} on ${dayOf(user.agency.nextPlanFrom!)}.` : `You're on ${plan.name}.`}</p> : null}
-        {free ? <p className="rounded-2xl bg-slate-100 px-5 py-4 text-sm leading-relaxed text-slate-700"><strong className="font-semibold text-slate-900">Tenurage is free for now, so you aren&apos;t being charged.</strong> Until {starts ? chargeDate(starts) : "that changes"}, every plan comes with £{free.credits} of Swarmp credits a month and {free.storageGb} GB. {starts ? "After that you need to be paying for a plan to use Swarmp or add anything new. Nothing is charged unless you set up payment." : "You'll have at least 30 days' notice, and nothing is charged unless you agree."}</p> : null}
+        {free ? <p className="rounded-2xl bg-slate-100 px-5 py-4 text-sm leading-relaxed text-slate-700"><strong className="font-semibold text-slate-900">Tenurage is free for now, so you aren&apos;t being charged.</strong> Until {starts ? starts : "that changes"}, every plan comes with £{free.credits} of Swarmp credits a month and {free.storageGb} GB. {starts ? "After that you need to be paying for a plan to use Swarmp or add anything new. Nothing is charged unless you set up payment." : "You'll have at least 30 days' notice, and nothing is charged unless you agree."}</p> : null}
 
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <Card className="min-w-0 p-6">
             <h2 className="text-sm font-medium text-slate-500">Your plan</h2>
             <p className="mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{plan.name}</p>
-            <p className="text-sm text-slate-500">{plan.price === null ? "As agreed with us" : `£${plan.price} a month${starts ? ` from ${chargeDate(starts)}` : free ? " once charging starts" : ""}`}</p>
+            <p className="text-sm text-slate-500">{plan.price === null ? "As agreed with us" : `£${plan.price} a month${starts ? ` from ${starts}` : free ? " once charging starts" : ""}`}</p>
             {next ? <p className="mt-2 text-sm text-slate-600">Moves to {next.name} on {dayOf(user.agency.nextPlanFrom!)}.</p> : null}
             {plan.price === null ? null : (
               <PlanPicker plans={CHOICES} now={plan.key} next={next?.key ?? null} owed={!pays && !free} enterprise={sales} action={choosePlanAction}>
@@ -86,7 +86,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             <div className="mt-6 space-y-5">
               <Meter label="People" used={String(people)} most={plan.people === null ? "unlimited" : String(plan.people)} share={of(people, plan.people)} />
               <Meter label="Properties" used={String(properties)} most={plan.properties === null ? "unlimited" : String(plan.properties)} share={of(properties, plan.properties)} />
-              <Meter label="Files in Docs" used={size(stored)} most={`${storageOf(plan)} GB`} share={stored / (storageOf(plan) * GB)} />
+              <Meter label="Files in Docs" used={size(stored)} most={`${storageOf(plan, free)} GB`} share={stored / (storageOf(plan, free) * GB)} />
             </div>
           </Card>
 
@@ -107,7 +107,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           </Card>
         </div>
 
-        {plan.price !== null && (pays || canPay()) ? (
+        {plan.price !== null && (pays || canPay(user.agency)) ? (
           <Card id="paying" className="flex flex-wrap items-center justify-between gap-6 p-6">
             <div>
               <h2 className="text-sm font-medium text-slate-500">Paying</h2>
@@ -118,7 +118,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               ) : bill ? (
                 <><p className="tabular mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{gbp(bill.total)} on {dayOf(bill.day)}</p><p className="mt-1 text-sm text-slate-600">{bill.plan.name}, £{bill.plan.price}{bill.off ? `, less ${gbp(bill.off)} from your voucher` : ""}{bill.meter ? `, and ${gbp(bill.meter)} on your meter so far` : ""}. No VAT is added.</p>{voucher ? <p className="mt-1 text-sm text-slate-600">Voucher{voucher.code ? ` ${voucher.code}` : ""}: {voucher.percent ? `${voucher.percent}% off` : `${gbp((voucher.pence ?? 0) / 100)} off`} the plan{voucher.ends ? ` until ${dayOf(new Date(voucher.ends))}` : ""}.</p> : null}</>
               ) : (
-                <><p className="mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{starts ? "Pay nothing until " + chargeDate(starts) : user.agency.payState === "ended" ? "Your plan has stopped" : "You haven't paid for a plan yet"}</p><p className="mt-1 max-w-xl text-sm text-slate-600">{starts ? `Add a card now and ${plan.name} carries on without a break. If you have a voucher, type it on the next page. You can cancel before then and pay nothing.` : "You'll pay for the rest of this month today, then the full price on the 1st of each month. If you have a voucher, type it on the next page. You can cancel at any time."}</p></>
+                <><p className="mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{starts ? "Pay nothing until " + starts : user.agency.payState === "ended" ? "Your plan has stopped" : "You haven't paid for a plan yet"}</p><p className="mt-1 max-w-xl text-sm text-slate-600">{starts ? `Add a card now and ${plan.name} carries on without a break. If you have a voucher, type it on the next page. You can cancel before then and pay nothing.` : "You'll pay for the rest of this month today, then the full price on the 1st of each month. If you have a voucher, type it on the next page. You can cancel at any time."}</p></>
               )}
             </div>
             {pays ? <form action={manageAction}><button className={user.agency.payState === "past_due" ? buttonClass : subtleButtonClass}>Card and invoices</button></form> : <form action={payAction}><button className={buttonClass}>{starts ? "Add a card" : `Pay for ${short}`}</button></form>}

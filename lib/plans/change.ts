@@ -9,11 +9,12 @@ import { creditsUsed, peopleIn, propertiesIn } from "./usage";
 /** Why what an agency has doesn't fit in a plan, or null when it does. */
 async function tooSmall(agencyId: string, key: PlanKey): Promise<string | null> {
   const plan = PLANS[key];
-  const [people, properties, files] = await Promise.all([peopleIn(agencyId), propertiesIn(agencyId), prisma.file.aggregate({ where: { agencyId }, _sum: { size: true } })]);
+  const [agency, people, properties, files] = await Promise.all([prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: { createdAt: true, freeUntil: true } }), peopleIn(agencyId), propertiesIn(agencyId), prisma.file.aggregate({ where: { agencyId }, _sum: { size: true } })]);
+  const gb = storageOf(plan, freeForNow(agency));
   const over = [
     plan.people !== null && people > plan.people && `${people} people can sign in, and it has room for ${plan.people}`,
     plan.properties !== null && properties > plan.properties && `you have ${properties} properties, and it has room for ${plan.properties}`,
-    Number(files._sum.size ?? 0) > storageOf(plan) * 1024 ** 3 && `your files take up more than its ${storageOf(plan)} GB`,
+    Number(files._sum.size ?? 0) > gb * 1024 ** 3 && `your files take up more than its ${gb} GB`,
   ].filter(Boolean);
   return over.length ? `${plan.name} is too small for now: ${over.join("; ")}.` : null;
 }
@@ -24,7 +25,7 @@ export async function choosePlan(by: Actor, key: string, when?: number): Promise
   const agency = await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } });
   if (agency.plan === "enterprise") return wrong("Your plan was agreed with us, so get in touch to change it.");
   const pays = paying(agency);
-  if (agency.plan === key && !agency.nextPlan && (pays || freeForNow())) return { ok: true, id: key };
+  if (agency.plan === key && !agency.nextPlan && (pays || freeForNow(agency))) return { ok: true, id: key };
   const no = await tooSmall(by.agencyId, key);
   if (no) return wrong(no);
   let url: string | undefined;
@@ -32,7 +33,7 @@ export async function choosePlan(by: Actor, key: string, when?: number): Promise
     const r = await movePlan(by, key, when);
     if (!r.ok) return r;
     url = r.url;
-  } else if (freeForNow()) {
+  } else if (freeForNow(agency)) {
     await prisma.agency.update({ where: { id: by.agencyId }, data: { plan: key } });
   } else {
     // It's theirs once Stripe says it's paid for.

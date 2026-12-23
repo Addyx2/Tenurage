@@ -58,43 +58,46 @@ export const planOf = (key: string): Plan => (Object.hasOwn(PLANS, key) ? PLANS[
 export const stripeReady = () => Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);
 
 /**
- * The day charging starts, "2027-03-01", or null while nobody has chosen one.
- * It's CHARGE_AGENCIES, moved on to the first of a month because that's when
- * credits and bills start again. Without Stripe there's no way to pay, so it
- * counts for nothing. Setting it tells every agency (tellCharging in
- * billing.ts), and the terms promise them 30 days' notice, so set it further
- * off than that.
+ * The day charging is switched on, "2027-02-01": CHARGE_AGENCIES, or null while
+ * nobody has set one. Without Stripe there's no way to pay, so it counts for
+ * nothing.
  */
 export function chargeFrom(): string | null {
   const day = process.env.CHARGE_AGENCIES?.trim() ?? "";
-  if (!stripeReady() || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day)) return null;
-  if (day.endsWith("-01")) return day;
-  return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 1)).toISOString().slice(0, 10);
+  return stripeReady() && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day) ? day : null;
 }
 /** "1 March 2027" */
 export const chargeDate = (day: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${day}T00:00:00Z`));
 
 /**
- * Nobody pays until that day. Before it any plan can be chosen for nothing, so
- * each agency's credits and storage stop at these whichever it chooses, and
- * nothing goes on its meter.
+ * What an agency has while it's free, or null when it pays. Before charging is
+ * switched on, that's everyone. Agencies that join after that pay from the
+ * start. The ones already here were promised 30 days' notice, so they're free
+ * until the 1st of a month at least that long after they're told (freeUntil,
+ * set by tellCharging in billing.ts). Ask without an agency for one joining now.
+ *
+ * Any plan can be chosen for nothing while it's free, so credits and storage
+ * stop at these whichever it is, and nothing goes on the meter.
  */
 const FREE = { credits: 10, storageGb: 5 };
-export function freeForNow(): typeof FREE | null {
+export type Free = typeof FREE | null;
+export function freeForNow(a?: { createdAt: Date; freeUntil: Date | null }): Free {
   const from = chargeFrom();
-  return from && londonDay() >= from ? null : FREE;
+  if (!from || londonDay() < from) return FREE;
+  if (!a || londonDay(a.createdAt) >= from) return null;
+  return !a.freeUntil || new Date() < a.freeUntil ? FREE : null;
 }
 
 /** Pounds of credits that come with the plan each month. */
-export const creditsOf = (plan: Plan) => Math.min(plan.credits, freeForNow()?.credits ?? Infinity);
-export const storageOf = (plan: Plan) => Math.min(plan.storageGb, freeForNow()?.storageGb ?? Infinity);
+export const creditsOf = (plan: Plan, free: Free) => Math.min(plan.credits, free?.credits ?? Infinity);
+export const storageOf = (plan: Plan, free: Free) => Math.min(plan.storageGb, free?.storageGb ?? Infinity);
 
 /** The most an agency can let its meter reach in a month, in pounds. */
 export const MOST_METER = 5_000;
 /** How far past its included credits an agency has said it can go in a month. Until it says, at most the price of its plan again, so a first bill is never more than double. */
 export const meterLimitSet = (plan: Plan, chosen: number | null) => chosen ?? plan.price ?? PLANS.ultra.price!;
-/** How far it can go now: nowhere, while Tenurage is free. */
-export const meterLimitOf = (plan: Plan, chosen: number | null) => (freeForNow() ? 0 : meterLimitSet(plan, chosen));
+/** How far it can go now: nowhere, while it's free. */
+export const meterLimitOf = (plan: Plan, chosen: number | null, free: Free) => (free ? 0 : meterLimitSet(plan, chosen));
 
 /** The cheapest plan with a feature. */
 export const firstWith = (feature: Feature): Plan => CHOICES.find((p) => p.features.includes(feature))!;

@@ -10,7 +10,7 @@ import { saveProperty } from "@/lib/properties";
 
 import { backFromStripe, costToMove, hear, manage, movePlan, nextBill, startPaying, sync, tellCharging, useStripe, useVoucher } from "./billing";
 import { choosePlan, payFor, setMeterLimit } from "./change";
-import { chargeFrom, freeForNow, PLANS, type PlanKey } from "./plans";
+import { freeForNow, PLANS, type PlanKey } from "./plans";
 import { creditsUsed, full, spend, spent, standing, storageLimit } from "./usage";
 
 // Paying for a plan, against a real database and a stand-in for Stripe that
@@ -108,11 +108,11 @@ before(async () => {
 beforeEach(async () => {
   f = fake();
   useStripe(f.api);
-  Object.assign(process.env, { STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", CHARGE_AGENCIES: "2027-03-01" });
+  Object.assign(process.env, { STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", CHARGE_AGENCIES: "2027-01-10" });
   await prisma.creditUse.deleteMany({ where: { agencyId } });
   await prisma.meterBill.deleteMany({ where: { agencyId } });
   await prisma.inboxItem.deleteMany({ where: { agencyId } });
-  await prisma.agency.update({ where: { id: agencyId }, data: { plan: "solo", meterLimit: null, creditsTold: null, stripeCustomerId: null, stripeSubId: null, payState: null, voucher: Prisma.DbNull, payDue: null, payEnds: null, paidFrom: null, nextPlan: null, nextPlanFrom: null, creditsMonth: null, creditsGiven: null, chargeTold: null } });
+  await prisma.agency.update({ where: { id: agencyId }, data: { plan: "solo", meterLimit: null, creditsTold: null, stripeCustomerId: null, stripeSubId: null, payState: null, voucher: Prisma.DbNull, payDue: null, payEnds: null, paidFrom: null, nextPlan: null, nextPlanFrom: null, creditsMonth: null, creditsGiven: null, freeUntil: null, createdAt: new Date("2027-01-10T12:00:00Z") } });
 });
 afterEach(() => {
   for (const k of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "CHARGE_AGENCIES"]) delete process.env[k];
@@ -132,26 +132,30 @@ async function onPlan(plan: PlanKey, from = "2027-03-01T09:00:00Z") {
   await sync("sub_1");
 }
 
-test("nobody is charged without a day, or without Stripe, and a day part of the way through a month waits for the next 1st", () => {
+test("nobody is charged without a day, or without Stripe", () => {
   now("2027-06-01T12:00:00Z");
   process.env.CHARGE_AGENCIES = "1";
-  assert.equal(chargeFrom(), null);
   assert.ok(freeForNow());
-  process.env.CHARGE_AGENCIES = "2027-12-02";
-  assert.equal(chargeFrom(), "2028-01-01");
-  process.env.CHARGE_AGENCIES = "2027-03-01";
+  process.env.CHARGE_AGENCIES = "2027-06-02";
+  assert.ok(freeForNow());
+  process.env.CHARGE_AGENCIES = "2027-06-01";
   assert.equal(freeForNow(), null);
   delete process.env.STRIPE_WEBHOOK_SECRET;
   assert.ok(freeForNow(), "with no way to pay, nothing stops");
 });
 
-test("admins are told the day once, and can add a card that isn't charged until then", async () => {
-  now("2027-01-10T12:00:00Z");
+test("an agency already here stays free, is told once, and has at least 30 days and until a 1st", async () => {
+  await prisma.agency.update({ where: { id: agencyId }, data: { createdAt: new Date("2026-12-20T12:00:00Z") } });
+  now("2027-01-09T12:00:00Z");
+  assert.equal(await tellCharging(10_000), 0, "not before it's switched on");
+  now("2027-01-30T12:00:00Z");
+  assert.equal(standing(await agency()), "free", "until they've been told");
   await tellCharging(10_000);
   await tellCharging(10_000);
-  const told = await inbox(/starts charging on 1 March 2027/);
-  assert.equal(told.length, 1);
+  const told = await inbox(/free for you until 1 April 2027/);
+  assert.equal(told.length, 1, "1 March is only 30 days off, and they get a day more");
   assert.match(told[0]!.body!, /£49 a month/);
+  await prisma.agency.update({ where: { id: agencyId }, data: { freeUntil: new Date("2027-03-01T00:00:00Z") } });
   const r = await payFor(by);
   assert.ok(r.ok && r.url);
   const c = f.last("checkout");
@@ -175,7 +179,7 @@ test("admins are told the day once, and can add a card that isn't charged until 
   assert.equal((await startPaying(by, "solo")).ok, false, "too close to the day to set up");
 });
 
-test("once charging starts, an agency that isn't paying keeps what it has, and can't add to it", async () => {
+test("an agency that joins once charging is on pays before it starts, and one that stops keeps what it has, and can't add to it", async () => {
   now("2027-03-05T12:00:00Z");
   assert.equal(standing(await agency()), "none");
   assert.match((await spent(agencyId))!, /isn't paying/);

@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { TenurageWordmark } from "@/components/Brand";
 import { ASSISTANT } from "@/lib/assistant";
 import { legalVisible, salesEmail } from "@/lib/company";
-import { chargeDate, chargeFrom, CHOICES, freeForNow, PLANS } from "@/lib/plans/plans";
+import { CHOICES, freeForNow, PLANS } from "@/lib/plans/plans";
 import { PRICE_LIST } from "@/lib/plans/rates";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +15,6 @@ const pence = (pounds: number) => `${Math.round(pounds * 100)}p`;
 /** tenurage.com/pricing. Every number comes from lib/plans. */
 export function Pricing({ app }: { app: string }) {
   const free = freeForNow();
-  const starts = free ? chargeFrom() : null;
   const { solo, mega } = PLANS;
   const button = (dark: boolean) => cn("inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-3 text-[15px] font-medium transition", dark ? "bg-slate-900 text-white hover:bg-black" : "border border-slate-200 bg-white text-slate-900 hover:border-slate-300");
   const questions: [string, string][] = [
@@ -43,7 +42,7 @@ export function Pricing({ app }: { app: string }) {
           <p className="mb-4 text-[13px] text-slate-500 md:mb-6">Cornerstone plans</p>
           <h1 className="headline max-w-[1000px] text-[40px] md:text-[72px]">One price a month. <span className="text-slate-400">{ASSISTANT}&apos;s work included.</span></h1>
           <p className="mt-6 max-w-2xl text-[17px] leading-relaxed text-slate-600 md:text-lg">Every plan has the whole of Cornerstone, from the first enquiry to the last rent payment. Pick one by how many homes and people you have.</p>
-          {free ? <p role="note" className="mt-8 max-w-2xl rounded-2xl bg-slate-100 px-5 py-4 text-[15px] leading-relaxed text-slate-700"><strong className="font-semibold text-slate-900">Tenurage is free {starts ? `until ${chargeDate(starts)}` : "for now"}.</strong> Choose any plan and pay nothing. Until charging starts, each comes with £{free.credits} of credits a month and {free.storageGb} GB. {starts ? "You" : "We'll give you at least 30 days' notice, and you"} won&apos;t be charged unless you agree.</p> : null}
+          {free ? <p role="note" className="mt-8 max-w-2xl rounded-2xl bg-slate-100 px-5 py-4 text-[15px] leading-relaxed text-slate-700"><strong className="font-semibold text-slate-900">Tenurage is free for now.</strong> Choose any plan and pay nothing. Until charging starts, each comes with £{free.credits} of credits a month and {free.storageGb} GB. We&apos;ll give you at least 30 days&apos; notice, and you won&apos;t be charged unless you agree.</p> : null}
         </section>
 
         <section aria-label="Plans" className="relative -mx-4 overflow-hidden px-4 py-8 md:mx-0 md:rounded-[28px] md:p-8">

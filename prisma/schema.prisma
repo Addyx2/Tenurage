@@ -49,8 +49,8 @@ model Agency {
   creditsGiven     Int?
   /// What its voucher takes off, as in Voucher in lib/plans/billing.ts.
   voucher          Json?
-  /// The charging date its admins have been told, "2027-03-01".
-  chargeTold       String?
+  /// For agencies here before charging was switched on: when they start paying, once they've been told.
+  freeUntil        DateTime?
 
   users        User[]
   properties   Property[]

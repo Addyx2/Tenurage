@@ -119,7 +119,7 @@ test("with no credits the office can't start a text or a campaign", async () => 
 
 test("once agencies are charged, the meter runs past the credits and stops at the limit", async () => {
   Object.assign(process.env, { STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", CHARGE_AGENCIES: "2026-12-01" });
-  await prisma.agency.update({ where: { id: agencyId }, data: { payState: "active", paidFrom: new Date("2026-12-01") } });
+  await prisma.agency.update({ where: { id: agencyId }, data: { payState: "active", paidFrom: new Date("2026-12-01"), createdAt: new Date("2026-12-02") } });
   assert.equal(await spent(agencyId), null, "Solo's limit is £49 until they say");
   await use(5);
   const c = await creditsUsed(agencyId);

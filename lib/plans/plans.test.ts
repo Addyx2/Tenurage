@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { CHOICES, creditsOf, firstWith, isChoice, meterLimitOf, planOf, PLANS, storageOf } from "./plans";
+import { CHOICES, creditsOf, firstWith, freeForNow, isChoice, meterLimitOf, planOf, PLANS, storageOf } from "./plans";
 import { callCost, credits, forwardCost, MARKUP, POUND, talkCost, textCost, textParts, tokensCost } from "./rates";
 
 afterEach(() => {
@@ -27,11 +27,11 @@ test("no plan loses money when all its credits are used", () => {
 });
 
 test("until agencies are charged, every plan stops at the same small amounts and has no meter", () => {
-  assert.deepEqual([creditsOf(PLANS.ultra), storageOf(PLANS.ultra), meterLimitOf(PLANS.ultra, 900)], [10, 5, 0]);
+  assert.deepEqual([creditsOf(PLANS.ultra, freeForNow()), storageOf(PLANS.ultra, freeForNow()), meterLimitOf(PLANS.ultra, 900, freeForNow())], [10, 5, 0]);
   Object.assign(process.env, { STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", CHARGE_AGENCIES: "2026-12-01" });
-  assert.deepEqual([creditsOf(PLANS.ultra), storageOf(PLANS.ultra), meterLimitOf(PLANS.ultra, 900)], [250, 500, 900]);
-  assert.equal(meterLimitOf(PLANS.mega, null), 129, "a first bill is at most double");
-  assert.equal(meterLimitOf(PLANS.mega, 0), 0, "none is a choice");
+  assert.deepEqual([creditsOf(PLANS.ultra, freeForNow()), storageOf(PLANS.ultra, freeForNow()), meterLimitOf(PLANS.ultra, 900, freeForNow())], [250, 500, 900]);
+  assert.equal(meterLimitOf(PLANS.mega, null, null), 129, "a first bill is at most double");
+  assert.equal(meterLimitOf(PLANS.mega, 0, null), 0, "none is a choice");
 });
 
 test("only the plans on sale can be chosen, and an unknown one is the smallest", () => {
