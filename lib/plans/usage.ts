@@ -24,12 +24,17 @@ export const SPENT_ON = {
 export type SpentOn = keyof typeof SPENT_ON;
 
 /** What an agency's plan and payments say about it. */
-export type Paying = Pick<Agency, "plan" | "meterLimit" | "payState" | "payDue" | "creditsMonth" | "creditsGiven" | "paidFrom" | "createdAt" | "freeUntil">;
-const PAYING = { plan: true, meterLimit: true, payState: true, payDue: true, creditsMonth: true, creditsGiven: true, paidFrom: true, createdAt: true, freeUntil: true } as const;
+export type Paying = Pick<Agency, "plan" | "meterLimit" | "payState" | "payDue" | "creditsMonth" | "creditsGiven" | "paidFrom" | "createdAt" | "freeUntil" | "paidUntil">;
+const PAYING = { plan: true, meterLimit: true, payState: true, payDue: true, creditsMonth: true, creditsGiven: true, paidFrom: true, createdAt: true, freeUntil: true, paidUntil: true } as const;
 const agencyOf = (agencyId: string): Promise<Paying> => prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: PAYING });
 
 /** How long a plan carries on after a payment fails, while Stripe tries again. */
 export const GRACE_DAYS = 14;
+/**
+ * Paid by PayPal, a month at a time, up to this moment or later. Nothing more can
+ * be charged until they send it, so there's no meter.
+ */
+export const prepaid = (a: Pick<Agency, "payState" | "paidUntil">, now = new Date()) => a.payState !== "active" && a.payState !== "past_due" && !!a.paidUntil && now < a.paidUntil;
 /**
  * free: it doesn't pay yet. paid: it does, or its plan was agreed by hand. late:
  * its last payment failed, so it keeps its credits but adds nothing to its
@@ -39,8 +44,10 @@ export const GRACE_DAYS = 14;
 export type Standing = "free" | "paid" | "late" | "none";
 export function standing(a: Paying, now = new Date()): Standing {
   if (freeForNow(a)) return "free";
-  if (planOf(a.plan).price === null || a.payState === "active") return "paid";
-  return a.payState === "past_due" && a.payDue && now.getTime() - a.payDue.getTime() < GRACE_DAYS * 86_400_000 ? "late" : "none";
+  if (planOf(a.plan).price === null || a.payState === "active" || prepaid(a, now)) return "paid";
+  // For PayPal it's the day the last month paid for ran out.
+  const due = a.payState === "past_due" ? a.payDue : a.paidUntil;
+  return due && now.getTime() - due.getTime() < GRACE_DAYS * 86_400_000 ? "late" : "none";
 }
 export const UNPAID = "Your agency isn't paying for a plan yet. An admin can choose one in Accounts.";
 
@@ -116,13 +123,18 @@ export interface Credits {
 /** Pounds of credits a plan comes with in a month. An agency that started or moved up part of the way through one has a share for the days left, as it paid for those. */
 const givenIn = (a: Paying, month: string) => (a.creditsMonth === month && a.creditsGiven !== null && !freeForNow(a) ? a.creditsGiven / 100 : creditsOf(planOf(a.plan), freeForNow(a)));
 
+/** Pounds of credits used in a month. */
+export async function creditsIn(tx: Pick<typeof prisma, "creditUse">, agencyId: string, month: string): Promise<number> {
+  const [y, m] = month.split("-").map(Number);
+  const sum = await tx.creditUse.aggregate({ where: { agencyId, day: { gte: new Date(`${month}-01T00:00:00Z`), lt: new Date(Date.UTC(y!, m!, 1)) } }, _sum: { amount: true } });
+  return Number(sum._sum.amount ?? 0) / POUND;
+}
+
 /** Pounds past its credits in a month that's over or being closed, to go on its bill. Call it before anything about the plan changes. */
 export async function meteredIn(tx: Pick<typeof prisma, "creditUse">, agencyId: string, a: Paying, month: string): Promise<number> {
   // Free months, and any before it paid, are never billed.
   if (freeForNow(a) || !a.paidFrom || month < monthOf(a.paidFrom)) return 0;
-  const [y, m] = month.split("-").map(Number);
-  const sum = await tx.creditUse.aggregate({ where: { agencyId, day: { gte: new Date(`${month}-01T00:00:00Z`), lt: new Date(Date.UTC(y!, m!, 1)) } }, _sum: { amount: true } });
-  const past = Math.max(0, Number(sum._sum.amount ?? 0) / POUND - givenIn(a, month));
+  const past = Math.max(0, (await creditsIn(tx, agencyId, month)) - givenIn(a, month));
   // Work under way at the limit runs a little over it. They chose the limit, so that's on us.
   return Math.min(past, meterLimitOf(planOf(a.plan), a.meterLimit, null));
 }
@@ -137,7 +149,7 @@ export async function creditsUsed(agencyId: string): Promise<Credits> {
   const used = by.reduce((sum, b) => sum + b.pounds, 0);
   const state = standing(agency);
   const included = state === "none" ? 0 : givenIn(agency, monthOf());
-  const meterLimit = state === "paid" ? meterLimitOf(plan, agency.meterLimit, null) : 0;
+  const meterLimit = state === "paid" && !prepaid(agency) ? meterLimitOf(plan, agency.meterLimit, null) : 0;
   return { used, included, metered: state === "free" || state === "none" ? 0 : Math.max(0, used - included), meterLimit, standing: state, by };
 }
 

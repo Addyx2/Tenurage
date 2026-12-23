@@ -3,12 +3,14 @@ import Link from "next/link";
 
 import { Email, LegalPage, Section } from "@/components/Legal";
 import { COMPANY } from "@/lib/company";
+import { payPalEmail } from "@/lib/plans/plans";
 
 export const metadata = { title: "Terms", description: "The agreement between your agency and Tenurage." };
 
 const link = "font-medium text-slate-900 underline";
 
 export default function TermsPage() {
+  const payPal = payPalEmail() !== null;
   return (
     <LegalPage
       title="Terms"
@@ -30,11 +32,11 @@ export default function TermsPage() {
         <p>While Tenurage is free, there is no charge, whichever plan you&apos;re on. If your agency joins in that time, we&apos;ll tell your admins at least 30 days before its plan has to be paid for. If it joins later, you pay from the start, and Billing says so. Either way, you won&apos;t be charged unless you agree, and you can close your account instead.</p>
         <p>Our <Link href="/pricing" className={link}>pricing page</Link> says what each plan includes and costs. These parts apply once you pay for one:</p>
         <ul>
-          <li><strong>Paying.</strong> Plans are paid by card, in advance, on the 1st of each month, through Stripe. If you start part of the way through a month, you pay for the days left. An admin can cancel at any time in Billing: the plan runs to the end of the month, and we don&apos;t refund part of one unless the law requires it.</li>
+          <li><strong>Paying.</strong> {payPal ? "Plans are paid by PayPal, a month in advance, and start once we've confirmed the payment. Nothing is taken by itself: we remind you before each month, and you can stop by not paying for the next one." : "Plans are paid by card, in advance, on the 1st of each month, through Stripe."} If you start part of the way through a month, you pay for the days left. {payPal ? "" : "An admin can cancel at any time in Billing, and the plan runs to the end of the month. "}We don&apos;t refund part of a month unless the law requires it.</li>
           <li><strong>Vouchers.</strong> A voucher takes money off your plan, for as long as it says. It doesn&apos;t cover your meter, can&apos;t be swapped for money, and is for the agency it was given to.</li>
-          <li><strong>If a payment fails.</strong> We&apos;ll tell your admins and try again. After 14 days, {ASSISTANT} stops and nothing new can be added until it&apos;s paid. You can still read, change and download what you have.</li>
+          <li><strong>If a payment fails.</strong> {payPal ? "If a month isn't paid for by the 1st, we'll remind your admins." : "We'll tell your admins and try again."} After 14 days, {ASSISTANT} stops and nothing new can be added until it&apos;s paid. You can still read, change and download what you have.</li>
           <li><strong>Credits.</strong> Each plan includes credits for a calendar month, which pay for AI, texts and calls at the prices shown in Billing. A month you start part of the way through comes with a share of them. What you don&apos;t use isn&apos;t carried over or refunded.</li>
-          <li><strong>Your meter.</strong> Once your credits run out, further use is added to your next bill at the same prices, up to the monthly limit an admin sets in Billing. If you set none, the limit is the price of your plan again. Work already under way when you reach the limit is finished, and messages people are waiting for, such as booking confirmations, still go out, so your meter can pass the limit by a small amount.</li>
+          <li><strong>Your meter.</strong> {payPal ? "While plans are paid by PayPal there is no meter, and " + ASSISTANT + " stops when your credits run out. With card payments, once" : "Once"} your credits run out, further use is added to your next bill at the same prices, up to the monthly limit an admin sets in Billing. If you set none, the limit is the price of your plan again. Work already under way when you reach the limit is finished, and messages people are waiting for, such as booking confirmations, still go out, so your meter can pass the limit by a small amount.</li>
           <li><strong>Changing plan.</strong> An admin can move to another plan at any time, as long as what you have fits inside it. Moving up starts at once, and you pay for the days left in the month. Moving down happens on the 1st of the next month.</li>
           <li><strong>Changing prices.</strong> We&apos;ll tell your admins at least 30 days before any price goes up.</li>
         </ul>

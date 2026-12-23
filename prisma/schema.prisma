@@ -51,6 +51,9 @@ model Agency {
   voucher          Json?
   /// For agencies here before charging was switched on: when they start paying, once they've been told.
   freeUntil        DateTime?
+  /// The 1st a plan paid for by PayPal runs out on, and the last reminder sent about one.
+  paidUntil        DateTime?
+  payTold          String?
 
   users        User[]
   properties   Property[]
@@ -97,6 +100,7 @@ model Agency {
   comparisons  WalkthroughComparison[]
   creditUse    CreditUse[]
   meterBills   MeterBill[]
+  planPayments PlanPayment[]
   assets       Asset[]
   covers       PropertyCover[]
 }
@@ -129,6 +133,30 @@ model MeterBill {
   agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
 
   @@id([agencyId, month])
+}
+
+/// Money an agency says it has sent by PayPal for its plan, in place of Stripe.
+model PlanPayment {
+  id            String    @id @default(cuid())
+  agencyId      String
+  plan          String
+  /// start | more | next, as in lib/plans/paypal.ts.
+  kind          String
+  /// "2027-03"
+  month         String
+  pence         Int
+  /// How much of the month it's for, from 0 to 1.
+  share         Float
+  until         DateTime
+  voucher       String?
+  sentAt        DateTime  @default(now())
+  /// When someone found it in PayPal. Null for the one still being checked.
+  confirmedAt   DateTime?
+  confirmedById String?
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, confirmedAt])
 }
 
 model User {

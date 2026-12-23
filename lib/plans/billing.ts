@@ -8,7 +8,7 @@ import { sendToInbox } from "@/lib/teamline/inbox";
 import { londonDay, londonTime } from "@/lib/time";
 
 import { chargeDate, chargeFrom, freeForNow, isChoice, planOf, PLANS, stripeReady, type Plan, type PlanKey } from "./plans";
-import { creditsUsed, GRACE_DAYS, meteredIn, monthOf, monthStart } from "./usage";
+import { creditsIn, creditsUsed, GRACE_DAYS, meteredIn, monthOf, monthStart, prepaid } from "./usage";
 
 // Paying for a plan. Stripe takes the money, keeps the card, tries failed
 // payments again and makes the invoices; Tenurage never sees a card number.
@@ -33,7 +33,7 @@ const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\
 const BILLING = "/accounts/billing";
 const at = (seconds: number) => new Date(seconds * 1000);
 /** The next 1st, when Stripe's month and ours both start. */
-const nextFirst = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+export const nextFirst = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 export const paying = (a: Pick<Agency, "payState">) => a.payState === "active" || a.payState === "past_due";
 export type Go = { ok: true; url: string } | { ok: false; error: string };
 
@@ -56,6 +56,8 @@ async function customerFor(by: Actor): Promise<string> {
 
 /** When an agency setting up payment today is first charged: null for now, or the day its free time ends. Stripe wants two days' warning of a date, so in the last two there's nothing to set up until it comes. */
 function firstCharge(a: Agency): { from: Date | null } | null {
+  // What was paid by PayPal runs out first. The plan carries on for a while after that, so there's no gap.
+  if (prepaid(a)) return null;
   if (!freeForNow(a)) return { from: null };
   return a.freeUntil && a.freeUntil.getTime() - Date.now() > 2 * DAY + 3_600_000 ? { from: a.freeUntil } : null;
 }
@@ -249,7 +251,7 @@ export async function sync(subId: string): Promise<void> {
     const free = freeForNow(a) !== null;
     const had = planOf(a.plan);
     const data: Prisma.AgencyUpdateInput = { stripeSubId: s.id };
-    const used = async () => Number((await tx.creditUse.aggregate({ where: { agencyId: a.id, day: { gte: monthStart() } }, _sum: { amount: true } }))._sum.amount ?? 0) / 10_000;
+    const used = async () => (await creditsIn(tx, a.id, month)) * 100;
     if (!was) {
       // Whatever was used before paying isn't billed: the credits paid for start from there.
       Object.assign(data, { plan: plan.key, paidFrom: s.status === "trialing" && s.trial_end ? at(s.trial_end) : new Date(), nextPlan: null, nextPlanFrom: null, creditsTold: null });
@@ -276,7 +278,7 @@ export async function sync(subId: string): Promise<void> {
   if (told) await tell(agency.id, told);
 }
 
-const adminsOf = (agencyId: string) => prisma.user.findMany({ where: { agencyId, role: "ADMIN", deactivatedAt: null }, select: { id: true } });
+export const adminsOf = (agencyId: string) => prisma.user.findMany({ where: { agencyId, role: "ADMIN", deactivatedAt: null }, select: { id: true } });
 async function tell(agencyId: string, what: Told) {
   const [title, body] =
     what === "failed"
@@ -285,7 +287,7 @@ async function tell(agencyId: string, what: Told) {
   for (const u of await adminsOf(agencyId)) await sendToInbox(agencyId, { from: "swarmp", kind: "task", title, body, href: BILLING, urgent: true, userId: u.id, key: `paying:${u.id}` });
 }
 
-const monthName = (month: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}-01T00:00:00Z`));
+export const monthName = (month: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}-01T00:00:00Z`));
 
 /** Puts what the meter came to on a bill: the month's own when it's still open, or one of its own when the plan has ended. */
 async function billMeter(agencyId: string, draft: string | null): Promise<void> {
