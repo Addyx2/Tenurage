@@ -3,6 +3,8 @@
 // changed in this file and nowhere else. What things cost Tenurage is in
 // rates.ts.
 
+import { londonDay } from "@/lib/time";
+
 /** Parts of Tenurage that only come with some plans. */
 export type Feature = "skills" | "phone";
 export type PlanKey = "solo" | "mega" | "ultra" | "enterprise";
@@ -53,15 +55,35 @@ export const CHOICES: Plan[] = [PLANS.solo, PLANS.mega, PLANS.ultra];
 export const isChoice = (key: unknown): key is PlanKey => CHOICES.some((p) => p.key === key);
 export const planOf = (key: string): Plan => (Object.hasOwn(PLANS, key) ? PLANS[key as PlanKey] : PLANS.solo);
 
+export const stripeReady = () => Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);
+
 /**
- * Nobody pays until CHARGE_AGENCIES is set to 1. Before then any plan can be
- * chosen for nothing, so each agency's credits and storage stop at these
- * whichever it chooses, and nothing goes on its meter. Set it only once taking
- * payment is built (choosePlan in change.ts): the terms promise 30 days'
- * notice first.
+ * The day charging starts, "2027-03-01", or null while nobody has chosen one.
+ * It's CHARGE_AGENCIES, moved on to the first of a month because that's when
+ * credits and bills start again. Without Stripe there's no way to pay, so it
+ * counts for nothing. Setting it tells every agency (tellCharging in
+ * billing.ts), and the terms promise them 30 days' notice, so set it further
+ * off than that.
+ */
+export function chargeFrom(): string | null {
+  const day = process.env.CHARGE_AGENCIES?.trim() ?? "";
+  if (!stripeReady() || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day)) return null;
+  if (day.endsWith("-01")) return day;
+  return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 1)).toISOString().slice(0, 10);
+}
+/** "1 March 2027" */
+export const chargeDate = (day: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${day}T00:00:00Z`));
+
+/**
+ * Nobody pays until that day. Before it any plan can be chosen for nothing, so
+ * each agency's credits and storage stop at these whichever it chooses, and
+ * nothing goes on its meter.
  */
 const FREE = { credits: 10, storageGb: 5 };
-export const freeForNow = (): typeof FREE | null => (process.env.CHARGE_AGENCIES === "1" ? null : FREE);
+export function freeForNow(): typeof FREE | null {
+  const from = chargeFrom();
+  return from && londonDay() >= from ? null : FREE;
+}
 
 /** Pounds of credits that come with the plan each month. */
 export const creditsOf = (plan: Plan) => Math.min(plan.credits, freeForNow()?.credits ?? Infinity);

@@ -33,7 +33,9 @@ before(async () => {
   agencyId = a.id;
   by = a.users[0]!;
 });
-afterEach(() => void delete process.env.CHARGE_AGENCIES);
+afterEach(() => {
+  for (const k of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "CHARGE_AGENCIES"]) delete process.env[k];
+});
 after(async () => {
   await prisma.agency.delete({ where: { id: agencyId } });
   await prisma.$disconnect();
@@ -116,7 +118,8 @@ test("with no credits the office can't start a text or a campaign", async () => 
 });
 
 test("once agencies are charged, the meter runs past the credits and stops at the limit", async () => {
-  process.env.CHARGE_AGENCIES = "1";
+  Object.assign(process.env, { STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", CHARGE_AGENCIES: "2026-12-01" });
+  await prisma.agency.update({ where: { id: agencyId }, data: { payState: "active", paidFrom: new Date("2026-12-01") } });
   assert.equal(await spent(agencyId), null, "Solo's limit is £49 until they say");
   await use(5);
   const c = await creditsUsed(agencyId);
@@ -124,12 +127,10 @@ test("once agencies are charged, the meter runs past the credits and stops at th
   assert.ok(Math.abs(c.metered - 5.6) < 0.001, String(c.metered));
   assert.equal((await setMeterLimit(by, "-1")).ok, false);
   assert.equal((await setMeterLimit(by, "5001")).ok, false);
-  assert.ok((await setMeterLimit(by, "5")).ok);
-  assert.match((await spent(agencyId))!, /limit of £5/);
-  assert.ok((await setMeterLimit(by, "0")).ok);
-  assert.match((await spent(agencyId))!, /used up/);
-  // Nobody can move to a dearer plan without paying.
-  assert.equal((await choosePlan(by, "ultra")).ok, false);
+  assert.ok((await setMeterLimit(by, "6")).ok);
+  await use(1);
+  assert.match((await spent(agencyId))!, /limit of £6/);
+  await prisma.agency.update({ where: { id: agencyId }, data: { payState: null, paidFrom: null } });
 });
 
 test("credits are counted by calendar month", async () => {

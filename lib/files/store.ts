@@ -5,7 +5,7 @@ import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import type { File as FileRow, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import { storageLimit } from "@/lib/plans/usage";
+import { storageLimit, UNPAID } from "@/lib/plans/usage";
 
 import { diskDelete, diskRead, diskResponse, diskRoot, diskSize, diskWrite } from "./disk";
 import { checkFile, fileHref, fileSrc, FILE_SOURCES, MAX_BYTES, type FileInfo, type FileKind, type FileSource } from "./types";
@@ -58,6 +58,7 @@ async function reserve(agencyId: string, input: NewFile): Promise<{ row: FileRow
     prisma.file.aggregate({ where: { agencyId }, _sum: { size: true } }),
     prisma.file.aggregate({ _sum: { size: true } }),
   ]);
+  if (!limit) return { error: UNPAID };
   if (Number(own._sum.size ?? 0) + input.size > limit) return { error: `Your ${limit / GB} GB of file storage is full. Delete files you don't need from Docs, or an admin can see plans with more in Accounts.` };
   if (Number(all._sum.size ?? 0) + input.size > totalLimit()) return { error: "Tenurage's file storage is full, so this file wasn't saved." };
   const id = randomUUID().replaceAll("-", "");

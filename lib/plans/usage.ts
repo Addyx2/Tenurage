@@ -1,10 +1,10 @@
-import type { Property } from "@prisma/client";
+import type { Agency, Property } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { sendToInbox } from "@/lib/teamline/inbox";
 import { londonDay } from "@/lib/time";
 
-import { CHOICES, creditsOf, freeForNow, meterLimitOf, notInPlan, planOf, storageOf, type Feature, type Plan } from "./plans";
+import { chargeFrom, CHOICES, creditsOf, freeForNow, meterLimitOf, notInPlan, planOf, storageOf, type Feature, type Plan } from "./plans";
 import { credits, POUND } from "./rates";
 
 // What an agency has used of its plan, and whether there's room for more.
@@ -23,10 +23,34 @@ export const SPENT_ON = {
 } as const;
 export type SpentOn = keyof typeof SPENT_ON;
 
-export const agencyPlan = async (agencyId: string): Promise<Plan> => planOf((await prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: { plan: true } })).plan);
-export const hasFeature = async (agencyId: string, feature: Feature) => (await agencyPlan(agencyId)).features.includes(feature);
+/** What an agency's plan and payments say about it. */
+export type Paying = Pick<Agency, "plan" | "meterLimit" | "payState" | "payDue" | "creditsMonth" | "creditsGiven" | "paidFrom">;
+const PAYING = { plan: true, meterLimit: true, payState: true, payDue: true, creditsMonth: true, creditsGiven: true, paidFrom: true } as const;
+const agencyOf = (agencyId: string): Promise<Paying> => prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: PAYING });
+
+/** How long a plan carries on after a payment fails, while Stripe tries again. */
+export const GRACE_DAYS = 14;
+/**
+ * free: nobody pays yet. paid: it does, or its plan was agreed by hand. late:
+ * its last payment failed, so it keeps its credits but adds nothing to its
+ * meter. none: it hasn't paid, so Swarmp rests and nothing can be added, but
+ * everything there can still be read, changed and downloaded.
+ */
+export type Standing = "free" | "paid" | "late" | "none";
+export function standing(a: Paying, now = new Date()): Standing {
+  if (freeForNow()) return "free";
+  if (planOf(a.plan).price === null || a.payState === "active") return "paid";
+  return a.payState === "past_due" && a.payDue && now.getTime() - a.payDue.getTime() < GRACE_DAYS * 86_400_000 ? "late" : "none";
+}
+export const UNPAID = "Your agency isn't paying for a plan yet. An admin can choose one in Accounts.";
+
+export const agencyPlan = async (agencyId: string): Promise<Plan> => planOf((await agencyOf(agencyId)).plan);
 /** Why the agency can't use something, or null when it can. */
-export const locked = async (agencyId: string, feature: Feature) => ((await hasFeature(agencyId, feature)) ? null : notInPlan(feature));
+export async function locked(agencyId: string, feature: Feature): Promise<string | null> {
+  const a = await agencyOf(agencyId);
+  return standing(a) === "none" ? UNPAID : planOf(a.plan).features.includes(feature) ? null : notInPlan(feature);
+}
+export const hasFeature = async (agencyId: string, feature: Feature) => !(await locked(agencyId, feature));
 
 /** Sold and withdrawn properties stay on record without taking a place. */
 const GONE = ["SOLD", "WITHDRAWN"];
@@ -44,26 +68,34 @@ export async function noRoomBack(agencyId: string, propertyId: string, status: s
 
 /** How many more there's room for. */
 export async function roomFor(agencyId: string, what: "people" | "properties"): Promise<number> {
-  const plan = await agencyPlan(agencyId);
-  const most = plan[what];
+  const a = await agencyOf(agencyId);
+  if (standing(a) === "none") return 0;
+  const most = planOf(a.plan)[what];
   return most === null ? Infinity : Math.max(0, most - (await (what === "people" ? peopleIn : propertiesIn)(agencyId)));
 }
 
 /** Why one more can't be added, or null when it can. */
 export async function full(agencyId: string, what: "people" | "properties"): Promise<string | null> {
   if ((await roomFor(agencyId, what)) > 0) return null;
-  const plan = await agencyPlan(agencyId);
+  const a = await agencyOf(agencyId);
+  if (standing(a) === "none") return UNPAID;
+  const plan = planOf(a.plan);
   const n = plan[what];
   const next = CHOICES.find((p) => (p[what] ?? Infinity) > (n ?? 0));
   const most = what === "people" ? `${n} ${n === 1 ? "person" : "people"}` : `${n} properties`;
   return `${plan.name} has room for ${most}, and you're using ${n === 1 ? "it" : "them all"}. ${next ? `${next.name} has room for ${next[what]}. ` : ""}An admin can change plan in Accounts.`;
 }
 
-/** Bytes. */
-export const storageLimit = async (agencyId: string) => storageOf(await agencyPlan(agencyId)) * 1024 ** 3;
+/** Bytes. 0 when the agency isn't paying for a plan. */
+export async function storageLimit(agencyId: string): Promise<number> {
+  const a = await agencyOf(agencyId);
+  return standing(a) === "none" ? 0 : storageOf(planOf(a.plan)) * 1024 ** 3;
+}
 
 /** The first of this month in London, when credits last started again. */
 export const monthStart = (day = londonDay()) => new Date(`${day.slice(0, 7)}-01T00:00:00Z`);
+/** "2027-01" */
+export const monthOf = (at: Date = new Date()) => londonDay(at).slice(0, 7);
 /** "1 February": when they next do. */
 export function creditsRestart(day = londonDay()): string {
   const [y, m] = day.split("-").map(Number);
@@ -77,19 +109,37 @@ export interface Credits {
   /** What's gone past the included ones, and the most that may. Always 0 while Tenurage is free. */
   metered: number;
   meterLimit: number;
+  standing: Standing;
   by: { on: SpentOn; pounds: number; times: number }[];
+}
+
+/** Pounds of credits a plan comes with in a month. An agency that started or moved up part of the way through one has a share for the days left, as it paid for those. */
+const givenIn = (a: Paying, month: string) => (a.creditsMonth === month && a.creditsGiven !== null && !freeForNow() ? a.creditsGiven / 100 : creditsOf(planOf(a.plan)));
+
+/** Pounds past its credits in a month that's over or being closed, to go on its bill. Call it before anything about the plan changes. */
+export async function meteredIn(tx: Pick<typeof prisma, "creditUse">, agencyId: string, a: Paying, month: string): Promise<number> {
+  // Free months, and any before it paid, are never billed.
+  const from = chargeFrom();
+  if (!from || month < from.slice(0, 7) || !a.paidFrom || month < monthOf(a.paidFrom)) return 0;
+  const [y, m] = month.split("-").map(Number);
+  const sum = await tx.creditUse.aggregate({ where: { agencyId, day: { gte: new Date(`${month}-01T00:00:00Z`), lt: new Date(Date.UTC(y!, m!, 1)) } }, _sum: { amount: true } });
+  const past = Math.max(0, Number(sum._sum.amount ?? 0) / POUND - givenIn(a, month));
+  // Work under way at the limit runs a little over it. They chose the limit, so that's on us.
+  return Math.min(past, meterLimitOf(planOf(a.plan), a.meterLimit));
 }
 
 export async function creditsUsed(agencyId: string): Promise<Credits> {
   const [agency, rows] = await Promise.all([
-    prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: { plan: true, meterLimit: true } }),
+    agencyOf(agencyId),
     prisma.creditUse.groupBy({ by: ["kind"], where: { agencyId, day: { gte: monthStart() } }, _sum: { amount: true, times: true } }),
   ]);
   const plan = planOf(agency.plan);
   const by = rows.map((r) => ({ on: r.kind as SpentOn, pounds: Number(r._sum.amount ?? 0) / POUND, times: Number(r._sum.times ?? 0) })).sort((a, b) => b.pounds - a.pounds);
   const used = by.reduce((sum, b) => sum + b.pounds, 0);
-  const included = creditsOf(plan);
-  return { used, included, metered: freeForNow() ? 0 : Math.max(0, used - included), meterLimit: meterLimitOf(plan, agency.meterLimit), by };
+  const state = standing(agency);
+  const included = state === "none" ? 0 : givenIn(agency, monthOf());
+  const meterLimit = state === "paid" ? meterLimitOf(plan, agency.meterLimit) : 0;
+  return { used, included, metered: state === "free" || state === "none" ? 0 : Math.max(0, used - included), meterLimit, standing: state, by };
 }
 
 const stops = (c: Credits) => c.used >= c.included + c.meterLimit;
@@ -99,6 +149,7 @@ export const SPENT = "Swarmp has reached this month's limit";
 export async function spent(agencyId: string): Promise<string | null> {
   const c = await creditsUsed(agencyId);
   if (!stops(c)) return null;
+  if (c.standing === "none") return UNPAID;
   return c.meterLimit ? `This month's spending limit of £${c.meterLimit} past your plan's credits is reached. An admin can raise it in Accounts.` : `This month's Swarmp credits are used up. They start again on ${creditsRestart()}. An admin can see what they went on in Accounts.`;
 }
 
@@ -119,6 +170,7 @@ const NEAR = 0.8;
 /** Tells the admins once a month at each step: most of the credits gone, the meter running, and everything stopped. */
 async function warn(agencyId: string) {
   const c = await creditsUsed(agencyId);
+  if (c.standing === "none") return;
   const step = stops(c) ? 3 : c.used >= c.included ? 2 : c.used >= c.included * NEAR ? 1 : 0;
   if (!step) return;
   const month = londonDay().slice(0, 7);

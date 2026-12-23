@@ -2,36 +2,64 @@ import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 
-import { freeForNow, isChoice, MOST_METER, PLANS, storageOf } from "./plans";
-import { peopleIn, propertiesIn } from "./usage";
+import { holding, movePlan, paying, startPaying, type Go } from "./billing";
+import { freeForNow, isChoice, MOST_METER, planOf, PLANS, storageOf, type PlanKey } from "./plans";
+import { creditsUsed, peopleIn, propertiesIn } from "./usage";
 
-/** Moves an agency to a plan. Callers check that an admin asked. */
-export async function choosePlan(by: Actor, key: string): Promise<Saved> {
-  if (!isChoice(key)) return wrong("Choose one of the plans.");
-  // Taking payment goes here, before the plan changes, once there's a provider.
-  if (!freeForNow()) return wrong("Plans can't be changed here yet, because paying isn't set up.");
+/** Why what an agency has doesn't fit in a plan, or null when it does. */
+async function tooSmall(agencyId: string, key: PlanKey): Promise<string | null> {
   const plan = PLANS[key];
-  const agency = await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId }, select: { plan: true } });
-  if (agency.plan === key) return { ok: true, id: key };
-  if (agency.plan === "enterprise") return wrong("Your plan was agreed with us, so get in touch to change it.");
-  const [people, properties, files] = await Promise.all([peopleIn(by.agencyId), propertiesIn(by.agencyId), prisma.file.aggregate({ where: { agencyId: by.agencyId }, _sum: { size: true } })]);
+  const [people, properties, files] = await Promise.all([peopleIn(agencyId), propertiesIn(agencyId), prisma.file.aggregate({ where: { agencyId }, _sum: { size: true } })]);
   const over = [
     plan.people !== null && people > plan.people && `${people} people can sign in, and it has room for ${plan.people}`,
     plan.properties !== null && properties > plan.properties && `you have ${properties} properties, and it has room for ${plan.properties}`,
     Number(files._sum.size ?? 0) > storageOf(plan) * 1024 ** 3 && `your files take up more than its ${storageOf(plan)} GB`,
   ].filter(Boolean);
-  if (over.length) return wrong(`${plan.name} is too small for now: ${over.join("; ")}.`);
-  await prisma.agency.update({ where: { id: by.agencyId }, data: { plan: key } });
-  await recordAudit(by, { action: "plan.change", summary: `Changed plan to ${plan.name}`, targetType: "agency", targetId: by.agencyId, metadata: { from: agency.plan, to: key } });
-  return { ok: true, id: key };
+  return over.length ? `${plan.name} is too small for now: ${over.join("; ")}.` : null;
+}
+
+/** Moves an agency to a plan, or says where to go to pay for it. Callers check that an admin asked, and has seen what moving up costs (`when`, from costToMove). */
+export async function choosePlan(by: Actor, key: string, when?: number): Promise<Saved & { url?: string }> {
+  if (!isChoice(key)) return wrong("Choose one of the plans.");
+  const agency = await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } });
+  if (agency.plan === "enterprise") return wrong("Your plan was agreed with us, so get in touch to change it.");
+  const pays = paying(agency);
+  if (agency.plan === key && !agency.nextPlan && (pays || freeForNow())) return { ok: true, id: key };
+  const no = await tooSmall(by.agencyId, key);
+  if (no) return wrong(no);
+  let url: string | undefined;
+  if (pays) {
+    const r = await movePlan(by, key, when);
+    if (!r.ok) return r;
+    url = r.url;
+  } else if (freeForNow()) {
+    await prisma.agency.update({ where: { id: by.agencyId }, data: { plan: key } });
+  } else {
+    // It's theirs once Stripe says it's paid for.
+    return payFor(by, key);
+  }
+  if (!url) await recordAudit(by, { action: "plan.change", summary: `Chose ${PLANS[key].name}`, targetType: "agency", targetId: by.agencyId, metadata: { from: agency.plan, to: key } });
+  return { ok: true, id: key, url };
+}
+
+/** Where to go to start paying for a plan: the one they're on, unless they say. */
+export async function payFor(by: Actor, key?: PlanKey): Promise<Saved & { url?: string }> {
+  const plan = planOf(key ?? (await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId }, select: { plan: true } })).plan);
+  if (!isChoice(plan.key)) return wrong("Your plan was agreed with us, so we'll send you a bill.");
+  const no = await tooSmall(by.agencyId, plan.key);
+  if (no) return wrong(no);
+  const r: Go = await startPaying(by, plan.key);
+  return r.ok ? { ok: true, id: plan.key, url: r.url } : r;
 }
 
 /** The most the agency's meter may reach in a month, in whole pounds. 0 stops Swarmp when the included credits run out. */
 export async function setMeterLimit(by: Actor, typed: string): Promise<Saved> {
   const limit = /^\d{1,5}$/.test(typed.trim()) ? Number(typed) : NaN;
   if (!(limit <= MOST_METER)) return wrong(`Enter whole pounds, from 0 to ${MOST_METER.toLocaleString("en-GB")}.`);
-  // Told again if the new limit is reached too.
-  await prisma.agency.update({ where: { id: by.agencyId }, data: { meterLimit: limit, creditsTold: null } });
+  const { metered, meterLimit } = await creditsUsed(by.agencyId);
+  if (limit < metered && limit < meterLimit) return wrong(`Your meter is already at £${metered.toFixed(2)} this month, so the lowest you can choose now is £${Math.min(Math.ceil(metered), meterLimit)}. You can choose less on the 1st.`);
+  // Last month is worked out first, with the limit it had. Told again if the new limit is reached too.
+  await holding(by.agencyId, (tx) => tx.agency.update({ where: { id: by.agencyId }, data: { meterLimit: limit, creditsTold: null } }));
   await recordAudit(by, { action: "plan.limit", summary: `Set the monthly spending limit to £${limit}`, targetType: "agency", targetId: by.agencyId });
   return { ok: true, id: by.agencyId };
 }

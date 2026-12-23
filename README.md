@@ -47,7 +47,17 @@ Cornerstone Solo, Mega, Ultra and Enterprise, at `/pricing` and in Accounts, Bil
 
 Credits pay for AI, texts, calls and price searches, at twice what each costs us. The costs and where they came from are in `lib/plans/rates.ts`; check them now and then, and when adding an AI model (its price goes beside it in `lib/ai`). Anything new that spends money calls `spend()` in `lib/plans/usage.ts`, and asks `spent()` first; `aiTurn` does both. Past its credits an agency's use goes on its meter, up to a monthly limit an admin sets. At the limit, Swarmp stops starting things, Reception gives enquiries to Teamline, and confirmations, reminders and safety texts still go.
 
-Nobody is charged yet. Until `CHARGE_AGENCIES` is `1`, any plan can be chosen for nothing, every plan stops at £10 of credits and 5 GB, and the meter stays at nothing. Before setting it: build taking payment (`choosePlan` in `lib/plans/change.ts` refuses until then), give everyone the 30 days' notice the terms promise, and move Vercel to a paid plan, because the free one is for non-commercial use.
+Nobody is charged yet. Until the day in `CHARGE_AGENCIES`, any plan can be chosen for nothing, every plan stops at £10 of credits and 5 GB, and the meter stays at nothing.
+
+Paying goes through Stripe, in `lib/plans/billing.ts`. Bills are on the 1st, when credits start again; starting or moving up part of the way through a month pays for the days left, and moving down waits for the 1st. The meter for a month goes on the next one's bill. `sync()` reads a subscription from Stripe and brings the agency into line with it, so if one ever looks wrong, sending any of its events again from Stripe puts it right. An agency that stops paying keeps everything, but Swarmp rests and nothing new can be added.
+
+To start charging:
+
+1. In Stripe, turn on the account, then under Billing settings have it cancel a subscription when every retry of a payment has failed, and email customers about failed payments.
+2. Add a webhook to `<APP_URL>/api/webhooks/stripe` for `checkout.session.completed`, `customer.subscription.created`, `.updated`, `.deleted`, `.pending_update_applied`, `invoice.created`, `invoice.paid` and `invoice.payment_failed`.
+3. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, for Production only: previews share its database. Products and prices make themselves.
+4. Move Vercel to a paid plan. The free one is for non-commercial use.
+5. Set `CHARGE_AGENCIES` to the 1st of a month more than 30 days off, which is the notice the terms promise. The next daily run tells every admin, and they can add a card from then on. Once anyone has, don't put the day back without moving their trials in Stripe too, because Stripe charges them on the day they were shown.
 
 ## Run it locally
 
@@ -87,7 +97,8 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:contract`
 | `YAPILY_APP_ID`, `YAPILY_APP_SECRET` | Linking agencies' banks in Payments, from the application in the Yapily Console. Without them, agencies upload statements. |
 | `CRON_SECRET` | Runs `/api/cron/linkbot` on the schedule in `vercel.json`: once a day, the most Vercel's Hobby plan allows. On Pro, change it to `*/5 * * * *`, so waves and reminders go out on time when nobody has Tenurage open. The same run does the daily Reapit sync, reads linked banks and checks assets for recalls. |
 | `LINKBOT_NUMBERS_PER_DAY` | Optional: the most phone numbers bought in a day, across all agencies (20). |
-| `CHARGE_AGENCIES` | Leave unset. `1` starts plans' own credits and the meter. See Plans above. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Agencies paying for their plans. Production only. Without both, nobody can be charged. |
+| `CHARGE_AGENCIES` | Leave unset. The day charging starts, e.g. `2027-03-01`; any other day counts as the next 1st. See Plans above. |
 | `SALES_EMAIL` | Optional: where the pricing page and Billing send Enterprise enquiries, in place of the address in `lib/company.ts`. |
 | `PUSH_PER_DAY` | Optional: the most calls an agency can have made in a day, and the most texts to people who aren't in Teamline or applicants (50 each). |
 | `PREVIEW_MIGRATIONS` | Previews never migrate the database, because Vercel gives them the production one. Set to `true` only once previews have a database of their own. |

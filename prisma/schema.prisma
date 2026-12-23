@@ -31,6 +31,25 @@ model Agency {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Paying for the plan, kept in step with Stripe by lib/plans/billing.ts.
+  stripeCustomerId String?   @unique
+  stripeSubId      String?
+  /// active | past_due | ended. Null when it has never paid.
+  payState         String?
+  /// When a payment first failed, while one is outstanding.
+  payDue           DateTime?
+  /// When the plan stops, once an admin has cancelled it.
+  payEnds          DateTime?
+  paidFrom         DateTime?
+  /// The smaller plan it moves to, and when.
+  nextPlan         String?
+  nextPlanFrom     DateTime?
+  /// "2027-03", and the pence of credits it had that month, when it wasn't the whole plan's.
+  creditsMonth     String?
+  creditsGiven     Int?
+  /// The charging date its admins have been told, "2027-03-01".
+  chargeTold       String?
+
   users        User[]
   properties   Property[]
   applicants   Applicant[]
@@ -75,6 +94,7 @@ model Agency {
   signOffs     WalkthroughSignOff[]
   comparisons  WalkthroughComparison[]
   creditUse    CreditUse[]
+  meterBills   MeterBill[]
   assets       Asset[]
   covers       PropertyCover[]
 }
@@ -92,6 +112,21 @@ model CreditUse {
   agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
 
   @@id([agencyId, day, kind])
+}
+
+/// What an agency's meter came to in a month, and whether it's on a bill yet.
+model MeterBill {
+  agencyId String
+  /// "2027-03"
+  month    String
+  pence    Int
+  /// Stripe's invoice item, once it's there.
+  itemId   String?
+  billedAt DateTime?
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@id([agencyId, month])
 }
 
 model User {

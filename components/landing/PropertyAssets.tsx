@@ -6,7 +6,7 @@ import { TenurageWordmark } from "@/components/Brand";
 import { Home } from "@/components/landing/Home";
 import { ASSISTANT } from "@/lib/assistant";
 import { legalVisible } from "@/lib/company";
-import { CHOICES, freeForNow } from "@/lib/plans/plans";
+import { chargeDate, chargeFrom, CHOICES, freeForNow } from "@/lib/plans/plans";
 import { cn } from "@/lib/utils";
 
 /** The rest of the office, each in a sentence. */
@@ -26,6 +26,7 @@ export function PropertyAssets({ app }: { app: string }) {
   const signIn = `${app}/login`;
   const signUp = `${app}/signup`;
   const free = freeForNow();
+  const starts = free ? chargeFrom() : null;
   const start = free ? "Start free" : "Create your agency";
   const solid = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-slate-900 px-5 py-3 text-[15px] font-medium text-white transition hover:bg-black";
   const outline = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white px-5 py-3 text-[15px] font-medium text-slate-900 transition hover:bg-slate-50";
@@ -187,7 +188,7 @@ export function PropertyAssets({ app }: { app: string }) {
             <div className="relative grid gap-10 lg:grid-cols-2 lg:gap-20">
               <div>
                 <h2 className="headline text-balance text-[40px] md:text-[64px]">Start with one home.</h2>
-                <p className="mt-5 max-w-[480px] text-[17px] leading-relaxed text-slate-700">{free ? "Tenurage is free for now. Choose any plan and pay nothing. We'll give you at least 30 days' notice before charging starts, and you won't be charged unless you agree." : "Add it, walk round it, and see what's there. You can change plan at any time."}</p>
+                <p className="mt-5 max-w-[480px] text-[17px] leading-relaxed text-slate-700">{free ? starts ? `Tenurage is free until ${chargeDate(starts)}. Choose any plan and pay nothing until then. You won't be charged unless you agree.` : "Tenurage is free for now. Choose any plan and pay nothing. We'll give you at least 30 days' notice before charging starts, and you won't be charged unless you agree." : "Add it, walk round it, and see what's there. You can change plan at any time."}</p>
                 <div className="mt-7 flex flex-wrap gap-3">
                   <a href={signUp} className={solid}>{start} <ArrowRight className="h-4 w-4" aria-hidden="true" /></a>
                   <a href="/pricing" className={outline}>Compare plans</a>
