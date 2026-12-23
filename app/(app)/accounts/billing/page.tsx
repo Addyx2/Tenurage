@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { PageTitle } from "@/components/PageTitle";
-import { PlanCard } from "@/components/plans/PlanCard";
+import { PlanPicker } from "@/components/plans/PlanPicker";
 import { buttonClass, Card, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import { ASSISTANT } from "@/lib/assistant";
 import { requireAdmin } from "@/lib/auth";
@@ -72,11 +72,16 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         {free ? <p className="rounded-2xl bg-slate-100 px-5 py-4 text-sm leading-relaxed text-slate-700"><strong className="font-semibold text-slate-900">Tenurage is free for now, so you aren&apos;t being charged.</strong> Until {starts ? chargeDate(starts) : "that changes"}, every plan comes with £{free.credits} of Swarmp credits a month and {free.storageGb} GB. {starts ? "After that you need to be paying for a plan to use Swarmp or add anything new. Nothing is charged unless you set up payment." : "You'll have at least 30 days' notice, and nothing is charged unless you agree."}</p> : null}
 
         <div className="grid items-start gap-6 lg:grid-cols-2">
-          <Card className="p-6">
+          <Card className="min-w-0 p-6">
             <h2 className="text-sm font-medium text-slate-500">Your plan</h2>
             <p className="mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{plan.name}</p>
             <p className="text-sm text-slate-500">{plan.price === null ? "As agreed with us" : `£${plan.price} a month${starts ? ` from ${chargeDate(starts)}` : free ? " once charging starts" : ""}`}</p>
             {next ? <p className="mt-2 text-sm text-slate-600">Moves to {next.name} on {dayOf(user.agency.nextPlanFrom!)}.</p> : null}
+            {plan.price === null ? null : (
+              <PlanPicker plans={CHOICES} now={plan.key} next={next?.key ?? null} owed={!pays && !free} enterprise={sales} action={choosePlanAction}>
+                {pays && !free ? <p className="mt-2 text-xs text-slate-500">You&apos;ll see the price before you move up. Moving down happens on the 1st.</p> : null}
+              </PlanPicker>
+            )}
             <div className="mt-6 space-y-5">
               <Meter label="People" used={String(people)} most={plan.people === null ? "unlimited" : String(plan.people)} share={of(people, plan.people)} />
               <Meter label="Properties" used={String(properties)} most={plan.properties === null ? "unlimited" : String(plan.properties)} share={of(properties, plan.properties)} />
@@ -139,18 +144,6 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             </dl>
           </div>
         </Card>
-
-        <section id="plans" aria-labelledby="change">
-          <h2 id="change" className="mb-3 mt-10 text-base font-semibold text-slate-900">Change plan</h2>
-          <div className="grid gap-4 md:grid-cols-3">
-            {CHOICES.map((p) => (
-              <PlanCard key={p.key} plan={p} best={p.key === plan.key} note={p.key === plan.key ? "Your plan" : p.key === next?.key ? "Next month" : undefined}>
-                {p.key === next?.key ? <p className="py-2 text-sm text-slate-500">You move to it on {dayOf(user.agency.nextPlanFrom!)}.</p> : p.key === plan.key && !next && (pays || free) ? <p className="py-2 text-sm text-slate-500">You&apos;re on this one.</p> : <form action={choosePlanAction}><input type="hidden" name="plan" value={p.key} /><button className={`${subtleButtonClass} w-full`}>{p.key === plan.key && pays ? "Stay on" : !pays && !free ? "Pay for" : "Move to"} {p.name.replace("Cornerstone ", "")}</button></form>}
-              </PlanCard>
-            ))}
-          </div>
-          <p className="mt-4 text-sm text-slate-500">Need more than {CHOICES.at(-1)!.properties} properties or {CHOICES.at(-1)!.people} people? Email <a href={`mailto:${sales}`} className="font-medium text-slate-900 underline">{sales}</a> about Enterprise.</p>
-        </section>
       </div>
     </>
   );
