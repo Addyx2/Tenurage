@@ -51,7 +51,10 @@ export const idList = (description: string, max = 20) =>
     description,
   );
 
-export function optional<Z extends z.ZodTypeAny>(f: Field<Z>): Field<z.ZodOptional<Z>> {
+/** Several of something: text, choices, or a `shape`. */
+export const list = <Z extends z.ZodTypeAny>(of: { zod: Z; json: Record<string, unknown> }, description: string, max: number) => field(z.array(of.zod).min(1).max(max), { type: "array", items: of.json, minItems: 1, maxItems: max }, description);
+
+export function optional<Z extends z.ZodTypeAny>(f: Omit<Field<Z>, "optional">): Field<z.ZodOptional<Z>> {
   return { ...f, zod: f.zod.optional(), optional: true };
 }
 

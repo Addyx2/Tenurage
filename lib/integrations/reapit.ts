@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 
 import { toE164 } from "./phone";
+import { countsAsProperty, roomFor } from "@/lib/plans/usage";
 import { getIntegration, markIntegration, secretsOf } from "./store";
 
 // Reapit Foundations: the agency registers a Tenurage app in the Reapit
@@ -16,12 +17,16 @@ export interface ReapitConfig {
   customerId: string;
   properties?: number;
   applicants?: number;
+  /** Reapit held more records than one sync reads. */
+  capped?: boolean;
+  /** Properties the agency's plan had no room for. */
+  leftOut?: number;
 }
 
 const TOKEN_URL = () => process.env.REAPIT_TOKEN_URL ?? "https://connect.reapit.cloud/token";
 const API_URL = () => process.env.REAPIT_API_URL ?? "https://platform.reapit.cloud";
 const PAGE_SIZE = 100;
-const MAX_PAGES = 20;
+const MAX_PAGES = 100;
 
 export class ReapitError extends Error {}
 
@@ -38,8 +43,9 @@ async function token(s: ReapitSecrets): Promise<string> {
   return body.access_token;
 }
 
-async function pages<T>(path: string, accessToken: string, customerId: string): Promise<T[]> {
+async function pages<T>(path: string, accessToken: string, customerId: string): Promise<{ items: T[]; capped: boolean }> {
   const out: T[] = [];
+  let capped = false;
   for (let page = 1; page <= MAX_PAGES; page++) {
     const res = await fetch(`${API_URL()}${path}?pageSize=${PAGE_SIZE}&pageNumber=${page}`, {
       headers: { authorization: `Bearer ${accessToken}`, "api-version": "2020-01-31", "reapit-customer": customerId, accept: "application/json" },
@@ -49,8 +55,9 @@ async function pages<T>(path: string, accessToken: string, customerId: string): 
     const body = (await res.json()) as { _embedded?: T[]; pageCount?: number };
     out.push(...(body._embedded ?? []));
     if (!body.pageCount || page >= body.pageCount) break;
+    capped = page === MAX_PAGES;
   }
-  return out;
+  return { items: out, capped };
 }
 
 // --- Mapping. Reapit's shapes, as far as Tenurage reads them. ---
@@ -152,20 +159,28 @@ export async function syncReapit(agencyId: string): Promise<SyncResult> {
     let properties = 0;
     let applicants = 0;
     let skipped = 0;
-    for (const raw of props) {
+    // Past the plan's room, the ones already here are kept up to date and new ones wait.
+    let room = await roomFor(agencyId, "properties");
+    let leftOut = 0;
+    const here = new Set((await prisma.property.findMany({ where: { agencyId, reapitId: { not: null } }, select: { reapitId: true } })).map((p) => p.reapitId));
+    for (const raw of props.items) {
       const p = mapProperty(raw);
       if (!p) { skipped++; continue; }
+      if (!here.has(raw.id) && countsAsProperty(p)) {
+        if (room <= 0) { leftOut++; continue; }
+        room--;
+      }
       await prisma.property.upsert({ where: { agencyId_reapitId: { agencyId, reapitId: raw.id } }, create: { agencyId, reapitId: raw.id, ...p }, update: p });
       properties++;
     }
-    for (const raw of apps) {
+    for (const raw of apps.items) {
       const a = mapApplicant(raw);
       if (!a) { skipped++; continue; }
       // Don't undo a STOP: smsOptOutAt is Tenurage's own and never overwritten.
       await prisma.applicant.upsert({ where: { agencyId_reapitId: { agencyId, reapitId: raw.id } }, create: { agencyId, reapitId: raw.id, ...a }, update: a });
       applicants++;
     }
-    await prisma.integration.update({ where: { id: integration.id }, data: { config: { customerId, properties, applicants }, status: "CONNECTED", lastError: null, lastSyncAt: new Date() } });
+    await prisma.integration.update({ where: { id: integration.id }, data: { config: { customerId, properties, applicants, ...(props.capped || apps.capped ? { capped: true } : {}), ...(leftOut ? { leftOut } : {}) }, status: "CONNECTED", lastError: null, lastSyncAt: new Date() } });
     return { ok: true, properties, applicants, skipped };
   } catch (error) {
     const message = error instanceof ReapitError ? error.message : "Couldn't reach Reapit. Try again shortly.";
@@ -173,4 +188,26 @@ export async function syncReapit(agencyId: string): Promise<SyncResult> {
     await markIntegration(integration.id, false, message);
     return { ok: false, error: message };
   }
+}
+
+const SYNC_EVERY_MS = 20 * 3_600_000;
+
+/**
+ * Keeps Reapit agencies up to date without anyone pressing Sync: whoever has
+ * waited longest first, each about once a day (a failed one is tried again the
+ * next day; "Sync now" tries at once). Returns how many it synced.
+ */
+export async function syncStaleReapit(now = new Date(), max = 1, keepGoing: () => boolean = () => true): Promise<number> {
+  const stale = new Date(now.getTime() - SYNC_EVERY_MS);
+  let synced = 0;
+  while (synced < max && keepGoing()) {
+    const next = await prisma.integration.findFirst({ where: { provider: "reapit", updatedAt: { lt: stale } }, orderBy: { updatedAt: "asc" }, select: { id: true, agencyId: true, updatedAt: true } });
+    if (!next) break;
+    // Touching the row claims it, so two requests don't sync the same agency at once.
+    const claimed = await prisma.integration.updateMany({ where: { id: next.id, updatedAt: next.updatedAt }, data: { updatedAt: now } });
+    if (claimed.count === 0) continue;
+    await syncReapit(next.agencyId);
+    synced++;
+  }
+  return synced;
 }

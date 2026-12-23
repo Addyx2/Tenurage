@@ -11,7 +11,7 @@ import { prisma } from "./db";
 export { SESSION_COOKIE };
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 
-function getSecret(): string {
+export function getSecret(): string {
   const secret = process.env.AUTH_SECRET;
   if (!secret || secret.length < 16) {
     if (process.env.NODE_ENV === "production") throw new Error("AUTH_SECRET must be set to a strong value in production");
@@ -57,9 +57,12 @@ export const verifyPassword = (password: string, hash: string) => bcrypt.compare
 export const getSessionUser = cache(async () => {
   const session = verifySessionToken((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) return null;
-  const user = await prisma.user.findUnique({ where: { id: session.userId }, include: { agency: true } });
+  const user = await prisma.user.findUnique({ where: { id: session.userId }, include: { agency: { include: { demoFor: { select: { id: true, sessionVersion: true, deactivatedAt: true } } } } } });
   if (!user || user.deactivatedAt || user.sessionVersion !== session.version) return null;
-  return user;
+  // A demo lasts only as long as the sign-in it was opened from.
+  const { demoFor: owner, ...agency } = user.agency;
+  if (owner && (owner.deactivatedAt || owner.sessionVersion !== user.sessionVersion)) return null;
+  return { ...user, agency };
 });
 
 export async function requireUser() {
@@ -71,7 +74,7 @@ export async function requireUser() {
 /** Settings, team and integrations: admins only. */
 export async function requireAdmin() {
   const user = await requireUser();
-  if (user.role !== "ADMIN") redirect("/launchpad");
+  if (user.role !== "ADMIN") redirect("/today");
   return user;
 }
 

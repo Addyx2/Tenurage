@@ -31,12 +31,12 @@ export default async function DocPage({ params, searchParams }: { params: Promis
       {gaps ? <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{gaps} place{gaps === 1 ? "" : "s"} marked [add …] still need filling in.</p> : null}
       <Card className="p-5">
         <form action={saveDocAction} className="space-y-3">
-          <input type="hidden" name="id" value={doc.id} />
+          <input type="hidden" name="recordId" value={doc.id} />
           <input name="title" defaultValue={doc.title} aria-label="Title" className="w-full border-b border-slate-100 pb-2 font-display text-xl font-bold text-slate-900 outline-none" />
           <textarea name="body" defaultValue={doc.body} rows={22} aria-label="Body" className="w-full resize-y rounded-lg border border-slate-200 p-3 font-mono text-sm leading-relaxed outline-none focus:border-brand-500" />
           <div className="flex flex-wrap justify-end gap-2">
             <button className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:border-brand-300">Save draft</button>
-            <button formAction={saveFinalDocAction} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">Save as final</button>
+            <button formAction={saveFinalDocAction} className="rounded-full bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700">Save as final</button>
           </div>
         </form>
       </Card>

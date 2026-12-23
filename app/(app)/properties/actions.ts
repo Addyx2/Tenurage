@@ -1,38 +1,28 @@
 "use server";
 
-import { addMinutes } from "date-fns";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { propertySchema } from "@/lib/validation";
+import { setPropertyStatus } from "@/lib/linkbot/campaign";
+import { noRoomBack } from "@/lib/plans/usage";
+import { openSlots, saveMedia, saveProperty } from "@/lib/properties";
 
 export interface FormState {
   error?: string;
+  values?: Record<string, string>;
+  attempt?: number;
 }
 
-export async function createPropertyAction(_prev: FormState, form: FormData): Promise<FormState> {
+/** Adds a property, or saves changes to one when the form has its id. */
+export async function savePropertyAction(prev: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = propertySchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the details" };
-  const d = parsed.data;
-  const property = await prisma.property.create({
-    data: {
-      agencyId: user.agencyId,
-      market: d.market,
-      address: d.address,
-      postcode: d.postcode.replace(/\s+/g, "").replace(/(.{3})$/, " $1"),
-      kind: d.kind,
-      bedrooms: d.bedrooms,
-      price: d.price,
-      summary: d.summary,
-      features: d.features.split(/[\n,]/).map((f) => f.trim()).filter(Boolean).slice(0, 20),
-    },
-  });
-  await recordAudit(user, { action: "property.create", summary: `Added ${property.address}`, targetType: "property", targetId: property.id });
-  redirect(`/properties/${property.id}`);
+  const values = Object.fromEntries([...form].map(([k, v]) => [k, String(v)]));
+  const r = await saveProperty(user, values);
+  if (!r.ok) return { error: r.error, values, attempt: (prev.attempt ?? 0) + 1 };
+  redirect(`/properties/${r.id}`);
 }
 
 export async function setPropertyStatusAction(form: FormData): Promise<void> {
@@ -40,26 +30,23 @@ export async function setPropertyStatusAction(form: FormData): Promise<void> {
   const id = String(form.get("propertyId") ?? "");
   const status = String(form.get("status") ?? "");
   if (!["AVAILABLE", "UNDER_OFFER", "LET_AGREED", "SOLD", "LET", "WITHDRAWN"].includes(status)) return;
-  const p = await prisma.property.updateMany({ where: { id, agencyId: user.agencyId }, data: { status } });
-  if (p.count) await recordAudit(user, { action: "property.status", summary: `Marked a property ${status.toLowerCase().replace("_", " ")}`, targetType: "property", targetId: id });
-  revalidatePath(`/properties/${id}`);
+  const no = await noRoomBack(user.agencyId, id, status);
+  if (no) redirect(`/properties/${id}?error=${encodeURIComponent(no)}`);
+  if (await setPropertyStatus(user.agencyId, id, status)) await recordAudit(user, { action: "property.status", summary: `Marked a property ${status.toLowerCase().replace("_", " ")}`, targetType: "property", targetId: id });
+  revalidatePath("/properties", "layout");
+  revalidatePath("/listings");
 }
 
 /** Opens viewing slots: `count` back to back from a start time, `length` minutes each. */
 export async function addSlotsAction(form: FormData): Promise<void> {
   const user = await requireUser();
   const propertyId = String(form.get("propertyId") ?? "");
-  const property = await prisma.property.findFirst({ where: { id: propertyId, agencyId: user.agencyId } });
-  if (!property) return;
-  const start = new Date(`${form.get("date")}T${form.get("time")}:00`);
   const count = Math.min(12, Math.max(1, Number(form.get("count")) || 1));
   const length = Math.min(120, Math.max(10, Number(form.get("length")) || 20));
-  if (Number.isNaN(start.getTime()) || start < new Date()) redirect(`/properties/${propertyId}?error=${encodeURIComponent("Choose a time in the future.")}`);
-  await prisma.viewing.createMany({
-    data: Array.from({ length: count }, (_, i) => ({ agencyId: user.agencyId, propertyId, startAt: addMinutes(start, i * length), endAt: addMinutes(start, (i + 1) * length) })),
-  });
+  const r = await openSlots(user.agencyId, propertyId, String(form.get("date") ?? ""), String(form.get("time") ?? ""), count, length);
+  if (!r.ok) redirect(`/properties/${propertyId}?error=${encodeURIComponent(r.error)}`);
   revalidatePath(`/properties/${propertyId}`);
-  redirect(`/properties/${propertyId}?slots=${count}`);
+  redirect(`/properties/${propertyId}?slots=${r.opened}`);
 }
 
 export async function removeSlotAction(form: FormData): Promise<void> {
@@ -68,4 +55,13 @@ export async function removeSlotAction(form: FormData): Promise<void> {
   const v = await prisma.viewing.findFirst({ where: { id, agencyId: user.agencyId, status: "OPEN" } });
   if (v) await prisma.viewing.delete({ where: { id } });
   revalidatePath(`/properties/${v?.propertyId ?? ""}`);
+}
+
+export async function savePropertyMediaAction(propertyId: string, photoLines: string, video: string): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const r = await saveMedia(user, String(propertyId), String(photoLines), String(video));
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/properties/${r.id}`);
+  revalidatePath("/listings");
+  return {};
 }

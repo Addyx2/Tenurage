@@ -3,7 +3,7 @@
   "crons": [
     {
       "path": "/api/cron/linkbot",
-      "schedule": "13 7 * * *"
+      "schedule": "13 9 * * *"
     }
   ]
 }
