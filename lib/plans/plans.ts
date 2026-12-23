@@ -56,15 +56,17 @@ export const isChoice = (key: unknown): key is PlanKey => CHOICES.some((p) => p.
 export const planOf = (key: string): Plan => (Object.hasOwn(PLANS, key) ? PLANS[key as PlanKey] : PLANS.solo);
 
 export const stripeReady = () => Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);
+/** Where agencies send money by PayPal until Stripe is set up, or null when they don't. */
+export const payPalEmail = () => (stripeReady() ? null : process.env.PAYPAL_EMAIL?.trim() || null);
 
 /**
  * The day charging is switched on, "2027-02-01": CHARGE_AGENCIES, or null while
- * nobody has set one. Without Stripe there's no way to pay, so it counts for
- * nothing.
+ * nobody has set one. Without Stripe or PayPal there's no way to pay, so it
+ * counts for nothing.
  */
 export function chargeFrom(): string | null {
   const day = process.env.CHARGE_AGENCIES?.trim() ?? "";
-  return stripeReady() && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day) ? day : null;
+  return (stripeReady() || payPalEmail()) && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day) ? day : null;
 }
 /** "1 March 2027" */
 export const chargeDate = (day: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${day}T00:00:00Z`));
