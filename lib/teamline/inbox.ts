@@ -81,7 +81,7 @@ export async function sendToInbox(agencyId: string, i: NewInboxItem): Promise<In
 }
 
 export const tellByEmail = (email: string, item: { title: string; body: string; urgent: boolean }) =>
-  sendEmail({ to: email, subject: `${item.urgent ? "Urgent: " : ""}${item.title}`, text: `There's something for you in Tenurage:\n\n${item.title}${item.body ? `\n${item.body}` : ""}\n\nIt's in your ${TEAMLINE} inbox.` });
+  sendEmail({ to: email, subject: `${item.urgent ? "Urgent: " : ""}${item.title}`, text: `There's something for you in Tenurage:\n\n${item.title}${item.body ? `\n${item.body}` : ""}\n\nIt's in your ${TEAMLINE} inbox:`, href: "/teamline/inbox" });
 
 /** An enquiry handed to Teamline. What they wrote is read from the enquiry, so it's always the latest. */
 export const sendEnquiryToInbox = (e: { id: string; agencyId: string; name: string; phone: string | null; email: string | null; kind: string; urgent: boolean; pickReason: string; applicantId: string | null }, userId: string | null, sentById?: string) =>

@@ -1,5 +1,6 @@
 import { day, toDate } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
+import { textingFrom } from "@/lib/demo/is";
 import { spent } from "@/lib/plans/usage";
 import { textPhone, type From } from "@/lib/push/push";
 import { closeInbox, sendToInbox } from "@/lib/teamline/inbox";
@@ -74,7 +75,7 @@ export type SendResult = { ok: true } | { ok: false; reason: string };
 export async function sendRentMessage(agencyId: string, id: string, by?: From & { lastName: string }, body?: string): Promise<SendResult> {
   const m = await prisma.rentMessage.findFirst({ where: { id, agencyId } });
   if (!m || m.status !== "READY") return { ok: false, reason: "That message isn't waiting any more." };
-  if (!textingHours()) return { ok: false, reason: "Rent messages only go out between 8am and 8pm." };
+  if ((await textingFrom(agencyId)) > new Date()) return { ok: false, reason: "Rent messages only go out between 8am and 8pm." };
   if (!m.phone) return { ok: false, reason: `There's no mobile number for ${m.name}.` };
   // It may have been paid, or paused, since it was written.
   const row = await rentRow(agencyId, m.tenancyId);

@@ -7,8 +7,10 @@ import { after } from "next/server";
 import { recordAudit } from "@/lib/audit";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { DEMO_NUMBER } from "@/lib/demo/is";
 import { toE164 } from "@/lib/integrations/phone";
 import { startCampaign, stopCampaign } from "@/lib/linkbot/campaign";
+import { inboundToLinkbot } from "@/lib/linkbot/inbound";
 import { ensureVoice, provisionNumber } from "@/lib/linkbot/number";
 import { senderFrom, senderProblem } from "@/lib/linkbot/sender-id";
 import { textApplicant } from "@/lib/linkbot/sms";
@@ -99,7 +101,7 @@ export async function textApplicantAction(form: FormData): Promise<void> {
 }
 
 /** The conversation someone was writing in, with what went wrong and their words kept. */
-function backTo(form: FormData, result: { sent: "text" | "call" } | { error: string }): never {
+function backTo(form: FormData, result: { sent: "text" | "call" | "reply" } | { error: string }): never {
   const name = String(form.get("name") ?? "").trim().slice(0, 80);
   const q = new URLSearchParams({ ...(name ? { name } : {}), ...("error" in result ? { error: result.error, draft: String(form.get("body") ?? "").slice(0, MAX_MESSAGE) } : result) });
   redirect(`/push/texts/${encodeURIComponent(String(form.get("person") ?? ""))}?${q}`);
@@ -124,6 +126,17 @@ export async function textPersonAction(form: FormData): Promise<void> {
   if (!r.sent) backTo(form, { error: `Not sent: ${r.reason ?? "something went wrong"}.` });
   await recordAudit(user, { action: "push.text", summary: `Texted ${person.kind === "team" ? person.name : person.kind === "applicant" ? "an applicant" : "someone"} from the office`, targetType: person.kind === "team" ? "user" : person.kind, targetId: person.id });
   backTo(form, { sent: "text" });
+}
+
+/** In a demo, answers as the other person, as if they'd texted back. */
+export async function demoReplyAction(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const person = await toWhom(user.agencyId, form);
+  const body = String(form.get("body") ?? "").trim().slice(0, MAX_MESSAGE);
+  const bot = await prisma.linkbot.findUnique({ where: { agencyId: user.agencyId }, select: { id: true } });
+  if (!user.agency.demoForId || !person?.phone || !bot) redirect("/push/new");
+  if (body) await inboundToLinkbot(bot.id, person.phone, body, null, undefined, DEMO_NUMBER);
+  backTo(form, { sent: "reply" });
 }
 
 /** Rings one person to read them a message and take their answer. */

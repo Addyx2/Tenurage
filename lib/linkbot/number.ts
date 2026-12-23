@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { DEMO_NUMBER, isDemo } from "@/lib/demo/is";
 import { buyUkMobile, pointNumber, ukMobileBundle } from "@/lib/integrations/twilio";
 import { hasFeature } from "@/lib/plans/usage";
 import { absoluteUrl } from "@/lib/url";
@@ -27,6 +28,11 @@ const kept = (line: Line, s: State) => (line === "push" ? { number: s.number, nu
 export async function provisionNumber(linkbotId: string, line: Line = "push"): Promise<{ ok: true; number: string } | { ok: false; error: string }> {
   const bot = await prisma.linkbot.findUnique({ where: { id: linkbotId }, include: { agency: { select: { name: true } } } });
   if (!bot) return { ok: false, error: "Swarmp Push isn't set up" };
+  // A demo never buys one.
+  if (await isDemo(bot.agencyId)) {
+    await prisma.linkbot.update({ where: { id: bot.id }, data: kept(line, { number: DEMO_NUMBER, status: "active", error: null }) });
+    return { ok: true, number: DEMO_NUMBER };
+  }
   const [sid, number] = line === "push" ? [bot.numberSid, bot.number] : [bot.receptionNumberSid, bot.receptionNumber];
   const secrets = aultrumTwilio();
   // Both numbers share these: Twilio says which one was used.

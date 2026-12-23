@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { recordAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { NOT_IN_DEMO } from "@/lib/demo/is";
 import { sendEmail } from "@/lib/email";
 import { formValues } from "@/lib/form-state";
 import { INVITE_HOURS, resetLink } from "@/lib/reset";
@@ -34,6 +35,7 @@ export interface MemberLinkState {
 /** A link for a team member who can't get in to choose a new password. Their old one works until they use it. */
 export async function memberLinkAction(_prev: MemberLinkState, form: FormData): Promise<MemberLinkState> {
   const user = await requireAdmin();
+  if (user.agency.demoForId) return { error: NOT_IN_DEMO };
   const member = await prisma.user.findFirst({ where: { id: String(form.get("recordId") ?? ""), agencyId: user.agencyId, deactivatedAt: null } });
   if (!member) return { error: "They can't sign in at the moment." };
   const link = await resetLink(member, INVITE_HOURS);

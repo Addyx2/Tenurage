@@ -38,6 +38,7 @@ export class TwilioError extends Error {
 }
 
 async function call<T>(s: TwilioSecrets, method: "GET" | "POST", path: string, form?: Record<string, string>): Promise<T> {
+  if (!s.accountSid) throw new TwilioError("There's no Twilio account", 400);
   const res = await fetch(`${base()}/2010-04-01/Accounts/${encodeURIComponent(s.accountSid)}${path}`, {
     method,
     headers: { Authorization: auth(s), ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },

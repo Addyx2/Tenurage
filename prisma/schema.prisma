@@ -28,9 +28,12 @@ model Agency {
   meterLimit  Int?
   /// The last warning about credits its admins had, "2027-01:2". See lib/plans/usage.ts.
   creditsTold String?
+  /// Set on a demo: whoever opened it. Everything in it is made up, and nothing it does leaves Tenurage. See lib/demo.
+  demoForId   String?  @unique
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  demoFor      User?  @relation("DemoFor", fields: [demoForId], references: [id], onDelete: Cascade)
   users        User[]
   properties   Property[]
   applicants   Applicant[]
@@ -115,6 +118,7 @@ model User {
   updatedAt        DateTime  @updatedAt
 
   agency      Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  demo        Agency?         @relation("DemoFor")
   linkbotJobs LinkbotAction[]
   botMessages BotMessage[]
   swarmpChats SwarmpChat[]

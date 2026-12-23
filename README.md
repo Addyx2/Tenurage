@@ -1,6 +1,6 @@
 # Tenurage
 
-The AI-run estate and letting agency, part of Aultrum.
+The AI-run estate and letting agency.
 
 - **Today**: the day at a glance, and what needs you.
 - **Cornerstone**: what everything else works from, and what comes out of it.
@@ -25,7 +25,8 @@ The AI-run estate and letting agency, part of Aultrum.
 - **Payments**: the rent each tenancy in Legals owes, and whether it has come in. It reads the agency's bank account through Yapily, or statements uploaded as CSV, keeps only money coming in, and never moves any. Swarmp matches a payment by itself when the amount and something else fit one tenancy (`lib/payments/match.ts`) and leaves the rest to a person. It writes texts to late tenants, and to landlords from the second one, which wait for approval unless an admin switches that off. Rent is never called late until the bank has been read past the day it was due. The rules are in `lib/payments/rules.ts`.
 - **Accounts**: the agency's plan, credits and meter, under Billing, for admins. See Plans below.
 - **Import**: properties, applicants and certificate expiry dates from a CSV file.
-- **Integrations**: Reapit (imports properties and applicants), Gateway in Aultrum Elements, Aultrum ID (next).
+- **Demo**: Settings has a demo agency full of made-up examples for an admin to show people. It's a separate agency (`Agency.demoForId`), one for each admin, and nothing in it is sent, rung, bought or charged for: texts are only kept (`lib/demo/index.ts`). In a conversation, **Reply as** answers for the person. Start again puts it back as it was.
+- **Integrations**: Reapit (imports properties and applicants), and each person's own Google or Microsoft email and calendar.
 
 Walkthrough photos can only come from the camera inside Tenurage: there's no upload, the server picks which way round and two extra checks at random, each photo has to match its place and arrive in order, and its fingerprint (SHA-256) is sent the moment it's taken. That's strong evidence, not proof. A web page can't rule out someone who sets out to fake a camera or a phone's movement or location, or who photographs a screen; only a native app, with Apple's and Google's own checks on the phone, gets closer. A tenant's signature is the same: it shows that whoever had the link signed that exact record, not who they were.
 

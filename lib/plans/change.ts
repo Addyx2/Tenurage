@@ -1,5 +1,6 @@
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { isDemo, NOT_IN_DEMO } from "@/lib/demo/is";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 
 import { freeForNow, isChoice, MOST_METER, PLANS, storageOf } from "./plans";
@@ -8,6 +9,7 @@ import { peopleIn, propertiesIn } from "./usage";
 /** Moves an agency to a plan. Callers check that an admin asked. */
 export async function choosePlan(by: Actor, key: string): Promise<Saved> {
   if (!isChoice(key)) return wrong("Choose one of the plans.");
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   // Taking payment goes here, before the plan changes, once there's a provider.
   if (!freeForNow()) return wrong("Plans can't be changed here yet, because paying isn't set up.");
   const plan = PLANS[key];
@@ -30,6 +32,7 @@ export async function choosePlan(by: Actor, key: string): Promise<Saved> {
 export async function setMeterLimit(by: Actor, typed: string): Promise<Saved> {
   const limit = /^\d{1,5}$/.test(typed.trim()) ? Number(typed) : NaN;
   if (!(limit <= MOST_METER)) return wrong(`Enter whole pounds, from 0 to ${MOST_METER.toLocaleString("en-GB")}.`);
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   // Told again if the new limit is reached too.
   await prisma.agency.update({ where: { id: by.agencyId }, data: { meterLimit: limit, creditsTold: null } });
   await recordAudit(by, { action: "plan.limit", summary: `Set the monthly spending limit to £${limit}`, targetType: "agency", targetId: by.agencyId });
