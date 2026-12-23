@@ -8,8 +8,9 @@ import { provisionNumber } from "@/lib/linkbot/number";
 import { startCampaign } from "@/lib/linkbot/campaign";
 import { smsSender, textApplicant } from "@/lib/linkbot/sms";
 import { linkBank } from "@/lib/payments/bank";
-import { choosePlan } from "@/lib/plans/change";
-import { creditsUsed, spend } from "@/lib/plans/usage";
+import { manage, startPaying, tellCharging, useVoucher } from "@/lib/plans/billing";
+import { choosePlan, payFor } from "@/lib/plans/change";
+import { creditsUsed, full, locked, spend, standing } from "@/lib/plans/usage";
 import { callPerson } from "@/lib/push/push";
 import { resetToken, userForResetToken } from "@/lib/reset";
 import { addMember } from "@/lib/team";
@@ -97,6 +98,23 @@ test("its AI is paid for by the real agency, and its texts by nobody", async () 
   await spend(demo.id, "texts", 0.1);
   assert.deepEqual((await creditsUsed(agencyId)).by.map((b) => b.on), ["swarmp"]);
   assert.equal((await creditsUsed(demo.id)).used, 0);
+});
+
+test("once charging starts, it still works and never pays", async () => {
+  const demo = await demoOf();
+  Object.assign(process.env, { STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", CHARGE_AGENCIES: "2026-12-01" });
+  try {
+    await prisma.agency.update({ where: { id: demo.id }, data: { createdAt: new Date("2026-11-01T12:00:00Z") } });
+    assert.equal(standing(await demoOf()), "paid");
+    assert.deepEqual([await locked(demo.id, "skills"), await full(demo.id, "properties")], [null, null]);
+    const by = { ...demo.users[0]!, agencyId: demo.id };
+    for (const r of [await choosePlan(by, "solo"), await payFor(by), await startPaying(by, "solo"), await manage(by), await useVoucher(by, "PILOT")]) assert.equal(r.ok, false);
+    await tellCharging();
+    const after = await demoOf();
+    assert.deepEqual([after.freeUntil, after.stripeCustomerId], [null, null]);
+  } finally {
+    for (const k of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "CHARGE_AGENCIES"]) delete process.env[k];
+  }
 });
 
 test("starting again clears it and fills a new one, and touches no one else's", async () => {

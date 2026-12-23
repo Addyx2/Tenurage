@@ -48,7 +48,19 @@ Cornerstone Solo, Mega, Ultra and Enterprise, at `/pricing` and in Accounts, Bil
 
 Credits pay for AI, texts, calls and price searches, at twice what each costs us. The costs and where they came from are in `lib/plans/rates.ts`; check them now and then, and when adding an AI model (its price goes beside it in `lib/ai`). Anything new that spends money calls `spend()` in `lib/plans/usage.ts`, and asks `spent()` first; `aiTurn` does both. Past its credits an agency's use goes on its meter, up to a monthly limit an admin sets. At the limit, Swarmp stops starting things, Reception gives enquiries to Teamline, and confirmations, reminders and safety texts still go.
 
-Nobody is charged yet. Until `CHARGE_AGENCIES` is `1`, any plan can be chosen for nothing, every plan stops at £10 of credits and 5 GB, and the meter stays at nothing. Before setting it: build taking payment (`choosePlan` in `lib/plans/change.ts` refuses until then), give everyone the 30 days' notice the terms promise, and move Vercel to a paid plan, because the free one is for non-commercial use.
+Nobody is charged until `CHARGE_AGENCIES` is set to a day and that day comes. From then, an agency that joins pays, or uses a voucher, before Swarmp starts or anything can be added. The ones already here are told by the next daily run, and stay free until the 1st of a month at least 30 days later, which is the notice they were promised (`freeUntil`). A free agency can choose any plan for nothing, stops at £10 of credits and 5 GB, and has nothing on its meter.
+
+Paying goes through Stripe, in `lib/plans/billing.ts`. Bills are on the 1st, when credits start again; starting or moving up part of the way through a month pays for the days left, and moving down waits for the 1st. The meter for a month goes on the next one's bill. `sync()` reads a subscription from Stripe and brings the agency into line with it, so if one ever looks wrong, sending any of its events again from Stripe puts it right. An agency that stops paying keeps everything, but Swarmp rests and nothing new can be added.
+
+Vouchers are Stripe's promotion codes. In Stripe, open Product catalogue, Coupons, and make one with a **percentage** off (an amount of money doesn't work for someone starting part of the way through a month), for how many months, then add a code to it. The code can have an end date and a most times it can be used. Agencies type it when they start paying, or later in Billing. A 100% voucher makes a free pilot: a card is still needed, for the meter and for when it runs out. Its months count from when it's typed, so an agency that adds a card while it's still free uses some of them up before it pays.
+
+To start charging:
+
+1. In Stripe, turn on the account, then under Billing settings have it cancel a subscription when every retry of a payment has failed, and email customers about failed payments.
+2. Add a webhook to `<APP_URL>/api/webhooks/stripe` for `checkout.session.completed`, `customer.subscription.created`, `.updated`, `.deleted`, `.pending_update_applied`, `invoice.created`, `invoice.paid` and `invoice.payment_failed`.
+3. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, for Production only: previews share its database. Products and prices make themselves.
+4. Move Vercel to a paid plan. The free one is for non-commercial use.
+5. Set `CHARGE_AGENCIES` to that day's date and deploy. Once agencies have added cards, don't change their `freeUntil` without moving their trials in Stripe too, because Stripe charges them on the day they were shown.
 
 ## Run it locally
 
@@ -88,7 +100,8 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:contract`
 | `YAPILY_APP_ID`, `YAPILY_APP_SECRET` | Linking agencies' banks in Payments, from the application in the Yapily Console. Without them, agencies upload statements. |
 | `CRON_SECRET` | Runs `/api/cron/linkbot` on the schedule in `vercel.json`: once a day, the most Vercel's Hobby plan allows. On Pro, change it to `*/5 * * * *`, so waves and reminders go out on time when nobody has Tenurage open. The same run does the daily Reapit sync, reads linked banks and checks assets for recalls. |
 | `LINKBOT_NUMBERS_PER_DAY` | Optional: the most phone numbers bought in a day, across all agencies (20). |
-| `CHARGE_AGENCIES` | Leave unset. `1` starts plans' own credits and the meter. See Plans above. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Agencies paying for their plans. Production only. Without both, nobody can be charged. |
+| `CHARGE_AGENCIES` | Leave unset until Stripe is ready. The day charging is switched on, e.g. `2027-02-01`. New agencies pay from then, and those already here get 30 days' notice. See Plans above. |
 | `SALES_EMAIL` | Optional: where the pricing page and Billing send Enterprise enquiries, in place of the address in `lib/company.ts`. |
 | `PUSH_PER_DAY` | Optional: the most calls an agency can have made in a day, and the most texts to people who aren't in Teamline or applicants (50 each). |
 | `PREVIEW_MIGRATIONS` | Previews never migrate the database, because Vercel gives them the production one. Set to `true` only once previews have a database of their own. |
