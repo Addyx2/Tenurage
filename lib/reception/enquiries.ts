@@ -161,7 +161,7 @@ export async function textReply(agencyId: string, id: string, body: string): Pro
   if (!claimed.count) return { sent: false, reason: "Someone has already dealt with it" };
   // Their applicant record may hold another number: reply to the one they used.
   const applicant = e.applicantId ? await prisma.applicant.findFirst({ where: { id: e.applicantId, agencyId }, select: { phone: true } }) : null;
-  const r = applicant && toE164(applicant.phone) === phone ? await textApplicant(agencyId, e.applicantId!, body) : await sendAndKeep(agencyId, {}, phone, body);
+  const r = applicant && toE164(applicant.phone) === phone ? await textApplicant(agencyId, e.applicantId!, body, undefined, undefined, "reception") : await sendAndKeep(agencyId, {}, phone, body, undefined, "reception");
   if (!r.sent) await prisma.enquiry.updateMany({ where: { id, repliedAt: now }, data: { status: e.status, doneAt: null, reply: null, repliedAt: null } });
   else await closeInbox(agencyId, enquiryKey(id));
   return r;

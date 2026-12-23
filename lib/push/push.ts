@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { isUkMobile, ukNumber } from "@/lib/integrations/phone";
 import { placeCall } from "@/lib/integrations/twilio";
 import { ensureVoice } from "@/lib/linkbot/number";
-import { sendAndKeep, smsSender, stoppedTextsAt, textApplicant, type SmsResult } from "@/lib/linkbot/sms";
+import { sendAndKeep, smsSender, stoppedTextsAt, textApplicant, type SmsResult, type Wants } from "@/lib/linkbot/sms";
 import { SPENT, spent } from "@/lib/plans/usage";
 import { textingHours } from "@/lib/time";
 import { absoluteUrl } from "@/lib/url";
@@ -29,7 +29,7 @@ const LIMIT = "That's today's limit reached. Try again tomorrow";
 const NO_CREDITS = `${SPENT}. An admin can see it in Accounts`;
 
 /** Texts one person in the agency's name. `from` is whoever in the office wrote it, if someone did. Never throws. */
-export async function textPerson(agencyId: string, person: Person, message: string, from?: From): Promise<SmsResult> {
+export async function textPerson(agencyId: string, person: Person, message: string, from?: From, wants?: Wants): Promise<SmsResult> {
   const { name: agency } = await prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: { name: true } });
   const said = message.trim().slice(0, MAX_MESSAGE);
   if (!said) return { sent: false, reason: "There's nothing to send" };
@@ -38,12 +38,12 @@ export async function textPerson(agencyId: string, person: Person, message: stri
   if (from && (await spent(agencyId))) return { sent: false, reason: NO_CREDITS };
   if (person.kind === "team") return sendAndKeep(agencyId, { userId: person.id, sentById: from?.id }, person.phone, `${from ? `${from.firstName} at ${agency}` : agency}: ${said}`);
   const signed = said.toLowerCase().includes(agency.toLowerCase()) ? said : `${agency}: ${said}`;
-  if (person.kind === "applicant") return textApplicant(agencyId, person.id!, signed, undefined, from?.id);
+  if (person.kind === "applicant") return textApplicant(agencyId, person.id!, signed, undefined, from?.id, wants);
   if (!isUkMobile(person.phone)) return { sent: false, reason: "That isn't a UK mobile, so it can't be texted" };
   if (await stoppedTextsAt(agencyId, person.phone)) return { sent: false, reason: `${person.name} has opted out of texts` };
   if ((await prisma.smsMessage.count({ where: { agencyId, direction: "OUT", applicantId: null, userId: null, createdAt: { gte: dayAgo() } } })) >= dailyLimit()) return { sent: false, reason: LIMIT };
   const before = await prisma.smsMessage.findFirst({ where: { agencyId, phone: person.phone }, select: { id: true } });
-  return sendAndKeep(agencyId, { sentById: from?.id }, person.phone, before ? signed : `${signed} Text STOP to opt out.`);
+  return sendAndKeep(agencyId, { sentById: from?.id }, person.phone, before ? signed : `${signed} Text STOP to opt out.`, undefined, wants);
 }
 
 /** Texts whoever has this number. For other parts of Tenurage: a contractor, a tenant, a landlord. */

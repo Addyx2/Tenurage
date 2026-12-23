@@ -74,6 +74,14 @@ test("once approved, the waiting Swarmp Push buys its number by itself under the
   assert.equal((await smsSender(agencyId))?.from, "+447700900444");
 });
 
+test("Reception gets a number of its own beside it, once, that people can ring", async () => {
+  const from = bought.length;
+  assert.deepEqual((await Promise.all([provisionNumber(linkbotId, "reception"), provisionNumber(linkbotId, "reception")])).filter((r) => r.ok).length, 1);
+  assert.deepEqual(bought.slice(from).map((b) => [b.FriendlyName, b.VoiceUrl]), [["Reception · Number Lettings", `https://tenurage.test/api/webhooks/twilio/voice/${linkbotId}`]]);
+  const bot = await prisma.linkbot.findUniqueOrThrow({ where: { id: linkbotId } });
+  assert.deepEqual([bot.receptionNumberStatus, bot.receptionNumberSid, bot.numberStatus], ["active", "PNlinkbot", "active"]);
+});
+
 test("with a Twilio API key set, requests to Twilio use it instead of the auth token", async () => {
   process.env.TWILIO_API_KEY_SID = "SKlinkbot";
   process.env.TWILIO_API_KEY_SECRET = "linkbot-secret";

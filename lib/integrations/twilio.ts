@@ -83,11 +83,11 @@ export async function placeCall(s: TwilioSecrets, from: string, to: string, opts
  */
 export async function buyUkMobile(
   s: TwilioSecrets,
-  opts: { friendlyName: string; smsUrl: string; voiceUrl: string; bundleSid?: string; addressSid?: string },
+  opts: { friendlyName: string; smsUrl: string; voiceUrl: string; bundleSid?: string; addressSid?: string; /** Only a number that takes calls will do. */ mustRing?: boolean },
 ): Promise<{ sid: string; number: string }> {
   const available = async (query: string) =>
     (await call<{ available_phone_numbers?: { phone_number: string }[] }>(s, "GET", `/AvailablePhoneNumbers/GB/Mobile.json?${query}&PageSize=5`)).available_phone_numbers?.[0]?.phone_number;
-  const number = (await available("SmsEnabled=true&VoiceEnabled=true")) ?? (await available("SmsEnabled=true"));
+  const number = (await available("SmsEnabled=true&VoiceEnabled=true")) ?? (opts.mustRing ? undefined : await available("SmsEnabled=true"));
   if (!number) throw new TwilioError("Twilio has no UK mobile numbers available to buy right now", 404);
   const bought = await call<{ sid: string; phone_number: string }>(s, "POST", "/IncomingPhoneNumbers.json", {
     PhoneNumber: number,

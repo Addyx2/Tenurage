@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { startCampaign, stopCampaign } from "@/lib/linkbot/campaign";
 import { ensureVoice, provisionNumber } from "@/lib/linkbot/number";
+import { senderFrom, senderProblem } from "@/lib/linkbot/sender-id";
 import { textApplicant } from "@/lib/linkbot/sms";
 import { mayMarketTo, NOT_AGREED } from "@/lib/directory/marketing";
 import { personByKey, type Person } from "@/lib/push/people";
@@ -18,7 +19,14 @@ import { safeNextPath } from "@/lib/utils";
 
 export async function saveLinkbotAction(form: FormData): Promise<void> {
   const user = await requireAdmin();
+  const senderId = String(form.get("senderId") ?? "").trim();
+  const textAs = form.get("textAs") === "number" ? "number" : "name";
+  const wrong = textAs === "name" && senderId ? senderProblem(senderId, user.agency.name) : null;
+  if (wrong) redirect(`/push/settings?error=${encodeURIComponent(wrong)}`);
   const data = {
+    textAs,
+    // Left as it was suggested, it follows the agency's name if that changes.
+    ...(textAs === "name" ? { senderId: senderId && senderId !== senderFrom(user.agency.name) ? senderId : null } : {}),
     name: String(form.get("name") ?? "").trim().slice(0, 40) || "Swarmp Push",
     tone: ["friendly", "brief", "formal"].includes(String(form.get("tone"))) ? String(form.get("tone")) : "friendly",
     enabled: form.get("enabled") === "on",

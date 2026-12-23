@@ -31,9 +31,9 @@ const CONFIRM_MINUTES = 15;
 const MOST_HELD = 900;
 const MAX_REPLY = 459;
 
-export async function inboundToLinkbot(linkbotId: string, from: string, body: string, providerId: string | null, later: Later = defaultLater): Promise<string | null> {
+export async function inboundToLinkbot(linkbotId: string, from: string, body: string, providerId: string | null, later: Later = defaultLater, line?: string): Promise<string | null> {
   const bot = await prisma.linkbot.findUnique({ where: { id: linkbotId } });
-  return bot ? answered(bot.agencyId, from, body, providerId, later) : null;
+  return bot ? answered(bot.agencyId, from, body, providerId, later, line) : null;
 }
 
 /** The shared Swarmp Push number: matched to an agency by the code in the text, then the agency that last texted that number. */
@@ -55,19 +55,19 @@ export async function inboundToShared(from: string, body: string, providerId: st
 }
 
 /** What comes back is sent by Twilio as a text, so it's paid for like one. */
-async function answered(agencyId: string, from: string, body: string, providerId: string | null, later: Later): Promise<string | null> {
-  const said = await route(agencyId, from, body, providerId, later);
+async function answered(agencyId: string, from: string, body: string, providerId: string | null, later: Later, line?: string): Promise<string | null> {
+  const said = await route(agencyId, from, body, providerId, later, line);
   if (said) await spend(agencyId, "texts", textCost(said));
   return said;
 }
 
-async function route(agencyId: string, from: string, body: string, providerId: string | null, later: Later): Promise<string | null> {
+async function route(agencyId: string, from: string, body: string, providerId: string | null, later: Later, line?: string): Promise<string | null> {
   const phone = toE164(from) ?? from;
   // Twilio sends a text again when it doesn't hear back in time: deal with each one once.
   if (providerId && (await prisma.smsMessage.findFirst({ where: { agencyId, providerId, direction: "IN" }, select: { id: true } }))) return null;
   const office = await officeUserByMobile(agencyId, phone);
   if (office) {
-    await prisma.smsMessage.create({ data: { agencyId, userId: office.id, direction: "IN", phone, body: body.slice(0, 1600), providerId, status: "RECEIVED" } });
+    await prisma.smsMessage.create({ data: { agencyId, userId: office.id, direction: "IN", phone, line, body: body.slice(0, 1600), providerId, status: "RECEIVED" } });
     later(() => officeText(agencyId, office, phone, body));
     return null;
   }
@@ -76,8 +76,8 @@ async function route(agencyId: string, from: string, body: string, providerId: s
   if (opt) await prisma.applicant.updateMany({ where: { agencyId, phone }, data: { smsOptOutAt: opt === "stop" ? new Date() : null } });
   if (opt === "stop") later(() => stopTalking(phone, agencyId));
   const applicant = await applicantByPhone(agencyId, phone);
-  if (!applicant) return stranger(agencyId, phone, body, providerId, opt, later);
-  await prisma.smsMessage.create({ data: { agencyId, applicantId: applicant.id, direction: "IN", phone, body: body.slice(0, 1600), providerId, status: "RECEIVED" } });
+  if (!applicant) return stranger(agencyId, phone, body, providerId, opt, later, line);
+  await prisma.smsMessage.create({ data: { agencyId, applicantId: applicant.id, direction: "IN", phone, line, body: body.slice(0, 1600), providerId, status: "RECEIVED" } });
   const agency = await prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: { name: true } });
 
   if (opt) {
@@ -137,8 +137,8 @@ export async function passToOffice(agencyId: string, a: { id: string; firstName:
 }
 
 /** A text from someone the agency doesn't know: kept, and put in Reception, where Swarmp or the office answers it. */
-async function stranger(agencyId: string, phone: string, body: string, providerId: string | null, opt: "stop" | "start" | null, later: Later): Promise<null> {
-  await prisma.smsMessage.create({ data: { agencyId, direction: "IN", phone, body: body.slice(0, 1600), code: opt ? OPT_WORD : null, providerId, status: "RECEIVED" } });
+async function stranger(agencyId: string, phone: string, body: string, providerId: string | null, opt: "stop" | "start" | null, later: Later, line?: string): Promise<null> {
+  await prisma.smsMessage.create({ data: { agencyId, direction: "IN", phone, line, body: body.slice(0, 1600), code: opt ? OPT_WORD : null, providerId, status: "RECEIVED" } });
   if (opt || !body.trim()) return null;
   const talk = await talkWith(agencyId, phone);
   if (talk) {

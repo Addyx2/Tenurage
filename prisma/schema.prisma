@@ -369,6 +369,17 @@ model Linkbot {
   /// none | buying | active | failed
   numberStatus  String   @default("none")
   numberError   String?
+  /// What its texts come from: "name" (the agency's, when no answer is needed) or "number".
+  textAs        String   @default("name")
+  /// The name texts come from, up to 11 characters. Null: made from the agency's (lib/linkbot/sender-id.ts).
+  senderId      String?
+  /// A second number, for people getting in touch: Reception's own. The same states as numberStatus.
+  receptionNumber       String?
+  receptionNumberSid    String?
+  receptionNumberStatus String  @default("none")
+  receptionNumberError  String?
+  /// Who answers people ringing Reception's number: the same choices as calls.
+  receptionCalls        String  @default("swarmp")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -411,6 +422,8 @@ model SmsMessage {
   direction   String
   phone       String
   body        String
+  /// What it came from, or which of our numbers they texted, so an answer goes back from there.
+  line        String?
   code        String?
   providerId  String?
   /// SENT | FAILED | RECEIVED

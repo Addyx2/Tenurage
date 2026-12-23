@@ -3,7 +3,7 @@ import type { LiveCall } from "@prisma/client";
 import { aiTurn, type Tool } from "@/lib/ai";
 import { prisma } from "@/lib/db";
 import { toE164, isUkMobile, ukNumber } from "@/lib/integrations/phone";
-import { applicantByPhone } from "@/lib/linkbot/sms";
+import { applicantByPhone, ownNumbers } from "@/lib/linkbot/sms";
 import { textPhone } from "@/lib/push/push";
 import { APPOINTMENTS, bookAppointment, bookRepair, bookViewing, rentedBy, type Booking, type Caller } from "@/lib/reception/book";
 import { PUBLIC_TOOLS } from "@/lib/reception/draft";
@@ -140,7 +140,7 @@ const TOOLS: Record<string, Tool<Ctx>> = {
     input: shape({}),
     run: async (_i, t) => {
       const { phone } = await prisma.agency.findUniqueOrThrow({ where: { id: t.agencyId }, select: { phone: true } });
-      if (!ukNumber(phone) || ukNumber(phone) === t.call.line) return { error: "The office can't be rung from here. Take a message and pass it on." };
+      if (!ukNumber(phone) || [t.call.line, ...(await ownNumbers(t.agencyId))].includes(ukNumber(phone)!)) return { error: "The office can't be rung from here. Take a message and pass it on." };
       if (!textingHours()) return { error: "The office is closed now. Take a message and pass it on." };
       await enquiryFor(t.call, t.lines);
       t.putThrough = true;

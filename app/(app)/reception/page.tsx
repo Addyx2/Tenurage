@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { ConciergeBell, Plus, Sparkles, Users } from "lucide-react";
+import { ConciergeBell, Phone, Plus, Sparkles, Users } from "lucide-react";
 
 import { PageTitle } from "@/components/PageTitle";
 import { street } from "@/components/PropertyCard";
@@ -9,6 +9,7 @@ import { aiAvailable } from "@/lib/ai";
 import { ASSISTANT, SWARMP_OFF } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { displayPhone } from "@/lib/integrations/phone";
 import { draftState } from "@/lib/reception/draft";
 import { pickOf, sourceLabel } from "@/lib/reception/enquiries";
 import { talkState } from "@/lib/reception/state";
@@ -43,7 +44,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
     prisma.enquiry.findMany({ where: { agencyId: user.agencyId, status: { not: "DONE" } }, include, orderBy: [{ urgent: "desc" }, { createdAt: "asc" }], take: 300 }),
     show === "done" ? prisma.enquiry.findMany({ where: { agencyId: user.agencyId, status: "DONE" }, include, orderBy: { doneAt: "desc" }, take: 60 }) : [],
     prisma.enquiry.count({ where: { agencyId: user.agencyId, status: "DONE" } }),
-    prisma.linkbot.findUnique({ where: { agencyId: user.agencyId }, select: { reception: true } }),
+    prisma.linkbot.findUnique({ where: { agencyId: user.agencyId }, select: { reception: true, receptionNumber: true, receptionNumberStatus: true } }),
   ]);
   const auto = push?.reception === "auto";
   const by = (status: string) => open.filter((e) => e.status === status);
@@ -61,6 +62,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
         actions={
           <>
             <Link href={show === "done" ? "/reception" : "/reception?show=done"} className={subtleButtonClass}>{show === "done" ? "Open enquiries" : `Done (${doneCount})`}</Link>
+            <Link href="/reception/phone" className={subtleButtonClass}><Phone className="h-4 w-4" /> {push?.receptionNumberStatus === "active" && push.receptionNumber ? displayPhone(push.receptionNumber) : "Get a number"}</Link>
             <Link href="/reception/new" className={buttonClass}><Plus className="h-4 w-4" /> Add an enquiry</Link>
           </>
         }
@@ -72,7 +74,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
       {show === "done" ? (
         done.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{done.map((e) => <EnquiryCard key={e.id} e={e} ai={ai} auto={auto} />)}</ul> : <EmptyState icon={ConciergeBell} title="Nothing done yet" description="Enquiries that were answered or closed are kept here." />
       ) : open.length === 0 ? (
-        <EmptyState icon={ConciergeBell} title="No enquiries waiting" description="Texts to your Swarmp Push number from people you don't know yet land here, with anything Swarmp Push passes on. Add calls, emails and walk-ins yourself." action={<Link href="/reception/new" className={buttonClass}>Add an enquiry</Link>} />
+        <EmptyState icon={ConciergeBell} title="No enquiries waiting" description="Calls and texts to Reception's number land here, and texts to Swarmp Push from people you don't know yet, with anything Swarmp Push passes on. Add calls, emails and walk-ins yourself." action={<Link href="/reception/new" className={buttonClass}>Add an enquiry</Link>} />
       ) : (
         <>
           <nav aria-label="Who has it" className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:hidden">
