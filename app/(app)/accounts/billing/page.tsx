@@ -7,13 +7,13 @@ import { ASSISTANT } from "@/lib/assistant";
 import { requireAdmin } from "@/lib/auth";
 import { salesEmail } from "@/lib/company";
 import { prisma } from "@/lib/db";
-import { canPay, nextBill, paying } from "@/lib/plans/billing";
+import { canPay, nextBill, paying, voucherOf } from "@/lib/plans/billing";
 import { chargeDate, chargeFrom, CHOICES, freeForNow, meterLimitSet, MOST_METER, planOf, storageOf } from "@/lib/plans/plans";
 import { PRICE_LIST } from "@/lib/plans/rates";
 import { creditsRestart, creditsUsed, monthStart, peopleIn, propertiesIn, SPENT_ON } from "@/lib/plans/usage";
 import { cn } from "@/lib/utils";
 
-import { choosePlanAction, manageAction, payAction, setMeterLimitAction } from "./actions";
+import { choosePlanAction, manageAction, payAction, setMeterLimitAction, voucherAction } from "./actions";
 
 export const metadata = { title: "Billing" };
 export const dynamic = "force-dynamic";
@@ -62,13 +62,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const pays = paying(user.agency);
   const next = user.agency.nextPlan ? planOf(user.agency.nextPlan) : null;
   const short = plan.name.replace("Cornerstone ", "");
+  const voucher = voucherOf(user.agency);
   const paid = pays ? `Payment is set up for ${plan.name}. Thank you.` : "Stripe is still confirming your payment. It'll show here in a moment.";
   return (
     <>
       <PageTitle title="Billing." subtitle="Your plan, credits and meter." actions={<Link href="/pricing" className={subtleButtonClass}>Compare plans</Link>} />
       <div className="space-y-6">
         {error ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
-        {saved ? <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{saved === "paid" ? paid : saved === "limit" ? "Limit saved." : next ? `You'll move to ${next.name} on ${dayOf(user.agency.nextPlanFrom!)}.` : `You're on ${plan.name}.`}</p> : null}
+        {saved ? <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{saved === "paid" ? paid : saved === "limit" ? "Limit saved." : saved === "voucher" ? "Your voucher is on." : next ? `You'll move to ${next.name} on ${dayOf(user.agency.nextPlanFrom!)}.` : `You're on ${plan.name}.`}</p> : null}
         {free ? <p className="rounded-2xl bg-slate-100 px-5 py-4 text-sm leading-relaxed text-slate-700"><strong className="font-semibold text-slate-900">Tenurage is free for now, so you aren&apos;t being charged.</strong> Until {starts ? chargeDate(starts) : "that changes"}, every plan comes with £{free.credits} of Swarmp credits a month and {free.storageGb} GB. {starts ? "After that you need to be paying for a plan to use Swarmp or add anything new. Nothing is charged unless you set up payment." : "You'll have at least 30 days' notice, and nothing is charged unless you agree."}</p> : null}
 
         <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -115,12 +116,15 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               ) : user.agency.payEnds && pays ? (
                 <><p className="mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">Your plan stops on {dayOf(user.agency.payEnds)}</p><p className="mt-1 text-sm text-slate-600">You can keep it until then under Card and invoices. Your records stay here either way.</p></>
               ) : bill ? (
-                <><p className="tabular mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{gbp(bill.total)} on {dayOf(bill.day)}</p><p className="mt-1 text-sm text-slate-600">{bill.plan.name}, £{bill.plan.price}{bill.meter ? `, and ${gbp(bill.meter)} on your meter so far` : ""}. No VAT is added.</p></>
+                <><p className="tabular mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{gbp(bill.total)} on {dayOf(bill.day)}</p><p className="mt-1 text-sm text-slate-600">{bill.plan.name}, £{bill.plan.price}{bill.off ? `, less ${gbp(bill.off)} from your voucher` : ""}{bill.meter ? `, and ${gbp(bill.meter)} on your meter so far` : ""}. No VAT is added.</p>{voucher ? <p className="mt-1 text-sm text-slate-600">Voucher{voucher.code ? ` ${voucher.code}` : ""}: {voucher.percent ? `${voucher.percent}% off` : `${gbp((voucher.pence ?? 0) / 100)} off`} the plan{voucher.ends ? ` until ${dayOf(new Date(voucher.ends))}` : ""}.</p> : null}</>
               ) : (
-                <><p className="mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{starts ? "Pay nothing until " + chargeDate(starts) : user.agency.payState === "ended" ? "Your plan has stopped" : "You haven't paid for a plan yet"}</p><p className="mt-1 max-w-xl text-sm text-slate-600">{starts ? `Add a card now and ${plan.name} carries on without a break. You can cancel before then and pay nothing.` : "You'll pay for the rest of this month today, then the full price on the 1st of each month. You can cancel at any time."}</p></>
+                <><p className="mt-1 text-2xl font-medium tracking-[-0.02em] text-slate-900">{starts ? "Pay nothing until " + chargeDate(starts) : user.agency.payState === "ended" ? "Your plan has stopped" : "You haven't paid for a plan yet"}</p><p className="mt-1 max-w-xl text-sm text-slate-600">{starts ? `Add a card now and ${plan.name} carries on without a break. If you have a voucher, type it on the next page. You can cancel before then and pay nothing.` : "You'll pay for the rest of this month today, then the full price on the 1st of each month. If you have a voucher, type it on the next page. You can cancel at any time."}</p></>
               )}
             </div>
             {pays ? <form action={manageAction}><button className={user.agency.payState === "past_due" ? buttonClass : subtleButtonClass}>Card and invoices</button></form> : <form action={payAction}><button className={buttonClass}>{starts ? "Add a card" : `Pay for ${short}`}</button></form>}
+            {pays && !voucher && !user.agency.payEnds ? (
+              <form action={voucherAction} className="flex w-full items-center gap-2 border-t border-line pt-5"><label htmlFor="code" className="sr-only">Voucher</label><input id="code" name="code" required maxLength={60} autoComplete="off" autoCapitalize="characters" placeholder="Voucher" className={`${inputClass} min-w-0 max-w-56`} /><button className={subtleButtonClass}>Use voucher</button></form>
+            ) : null}
           </Card>
         ) : null}
 

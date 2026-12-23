@@ -47,6 +47,8 @@ model Agency {
   /// "2027-03", and the pence of credits it had that month, when it wasn't the whole plan's.
   creditsMonth     String?
   creditsGiven     Int?
+  /// What its voucher takes off, as in Voucher in lib/plans/billing.ts.
+  voucher          Json?
   /// The charging date its admins have been told, "2027-03-01".
   chargeTold       String?
 

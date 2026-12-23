@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 
-import type { User } from "@prisma/client";
+import { Prisma, type User } from "@prisma/client";
 import Stripe from "stripe";
 
 import { POST } from "@/app/api/webhooks/stripe/route";
 import { prisma } from "@/lib/db";
 import { saveProperty } from "@/lib/properties";
 
-import { backFromStripe, costToMove, hear, manage, movePlan, nextBill, startPaying, sync, tellCharging, useStripe } from "./billing";
+import { backFromStripe, costToMove, hear, manage, movePlan, nextBill, startPaying, sync, tellCharging, useStripe, useVoucher } from "./billing";
 import { choosePlan, payFor, setMeterLimit } from "./change";
 import { chargeFrom, freeForNow, PLANS, type PlanKey } from "./plans";
 import { creditsUsed, full, spend, spent, standing, storageLimit } from "./usage";
@@ -58,6 +58,11 @@ function fake() {
       update: async (id: string, p: any) => {
         note("move", p);
         const s = subs.get(id);
+        if (p.discounts) {
+          if (p.discounts[0].promotion_code === "promo_NEWONLY") throw new Stripe.errors.StripeInvalidRequestError({ message: "no", type: "invalid_request_error" } as never);
+          s.discounts = [{ promotion_code: { code: "PILOT" }, source: { coupon: { percent_off: 100, amount_off: null } }, end: secs("2027-06-01T00:00:00Z") }];
+          return s;
+        }
         if (decline && p.proration_behavior === "always_invoice") return { ...s, pending_update: { expires_at: 1 }, latest_invoice: { hosted_invoice_url: "https://invoice.stripe.com/i/check" } };
         s.items.data[0].price = priceById(p.items[0].price);
         return s;
@@ -74,6 +79,7 @@ function fake() {
       retrieve: async (id: string) => invoices.get(id),
       createPreview: async (p: any) => (note("preview", p), { amount_due: 1234 }),
     },
+    promotionCodes: { list: async (p: any) => ({ data: ["PILOT", "NEWONLY"].includes(p.code) ? [{ id: `promo_${p.code}`, code: p.code }] : [] }) },
     invoiceItems: { create: async (p: any, o: any) => keyed(o, () => (note("item", p, o), { id: `ii_${++n}` })) },
     billingPortal: { configurations: { list: async () => ({ data: [] }), create: async (p: any) => (note("portal", p), { id: "bpc_1" }) }, sessions: { create: async (p: any) => (note("manage", p), { url: "https://billing.stripe.com/p" }) } },
   };
@@ -106,7 +112,7 @@ beforeEach(async () => {
   await prisma.creditUse.deleteMany({ where: { agencyId } });
   await prisma.meterBill.deleteMany({ where: { agencyId } });
   await prisma.inboxItem.deleteMany({ where: { agencyId } });
-  await prisma.agency.update({ where: { id: agencyId }, data: { plan: "solo", meterLimit: null, creditsTold: null, stripeCustomerId: null, stripeSubId: null, payState: null, payDue: null, payEnds: null, paidFrom: null, nextPlan: null, nextPlanFrom: null, creditsMonth: null, creditsGiven: null, chargeTold: null } });
+  await prisma.agency.update({ where: { id: agencyId }, data: { plan: "solo", meterLimit: null, creditsTold: null, stripeCustomerId: null, stripeSubId: null, payState: null, voucher: Prisma.DbNull, payDue: null, payEnds: null, paidFrom: null, nextPlan: null, nextPlanFrom: null, creditsMonth: null, creditsGiven: null, chargeTold: null } });
 });
 afterEach(() => {
   for (const k of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "CHARGE_AGENCIES"]) delete process.env[k];
@@ -337,6 +343,28 @@ test("a cancelled plan runs to the end of the month, and its meter gets a last b
   now("2027-05-01T00:01:00Z");
   await renews("sub_2", "in_5");
   assert.deepEqual([f.last("item").amount, f.last("item").invoice], [300, "in_5"]);
+});
+
+test("a voucher comes off the plan until it runs out, and never off the meter", async () => {
+  assert.equal((await useVoucher(by, "PILOT")).ok, false, "typed on Stripe's page when they start");
+  await onPlan("mega");
+  assert.equal(f.last("checkout").allow_promotion_codes, true);
+  assert.equal((await useVoucher(by, "NOPE")).ok, false);
+  assert.equal((await useVoucher(by, "NEWONLY")).ok, false);
+  assert.ok((await useVoucher(by, " PILOT ")).ok);
+  assert.equal((await useVoucher(by, "PILOT")).ok, false, "one at a time");
+  await use(64);
+  const bill = (await nextBill(await agency()))!;
+  assert.equal(bill.off, 129);
+  near(bill.total, 4);
+  now("2027-04-01T00:05:00Z");
+  await renews("sub_1", "in_2");
+  assert.deepEqual([f.last("item").amount, f.last("item").discountable], [400, false]);
+  now("2027-05-20T12:00:00Z");
+  assert.equal((await nextBill(await agency()))!.total, 129, "it has run out by the 1st of June");
+  f.set("sub_1", { discounts: [] });
+  await sync("sub_1");
+  assert.equal((await agency()).voucher, null);
 });
 
 test("plans aren't changed on Stripe's own pages", async () => {

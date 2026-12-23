@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireAdmin } from "@/lib/auth";
-import { costToMove, manage } from "@/lib/plans/billing";
+import { costToMove, manage, useVoucher as putVoucher } from "@/lib/plans/billing";
 import { choosePlan, payFor, setMeterLimit } from "@/lib/plans/change";
 import { isChoice } from "@/lib/plans/plans";
 import { wrong, type Saved } from "@/lib/swarmp/action";
@@ -48,6 +48,11 @@ export async function manageAction(): Promise<void> {
   const r = await tried(manage(await requireAdmin()));
   if (r.ok) redirect(r.url);
   back(r, "");
+}
+
+export async function voucherAction(form: FormData): Promise<void> {
+  const r = await tried(putVoucher(await requireAdmin(), String(form.get("code") ?? "")));
+  back(r.ok ? { ok: true, id: "" } : r, "voucher");
 }
 
 export async function setMeterLimitAction(form: FormData): Promise<void> {

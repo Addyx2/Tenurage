@@ -51,6 +51,8 @@ Nobody is charged yet. Until the day in `CHARGE_AGENCIES`, any plan can be chose
 
 Paying goes through Stripe, in `lib/plans/billing.ts`. Bills are on the 1st, when credits start again; starting or moving up part of the way through a month pays for the days left, and moving down waits for the 1st. The meter for a month goes on the next one's bill. `sync()` reads a subscription from Stripe and brings the agency into line with it, so if one ever looks wrong, sending any of its events again from Stripe puts it right. An agency that stops paying keeps everything, but Swarmp rests and nothing new can be added.
 
+Vouchers are Stripe's promotion codes. In Stripe, open Product catalogue, Coupons, and make one with a **percentage** off (an amount of money doesn't work for someone starting part of the way through a month), for how many months, then add a code to it. The code can have an end date and a most times it can be used. Agencies type it when they start paying, or later in Billing. A 100% voucher makes a free pilot: a card is still needed, for the meter and for when it runs out.
+
 To start charging:
 
 1. In Stripe, turn on the account, then under Billing settings have it cancel a subscription when every retry of a payment has failed, and email customers about failed payments.

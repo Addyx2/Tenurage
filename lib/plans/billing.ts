@@ -1,6 +1,7 @@
-import type { Agency, Prisma } from "@prisma/client";
+import { Prisma, type Agency } from "@prisma/client";
 import Stripe from "stripe";
 
+import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { wrong, type Actor } from "@/lib/swarmp/action";
 import { sendToInbox } from "@/lib/teamline/inbox";
@@ -83,6 +84,8 @@ export async function startPaying(by: Actor, key: PlanKey): Promise<Go> {
     // Cards, Apple Pay and Google Pay. Moving up a plan needs a payment that clears at once, which Direct Debit doesn't.
     allowed_payment_method_types: ["card"],
     locale: "en-GB",
+    // Vouchers: made in Stripe, as promotion codes.
+    allow_promotion_codes: true,
     subscription_data: { metadata: { agencyId: by.agencyId }, ...(first.from ? { trial_end: first.from.getTime() / 1000 } : { billing_cycle_anchor_config: { day_of_month: 1, hour: 0, minute: 0, second: 0 }, proration_behavior: "create_prorations" as const }) },
     custom_text: { submit: { message: `You'll pay £${plan.price} on the 1st of each month until you cancel. If Swarmp goes past the plan's credits, what it does is added to your next bill, up to the monthly limit you set in Billing.` } },
     success_url: `${appUrl()}${BILLING}/done?session={CHECKOUT_SESSION_ID}`,
@@ -111,6 +114,48 @@ const planIn = (s: Stripe.Subscription): Plan | null => {
   const key = s.items.data[0]?.price.metadata?.plan;
   return isChoice(key) ? PLANS[key] : null;
 };
+/** What a voucher takes off the plan. It never covers the meter, which costs us money. */
+export interface Voucher {
+  code: string | null;
+  /** One or the other. */
+  percent: number | null;
+  pence: number | null;
+  /** When it runs out, or null when it doesn't. */
+  ends: string | null;
+}
+export const voucherOf = (a: Pick<Agency, "voucher">) => a.voucher as Voucher | null;
+/** Pounds of a price left to pay after a voucher. */
+export const lessVoucher = (pounds: number, v: Voucher | null) => (v ? Math.max(0, Math.round(pounds * 100 * (1 - (v.percent ?? 0) / 100)) - (v.pence ?? 0)) / 100 : pounds);
+const VOUCHER = ["discounts", "discounts.promotion_code", "discounts.source.coupon"];
+function voucherIn(s: Stripe.Subscription): Voucher | null {
+  const d = s.discounts?.[0];
+  if (!d || typeof d === "string") return null;
+  const c = d.source.coupon;
+  if (!c || typeof c === "string") return null;
+  return { code: d.promotion_code && typeof d.promotion_code !== "string" ? d.promotion_code.code : null, percent: c.percent_off, pence: c.amount_off, ends: d.end ? at(d.end).toISOString() : null };
+}
+
+/** Puts a voucher on a plan that's already being paid for. Someone starting to pay types it on Stripe's page instead. */
+export async function useVoucher(by: Actor, typed: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const code = typed.trim();
+  if (!/^[\w-]{1,60}$/.test(code)) return wrong("Type the voucher as it's written, with no spaces.");
+  const a = await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } });
+  if (!stripeReady() || !a.stripeSubId || !paying(a)) return wrong("Vouchers are typed on the payment page, when you pay for a plan.");
+  if (a.voucher) return wrong("Your plan already has a voucher. You can use another once it runs out.");
+  const [found] = (await stripe().promotionCodes.list({ code, active: true, limit: 1 })).data;
+  if (!found) return wrong("That voucher isn't one of ours, or it has run out.");
+  try {
+    await stripe().subscriptions.update(a.stripeSubId, { discounts: [{ promotion_code: found.id }] });
+  } catch (error) {
+    // It's for someone else, or for new agencies only.
+    if (error instanceof Stripe.errors.StripeInvalidRequestError) return wrong("That voucher can't be used on your plan.");
+    throw error;
+  }
+  await sync(a.stripeSubId);
+  await recordAudit(by, { action: "plan.voucher", summary: `Used the voucher ${found.code}`, targetType: "agency", targetId: by.agencyId });
+  return { ok: true };
+}
+
 /** What a card would be charged now to move up, in pence, and the moment that's worked out for. Null when it's nothing. */
 export async function costToMove(agencyId: string, key: PlanKey): Promise<{ pence: number; when: number } | null> {
   const a = await prisma.agency.findUniqueOrThrow({ where: { id: agencyId } });
@@ -119,7 +164,7 @@ export async function costToMove(agencyId: string, key: PlanKey): Promise<{ penc
   const when = Math.floor(Date.now() / 1000);
   // A smaller plan chosen for next month is undone first, so this is from the one they have.
   const [now, next] = [await priceFor(planOf(a.plan)), await priceFor(PLANS[key])];
-  if (s.items.data[0]!.price.id !== now) return { pence: Math.round((PLANS[key].price! - planOf(a.plan).price!) * 100 * shareLeft()), when };
+  if (s.items.data[0]!.price.id !== now) return { pence: Math.round((lessVoucher(PLANS[key].price!, voucherOf(a)) - lessVoucher(planOf(a.plan).price!, voucherOf(a))) * 100 * shareLeft()), when };
   const p = await stripe().invoices.createPreview({ customer: a.stripeCustomerId, subscription: s.id, subscription_details: { items: [{ id: s.items.data[0]!.id, price: next }], proration_behavior: "always_invoice", proration_date: when } });
   return { pence: p.amount_due, when };
 }
@@ -186,7 +231,7 @@ export async function sync(subId: string): Promise<void> {
   if (!agency) return;
   const told = await holding(agency.id, async (tx, a): Promise<Told | null> => {
     // Read again now nothing else is changing it: what was read above may be older than what's saved.
-    const s = await stripe().subscriptions.retrieve(subId);
+    const s = await stripe().subscriptions.retrieve(subId, { expand: VOUCHER });
     const live = LIVE.includes(s.status);
     if (a.stripeSubId && a.stripeSubId !== s.id && (paying(a) || !live)) {
       if (live) console.error(JSON.stringify({ event: "second_subscription", agencyId: a.id, had: a.stripeSubId, also: s.id }));
@@ -197,7 +242,7 @@ export async function sync(subId: string): Promise<void> {
       if (was && !freeForNow()) await close(tx, a, monthOf());
       // Never started: they left before the first payment.
       if (!was && a.payState !== "ended") return null;
-      await tx.agency.update({ where: { id: a.id }, data: { payState: "ended", payDue: null, payEnds: null, nextPlan: null, nextPlanFrom: null } });
+      await tx.agency.update({ where: { id: a.id }, data: { payState: "ended", voucher: Prisma.DbNull, payDue: null, payEnds: null, nextPlan: null, nextPlanFrom: null } });
       return was ? "ended" : null;
     }
     const plan = planIn(s);
@@ -226,7 +271,7 @@ export async function sync(subId: string): Promise<void> {
     }
     const failed = s.status === "past_due";
     const ends = s.cancel_at ?? (s.cancel_at_period_end ? s.items.data[0]!.current_period_end : null);
-    Object.assign(data, { payState: failed ? "past_due" : "active", payDue: failed ? (a.payDue ?? new Date()) : null, payEnds: ends ? at(ends) : null });
+    Object.assign(data, { payState: failed ? "past_due" : "active", payDue: failed ? (a.payDue ?? new Date()) : null, payEnds: ends ? at(ends) : null, voucher: (voucherIn(s) as Prisma.InputJsonObject | null) ?? Prisma.DbNull });
     await tx.agency.update({ where: { id: a.id }, data });
     return failed && a.payState !== "past_due" ? "failed" : null;
   });
@@ -253,7 +298,7 @@ async function billMeter(agencyId: string, draft: string | null): Promise<void> 
   if (!invoice && !paying(a)) invoice = (await stripe().invoices.create({ customer: a.stripeCustomerId, currency: "gbp", collection_method: "charge_automatically", auto_advance: true, pending_invoice_items_behavior: "exclude", metadata: { agencyId } }, { idempotencyKey: `last-bill:${agencyId}:${due.map((d) => d.month).join(",")}` })).id;
   for (const d of due) {
     // The key stops it going on twice when Stripe sends the same webhook again.
-    const item = await stripe().invoiceItems.create({ customer: a.stripeCustomerId, currency: "gbp", amount: d.pence, description: `Swarmp past your plan's credits, ${monthName(d.month)}`, ...(invoice ? { invoice } : { subscription: a.stripeSubId! }), metadata: { agencyId, month: d.month } }, { idempotencyKey: `meter:${agencyId}:${d.month}` });
+    const item = await stripe().invoiceItems.create({ customer: a.stripeCustomerId, currency: "gbp", amount: d.pence, description: `Swarmp past your plan's credits, ${monthName(d.month)}`, discountable: false, ...(invoice ? { invoice } : { subscription: a.stripeSubId! }), metadata: { agencyId, month: d.month } }, { idempotencyKey: `meter:${agencyId}:${d.month}` });
     await prisma.meterBill.update({ where: { agencyId_month: { agencyId, month: d.month } }, data: { itemId: item.id, billedAt: new Date() } });
   }
 }
@@ -307,12 +352,15 @@ export async function backFromStripe(agencyId: string, sessionId: string | null)
 }
 
 /** The next bill as it stands, in pounds. Null when there won't be one. */
-export async function nextBill(a: Agency): Promise<{ day: Date; plan: Plan; meter: number; total: number } | null> {
+export async function nextBill(a: Agency): Promise<{ day: Date; plan: Plan; meter: number; off: number; total: number } | null> {
   if (!paying(a) || a.payEnds) return null;
   const plan = planOf(a.nextPlan ?? a.plan);
   const free = freeForNow() !== null;
   const meter = free ? 0 : (await creditsUsed(a.id)).metered;
-  return { day: free ? new Date(`${chargeFrom() ?? londonDay()}T00:00:00Z`) : nextFirst(), plan, meter, total: plan.price! + meter };
+  const day = free ? new Date(`${chargeFrom() ?? londonDay()}T00:00:00Z`) : nextFirst();
+  const v = voucherOf(a);
+  const price = lessVoucher(plan.price!, v?.ends && new Date(v.ends) <= day ? null : v);
+  return { day, plan, meter, off: plan.price! - price, total: price + meter };
 }
 
 /** Once there's a day charging starts, tells every agency's admins, once each. Runs with the daily job. */
