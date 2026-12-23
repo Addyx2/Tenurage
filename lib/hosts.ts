@@ -27,7 +27,7 @@ export function siteFor(host: string | null | undefined, appUrl: string | undefi
   return "both";
 }
 
-/** On the marketing site, only the landing page, pricing, the privacy policy and terms, their files and the API stay; everything else moves to the app. */
+/** On the marketing site, only the landing page, Property Asset Management, pricing, the privacy policy and terms, their files and the API stay; everything else moves to the app. */
 export function staysOnMarketing(pathname: string): boolean {
-  return pathname === "/" || pathname === "/pricing" || pathname === "/privacy" || pathname === "/terms" || pathname.startsWith("/api/") || pathname.startsWith("/landing/") || pathname === "/robots.txt" || pathname === "/sitemap.xml";
+  return pathname === "/" || pathname === "/pricing" || pathname === "/property-asset-management" || pathname === "/privacy" || pathname === "/terms" || pathname.startsWith("/api/") || pathname.startsWith("/landing/") || pathname === "/robots.txt" || pathname === "/sitemap.xml";
 }
