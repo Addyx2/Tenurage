@@ -18,9 +18,9 @@ export function Landing({ app }: { app: string }) {
       <header className="sticky top-0 z-30 bg-white/82 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1360px] items-center gap-6 px-4 py-3.5 md:px-10 md:py-4">
           <a href="#top" aria-label="Tenurage"><TenurageWordmark /></a>
-          <nav aria-label="Tenurage" className="hidden gap-1 md:flex">
-            {[["#push", "Swarmp Push"], ["#swarmp", ASSISTANT], ["#docs", "Docs"], ["#phone", "On your phone"], ["/pricing", "Pricing"]].map(([href, label]) => (
-              <a key={href} href={href} className="rounded-full px-3.5 py-2 text-sm text-slate-500 transition hover:text-slate-900">{label}</a>
+          <nav aria-label="Tenurage" className="hidden gap-1 lg:flex">
+            {[["#push", "Swarmp Push"], ["#swarmp", ASSISTANT], ["#docs", "Docs"], ["#phone", "On your phone"], ["/property-asset-management", "Property Asset Management"], ["/pricing", "Pricing"]].map(([href, label]) => (
+              <a key={href} href={href} className="whitespace-nowrap rounded-full px-3.5 py-2 text-sm text-slate-500 transition hover:text-slate-900">{label}</a>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2">
@@ -188,7 +188,7 @@ export function Landing({ app }: { app: string }) {
       <footer className="border-t border-slate-200">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-slate-500 md:px-10">
           <TenurageWordmark />
-          <div className="flex flex-wrap gap-5"><a href="/pricing" className="hover:text-slate-900">Pricing</a><a href={signIn} className="hover:text-slate-900">Sign in</a><a href={signUp} className="hover:text-slate-900">Create your agency</a>{legalVisible ? <><a href="/privacy" className="hover:text-slate-900">Privacy</a><a href="/terms" className="hover:text-slate-900">Terms</a></> : null}</div>
+          <div className="flex flex-wrap gap-5"><a href="/property-asset-management" className="hover:text-slate-900">Property Asset Management</a><a href="/pricing" className="hover:text-slate-900">Pricing</a><a href={signIn} className="hover:text-slate-900">Sign in</a><a href={signUp} className="hover:text-slate-900">Create your agency</a>{legalVisible ? <><a href="/privacy" className="hover:text-slate-900">Privacy</a><a href="/terms" className="hover:text-slate-900">Terms</a></> : null}</div>
           <p className="w-full md:w-auto">&copy; 2026 Aultrum Technologies Ltd.</p>
         </div>
       </footer>
