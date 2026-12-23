@@ -33,6 +33,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <div className="sm:col-span-3 sm:text-right"><button className="rounded-full bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Save</button></div>
           </form>
         </Card>
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Demo</h2>
+            <p className="text-sm text-slate-500">An agency full of made-up examples, to show someone Tenurage. It&apos;s kept apart from {user.agency.demoForId ? "your own agency" : user.agency.name}, and texts nobody.</p>
+          </div>
+          <Link href="/demo" className={subtleButtonClass}>{user.agency.demoForId ? "Leave or start again" : "See the demo"}</Link>
+        </Card>
       </div>
     </>
   );

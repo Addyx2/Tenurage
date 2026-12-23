@@ -209,7 +209,7 @@ export function PropertyAssets({ app }: { app: string }) {
       <footer className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-slate-500 md:px-8">
         <TenurageWordmark />
         <div className="flex flex-wrap gap-5"><Link href="/" className="hover:text-slate-900">Home</Link><a href="/pricing" className="hover:text-slate-900">Pricing</a><a href={signIn} className="hover:text-slate-900">Sign in</a><a href={signUp} className="hover:text-slate-900">Create your agency</a>{legalVisible ? <><a href="/privacy" className="hover:text-slate-900">Privacy</a><a href="/terms" className="hover:text-slate-900">Terms</a></> : null}</div>
-        <p className="w-full">The homes, people and prices pictured are examples. &copy; 2026 Aultrum Technologies Ltd.</p>
+        <p className="w-full">The homes, people and prices pictured are examples. &copy; 2026 Tenurage.</p>
       </footer>
     </div>
   );

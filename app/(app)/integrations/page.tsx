@@ -1,4 +1,4 @@
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 
 import { PageTitle } from "@/components/PageTitle";
 import { Badge, buttonClass, Card, subtleButtonClass } from "@/components/ui";
@@ -29,7 +29,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageTitle title="Integrations" description="Connect Tenurage to the systems your agency already uses, and to the rest of Aultrum." />
+      <PageTitle title="Integrations" description="Connect Tenurage to the systems your agency already uses." />
       {sp.error ? <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{sp.error}</p> : null}
       {sp.synced ? <p className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Reapit synced: {sp1} properties and {sp2} applicants.{sp3 ? ` ${sp3} records were skipped because they were missing a price, address, status or name Tenurage needs.` : ""}</p> : null}
       {sp.disconnected ? <p className="mb-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">Disconnected. Anything already in Tenurage stays.</p> : null}
@@ -94,17 +94,6 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
               <div className="sm:text-right"><button className="rounded-full bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Connect and sync</button></div>
             </form>
           ) : <p className="mt-4 text-sm text-slate-500">An admin can connect Reapit.</p>}
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-center justify-between gap-2"><h2 className="text-base font-semibold text-slate-900">Gateway</h2><Badge tone="slate">In Aultrum Elements</Badge></div>
-          <p className="mt-1 text-sm text-slate-500">One conversation layer for web chat, calls and texts. Set Gateway up in Elements to answer enquiries on your website; Swarmp Push handles texting applicants here.</p>
-          <a href="https://canvas.aultrum.co.uk" target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">Open Elements <ExternalLink className="h-3.5 w-3.5" /></a>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-center justify-between gap-2"><h2 className="text-base font-semibold text-slate-900">Aultrum ID</h2><Badge tone="amber">Coming next</Badge></div>
-          <p className="mt-1 text-sm text-slate-500">One sign-in across Tenurage and the other Aultrum apps. Until it&apos;s switched on here, your team signs in with email and password.</p>
         </Card>
       </div>
     </>

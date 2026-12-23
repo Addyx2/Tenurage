@@ -3,6 +3,7 @@ import type { Enquiry, Prisma } from "@prisma/client";
 import { aiAvailable, aiTurn, asTurns, OutOfCredits, type Tool } from "@/lib/ai";
 import { ASSISTANT, SWARMP_OFF } from "@/lib/assistant";
 import { prisma } from "@/lib/db";
+import { textingFrom } from "@/lib/demo/is";
 import { isUkMobile, toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD, smsSender, stoppedTextsAt } from "@/lib/linkbot/sms";
 import { money } from "@/lib/matching";
@@ -11,7 +12,6 @@ import { personByPhone } from "@/lib/push/people";
 import { textPerson } from "@/lib/push/push";
 import { bool, oneOf, optional, shape, str } from "@/lib/schema";
 import { enquiryKey, withdrawInbox } from "@/lib/teamline/inbox";
-import { nextTextingTime } from "@/lib/time";
 
 import { APPOINTMENTS, bookAppointment, bookRepair, bookViewing, rentedBy, type Booking, type Caller } from "./book";
 import { claimForDraft, PUBLIC_TOOLS, writeDraft } from "./draft";
@@ -83,7 +83,7 @@ export async function pickUp(agencyId: string, id: string, later: Later, tellOff
     });
   }
   // Someone who texts first is answered at any hour. Anyone else isn't texted at night.
-  if (await startTalking(agencyId, id, e.source === "text" && !waited ? new Date() : nextTextingTime())) later(() => talk(id));
+  if (await startTalking(agencyId, id, e.source === "text" && !waited ? new Date() : await textingFrom(agencyId))) later(() => talk(id));
 }
 
 /** Auto-Swarmp has just been switched on: it takes the enquiries waiting from the last week, urgent ones first. Older ones are left for a person to look at. */
@@ -134,7 +134,7 @@ async function handOver(e: Enquiry, why: string, { said = e.message, tellOffice 
   await giveToTeam(e.agencyId, e.id, null, "");
   const phone = toE164(e.phone);
   if (e.auto && phone && !(await stoppedTextsAt(e.agencyId, phone))) await send(e, phone, e.urgent ? `${PASSED_ON}${/\bgas\b|carbon monoxide/i.test(said) ? ` ${GAS}` : ""}` : PASSED_ON);
-  if (tellOffice) await emailOffice(e.agencyId, `${e.urgent ? "Urgent enquiry" : "Enquiry"} for ${TEAMLINE}: ${nameOf(e)}`, `${why}.\n\n"${said}"\n\nIt's in the ${TEAMLINE} inbox in Tenurage.`);
+  if (tellOffice) await emailOffice(e.agencyId, `${e.urgent ? "Urgent enquiry" : "Enquiry"} for ${TEAMLINE}: ${nameOf(e)}`, `${why}.\n\n"${said}"\n\nIt's in the ${TEAMLINE} inbox in Tenurage:`, `/reception/${e.id}`);
 }
 
 async function send(e: Enquiry, phone: string, body: string) {

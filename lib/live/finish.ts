@@ -47,7 +47,7 @@ export async function finish(id: string): Promise<void> {
   if (now.pushCallId) await prisma.pushCall.updateMany({ where: { id: now.pushCallId, reply: null }, data: { reply: s.summary } });
   if (!why) return void (await prisma.enquiry.updateMany({ where: { id: enquiryId, status: "AI" }, data: { status: "DONE", doneAt: new Date() } }));
   if (!(await giveToTeam(call.agencyId, enquiryId, null, ""))) return;
-  await emailOffice(call.agencyId, `${t.urgent ? "Urgent call" : "Call"} for ${TEAMLINE}: ${nameOf(e)}`, `Swarmp spoke to ${nameOf(e)}${e.phone ? ` on ${displayPhone(e.phone)}` : ""}.${why === left ? "" : ` ${why}.`}\n\n${message}\n\nIt's in the ${TEAMLINE} inbox in Tenurage.`);
+  await emailOffice(call.agencyId, `${t.urgent ? "Urgent call" : "Call"} for ${TEAMLINE}: ${nameOf(e)}`, `Swarmp spoke to ${nameOf(e)}${e.phone ? ` on ${displayPhone(e.phone)}` : ""}.${why === left ? "" : ` ${why}.`}\n\n${message}\n\nIt's in the ${TEAMLINE} inbox in Tenurage:`, `/reception/${e.id}`);
 }
 
 /** Calls nobody said had ended, such as when a server stopped part way. */

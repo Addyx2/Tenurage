@@ -5,6 +5,7 @@ import type { BankLink } from "@prisma/client";
 import { dayLabel } from "@/lib/compliance";
 import { day, toDate } from "@/lib/compliance-store";
 import { prisma } from "@/lib/db";
+import { isDemo, NOT_IN_DEMO } from "@/lib/demo/is";
 import { seal, unseal } from "@/lib/integrations/crypto";
 import { confirmLink, endLink, finishLink, linkedAccounts, listBanks, moneyIn, startLink, YapilyError, yapilyReady } from "@/lib/integrations/yapily";
 import { addDays, londonDay } from "@/lib/time";
@@ -29,6 +30,7 @@ const LINK_MINUTES = 60;
 
 /** Starts linking a bank. The admin goes to `url`, the bank's own page, to give permission. */
 export async function linkBank(agencyId: string, userId: string, bankId: string): Promise<Result<{ url: string }>> {
+  if (await isDemo(agencyId)) return { ok: false, error: NOT_IN_DEMO };
   try {
     const bank = (await listBanks()).find((b) => b.id === bankId);
     if (!bank) return { ok: false, error: "Choose your bank from the list." };

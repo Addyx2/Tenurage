@@ -20,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <h1 className="headline text-5xl">Your agency, running itself between viewings. <span className="text-slate-900/45">You decide.</span></h1>
           <p className="mt-5 max-w-md text-base leading-relaxed text-slate-800">Swarmp Push texts applicants and books viewings. {ASSISTANT} works with your office. Docs drafts the paperwork.</p>
         </div>
-        <p className="relative text-xs text-slate-700">&copy; 2026 Aultrum Technologies Ltd.</p>
+        <p className="relative text-xs text-slate-700">&copy; 2026 Tenurage.</p>
       </section>
       <section className="flex items-center justify-center px-6 py-16">
         <div className="w-full max-w-sm">

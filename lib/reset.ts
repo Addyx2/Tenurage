@@ -27,8 +27,9 @@ export async function userForResetToken(token: string) {
   const [id, expiresRaw, signature, ...rest] = token.split(".");
   const expires = Number(expiresRaw);
   if (!id || !signature || rest.length || !(expires > Date.now())) return null;
-  const user = await prisma.user.findUnique({ where: { id }, include: { agency: { select: { name: true } } } });
-  if (!user || user.deactivatedAt) return null;
+  const user = await prisma.user.findUnique({ where: { id }, include: { agency: { select: { name: true, demoForId: true } } } });
+  // Nobody signs in to a demo: its owner opens it.
+  if (!user || user.deactivatedAt || user.agency.demoForId) return null;
   const given = Buffer.from(signature);
   const expected = Buffer.from(sign(user, expires));
   return given.length === expected.length && timingSafeEqual(given, expected) ? user : null;

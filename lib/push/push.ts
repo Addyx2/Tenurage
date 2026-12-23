@@ -70,6 +70,7 @@ export async function callPerson(agencyId: string, person: Person, message: stri
   }
   try {
     const sender = await smsSender(agencyId);
+    if (sender?.demo) return no("This is a demo, so nobody is rung");
     if (!sender?.from.startsWith("+")) return no("Calling is off or isn't set up");
     if (await spent(agencyId)) return no(NO_CREDITS);
     if (await prisma.pushCall.findFirst({ where: { agencyId, phone, status: "CALLING", createdAt: { gte: new Date(Date.now() - 2 * 60_000) } }, select: { id: true } })) return no(`${person.name} is already being rung`);

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { textingFrom } from "@/lib/demo/is";
 import { dropIfUnused } from "@/lib/directory/contacts";
 import { toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD } from "@/lib/linkbot/sms";
@@ -15,7 +16,6 @@ import { answersItself, pickUp, setAuto, startTalking, talk } from "@/lib/recept
 import { claimForDraft, MAX_REPLY, writeDraft } from "@/lib/reception/draft";
 import { giveToTeam, pickOf, receiveEnquiry, textReply } from "@/lib/reception/enquiries";
 import { closeInbox, enquiryKey, sendEnquiryToInbox } from "@/lib/teamline/inbox";
-import { nextTextingTime } from "@/lib/time";
 
 export interface FormState {
   error?: string;
@@ -90,7 +90,7 @@ export async function followPicksAction(): Promise<void> {
   const claimed: string[] = [];
   const talking: string[] = [];
   for (const e of toAI) {
-    if (auto && (await startTalking(user.agencyId, e.id, nextTextingTime()))) talking.push(e.id);
+    if (auto && (await startTalking(user.agencyId, e.id, await textingFrom(user.agencyId)))) talking.push(e.id);
     else if (await claimForDraft(user.agencyId, e.id)) claimed.push(e.id);
   }
   let team = 0;

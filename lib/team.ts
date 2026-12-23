@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { recordAudit } from "@/lib/audit";
 import { hashPassword } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { isDemo, NOT_IN_DEMO } from "@/lib/demo/is";
 import { sendEmail } from "@/lib/email";
 import { full } from "@/lib/plans/usage";
 import { INVITE_HOURS, resetLink } from "@/lib/reset";
@@ -15,6 +16,7 @@ import { memberSchema } from "@/lib/validation";
 export async function addMember(by: Actor, values: Record<string, string>): Promise<{ ok: true; id: string; email: string; link: string; emailed: boolean } | { ok: false; error: string }> {
   const parsed = memberSchema.safeParse(values);
   if (!parsed.success) return wrong(parsed.error.issues[0]?.message ?? "Check the details");
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   if (await prisma.user.findUnique({ where: { email: parsed.data.email } })) return wrong("Someone already has an account with that email.");
   const no = await full(by.agencyId, "people");
   if (no) return wrong(no);

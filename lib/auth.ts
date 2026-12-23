@@ -57,9 +57,12 @@ export const verifyPassword = (password: string, hash: string) => bcrypt.compare
 export const getSessionUser = cache(async () => {
   const session = verifySessionToken((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) return null;
-  const user = await prisma.user.findUnique({ where: { id: session.userId }, include: { agency: true } });
+  const user = await prisma.user.findUnique({ where: { id: session.userId }, include: { agency: { include: { demoFor: { select: { id: true, sessionVersion: true, deactivatedAt: true } } } } } });
   if (!user || user.deactivatedAt || user.sessionVersion !== session.version) return null;
-  return user;
+  // A demo lasts only as long as the sign-in it was opened from.
+  const { demoFor: owner, ...agency } = user.agency;
+  if (owner && (owner.deactivatedAt || owner.sessionVersion !== user.sessionVersion)) return null;
+  return { ...user, agency };
 });
 
 export async function requireUser() {

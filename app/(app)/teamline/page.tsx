@@ -58,7 +58,7 @@ export default async function TeamlinePage({ searchParams }: { searchParams: Pro
               <Avatar first={m.firstName} last={m.lastName} />
               <div className="min-w-0 flex-1">
                 <h2 className="truncate text-[15px] font-medium">{m.firstName} {m.lastName}{m.id === user.id ? <span className="font-normal text-slate-500"> (you)</span> : null}</h2>
-                <a href={`mailto:${m.email}`} className="block truncate text-sm text-slate-500 hover:text-slate-900">{m.email}</a>
+                {user.agency.demoForId ? <p className="text-sm text-slate-500">Made up for the demo</p> : <a href={`mailto:${m.email}`} className="block truncate text-sm text-slate-500 hover:text-slate-900">{m.email}</a>}
                 <p className="tabular text-sm text-slate-500">{m.mobile ? displayPhone(m.mobile) : "No mobile added"}</p>
               </div>
               <Badge tone={m.role === "ADMIN" ? "brand" : "neutral"}>{m.role === "ADMIN" ? "Admin" : "Negotiator"}</Badge>

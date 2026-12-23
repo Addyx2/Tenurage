@@ -218,6 +218,12 @@ export async function eraseWalkthroughFiles(agencyId: string, ids: string[]): Pr
   for (let i = 0; i < rows.length; i += 10) await Promise.all(rows.slice(i, i + 10).map((row) => erase(row).catch((error) => console.error("files: couldn't erase", row.id, error))));
 }
 
+/** Everything a demo saved, before it's cleared. */
+export async function eraseAgencyFiles(agencyId: string): Promise<void> {
+  const rows = await prisma.file.findMany({ where: { agencyId }, select: { id: true, path: true } });
+  for (let i = 0; i < rows.length; i += 10) await Promise.all(rows.slice(i, i + 10).map((row) => erase(row).catch((error) => console.error("files: couldn't erase", row.id, error))));
+}
+
 export async function deleteFile(agencyId: string, id: string): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
   const row = await ready(agencyId, id);
   if (!row) return { ok: false, error: "That file isn't there any more." };

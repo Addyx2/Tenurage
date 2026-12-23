@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { Badge, Card } from "@/components/ui";
+import { Badge, Card, inputClass, subtleButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { mayMarketTo } from "@/lib/directory/marketing";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { Refresh } from "../../../reception/Refresh";
 import { CallCard } from "../../CallCard";
 import { Composer } from "../../Composer";
+import { demoReplyAction } from "../../actions";
 
 export const metadata = { title: "Conversation" };
 export const dynamic = "force-dynamic";
@@ -38,12 +39,16 @@ export default async function ConversationPage({ params, searchParams }: { param
   const agreed = p.kind !== "team" && (await mayMarketTo(user.agencyId, p.directory));
   const by = (id: string | null) => team.find((u) => u.id === id)?.firstName ?? null;
   const items = [...texts.map((t) => ({ at: t.createdAt, text: t, call: null })), ...calls.map((c) => ({ at: c.createdAt, text: null, call: c }))].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const last = items.at(-1)?.text;
+  // In a demo, someone has "texted" and Swarmp Push is answering.
+  const answering = !!user.agency.demoForId && last?.direction === "IN" && Date.now() - last.createdAt.getTime() < 45_000;
+  const code = texts.find((t) => t.code && t.direction === "OUT" && !texts.some((x) => x.direction === "IN" && x.createdAt > t.createdAt))?.code;
   const ringing = calls.some((c) => !c.endedAt && c.status !== "FAILED" && Date.now() - c.createdAt.getTime() < 5 * 60_000);
   // Clears the box once something of theirs is sent, not when an answer arrives while they're typing.
   const mine = items.filter((i) => (i.text ?? i.call)?.sentById === user.id).length;
   return (
     <div className="space-y-4">
-      {ringing ? <Refresh /> : null}
+      {ringing || answering ? <Refresh /> : null}
       <Link href="/push/texts" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> All conversations</Link>
       <div>
         <h2 className="flex flex-wrap items-center gap-2 font-display text-lg font-bold text-slate-900">{p.kind === "applicant" ? <Link href={`/applicants/${p.id}`} className="hover:text-brand-700">{p.name}</Link> : p.directory ? <Link href={`/directory/${p.directory}`} className="hover:text-brand-700">{p.name}</Link> : p.name}{stopped ? <Badge tone="slate">Texted STOP</Badge> : null}</h2>
@@ -62,12 +67,24 @@ export default async function ConversationPage({ params, searchParams }: { param
           ) : null,
         )}
       </Card>
+      {answering ? <p role="status" className="text-sm text-slate-500">Swarmp Push is answering…</p> : null}
       {error ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
       {sent === "text" || (sent && ringing) ? <p role="status" className="text-sm text-emerald-700">{sent === "text" ? "Sent." : `Ringing ${p.name} now.`}</p> : null}
       {!p.phone ? <p className="text-sm text-slate-500">Add a phone number for {p.first} to text or call them.</p>
         : stopped ? <p className="text-sm text-slate-500">{p.name} asked for no more texts or calls. They can text START to change that.</p>
         : !sender ? <p className="text-sm text-slate-500">Swarmp Push can&apos;t text or call yet. <Link href="/push/settings" className="font-medium text-slate-900 underline">Check its settings</Link>.</p>
         : <Composer key={mine} person={p.key} name={p.kind === "other" ? (p.first || name || "") : ""} first={p.first || "they"} draft={draft ?? ""} marketing={p.kind === "team" ? null : agreed} canText={p.kind !== "other" || isUkMobile(p.phone)} canCall={sender.from.startsWith("+") && !!ukNumber(p.phone)} />}
+      {user.agency.demoForId && p.phone && p.kind !== "team" ? (
+        <Card className="border-dashed p-4">
+          <form action={demoReplyAction} className="space-y-2">
+            <input type="hidden" name="person" value={p.key} />
+            <input type="hidden" name="name" value={p.kind === "other" ? (p.first || name || "") : ""} />
+            <label htmlFor="as" className="block text-sm font-medium">Reply as {p.first || "them"}</label>
+            <p className="text-sm text-slate-500">Only in the demo: see what happens when they text back.{code ? ` “YES ${code}” takes the invitation.` : " Try “Can I see a 2 bed in BS6 this week?”"}</p>
+            <div className="flex gap-2"><input key={items.length} id="as" name="body" required maxLength={500} autoComplete="off" className={inputClass} /><button className={subtleButtonClass}>Reply</button></div>
+          </form>
+        </Card>
+      ) : null}
     </div>
   );
 }
