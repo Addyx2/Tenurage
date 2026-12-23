@@ -73,18 +73,18 @@ export default async function PropertiesPage({ searchParams }: { searchParams: P
             const owners = p.ownership?.owners.map((o) => o.landlord.name).join(", ") || p.agreements[0]?.landlord.name;
             const service = p.agreements[0];
             return (
-              <li key={p.id} className="relative flex flex-wrap items-center gap-4 rounded-card border border-line bg-white p-3 transition hover:shadow-card-hover md:flex-nowrap md:p-4">
+              <li key={p.id} className="relative flex flex-wrap items-center gap-4 rounded-card border border-line bg-white p-3 transition hover:shadow-card-hover xl:flex-nowrap md:p-4">
                 <PropertyMedia property={p} video={false} label={false} className="aspect-[4/3] w-24 shrink-0 rounded-xl md:w-36" />
                 <div className="min-w-0 flex-1">
                   <Link href={`/properties/${p.id}`} className="block truncate text-[15px] font-medium after:absolute after:inset-0 after:z-10 md:text-base">{street(p.address)}</Link>
                   <p className="text-sm text-slate-500">{p.postcode} · {p.bedrooms} bed {p.kind}</p>
                   <div className="mt-1.5"><Badge tone={state.tone} className="tabular">{state.label}</Badge></div>
                 </div>
-                <dl className="grid w-full grid-cols-2 gap-x-4 gap-y-2 text-sm md:w-[26rem] md:shrink-0">
+                <dl className="grid w-full grid-cols-2 gap-x-4 gap-y-2 text-sm xl:w-[26rem] xl:shrink-0">
                   <div className="min-w-0"><dt className="text-xs text-slate-500">Tenant</dt><dd className="break-words">{state.tenancy ? <Link href={`/legals/${state.tenancy.id}`} className="relative z-20 font-medium hover:underline">{state.tenancy.tenants}</Link> : state.let ? <Link href={`/legals/new?property=${p.id}`} className="relative z-20 font-medium underline">Add the tenancy</Link> : "Nobody"}{state.tenancy ? <span className="tabular block text-slate-500">{money(state.tenancy.rent, "LET")}{state.let ? ` since ${dayLabel(state.tenancy.startOn)}` : ""}</span> : null}</dd></div>
                   <div className="min-w-0"><dt className="text-xs text-slate-500">Landlord</dt><dd className="break-words">{owners ? <Link href={`/legals/ownerships/${p.id}`} className="relative z-20 font-medium hover:underline">{owners}</Link> : <Link href={`/legals/ownerships/${p.id}`} className="relative z-20 font-medium underline">Add the landlord</Link>}<span className="block text-slate-500">{service ? agreementLabel(service.kind) : "No agreement recorded"}</span></dd></div>
                 </dl>
-                <div className="shrink-0 md:w-36 md:text-right">
+                <div className="shrink-0 xl:w-36 xl:text-right">
                   {["AVAILABLE", "UNDER_OFFER", "LET_AGREED"].includes(p.status) ? (
                     <Link href={p.status === "AVAILABLE" ? "/listings" : "/listings?show=agreed"} className={small}>In Listings</Link>
                   ) : !state.let && !state.tenancy ? (

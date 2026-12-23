@@ -25,7 +25,7 @@ const IDEAS: [RegExp, string[]][] = [
   [/^\/compliance/, ["Which certificates run out this month?", "Record a certificate from a PDF"]],
   [/^\/calendar/, ["What's on this week?", "Add a valuation on Friday at 14:00"]],
   [/^\/teamline/, ["What's waiting for me?", "Message a colleague"]],
-  [/^\/(cornerstone\/)?docs/, ["Write a letter to a landlord", "Find a file"]],
+  [/^\/docs/, ["Write a letter to a landlord", "Find a file"]],
   [/^/, ["What needs doing today?", "Which properties have no viewings booked?", "Which repairs are late?", "Write up this week for the office"]],
 ];
 

@@ -18,12 +18,10 @@ const ICON: Record<LibraryItem["kind"], typeof FileText> = { written: PenLine, p
 export type DocsSearch = Promise<{ q?: string; show?: string; property?: string; take?: string; deleted?: string }>;
 
 /**
- * The agency's files, stored once and shown in two places: Docs, with
- * Tenurage's features, and Docs in Cornerstone, which every product shares.
- * Tenurage is the only product so far, so both show the same. When there's
- * another, Docs keeps to Tenurage's files and Cornerstone's has everyone's.
+ * The agency's files, stored once and listed once, in Cornerstone, which every
+ * product shares.
  */
-export async function DocsLibrary({ at, description, searchParams }: { at: "/docs" | "/cornerstone/docs"; description: string; searchParams: DocsSearch }) {
+export async function DocsLibrary({ searchParams }: { searchParams: DocsSearch }) {
   const user = await requireUser();
   const sp = await searchParams;
   const q = String(sp.q ?? "").slice(0, 100);
@@ -34,7 +32,7 @@ export async function DocsLibrary({ at, description, searchParams }: { at: "/doc
   const { items, more } = await library(user.agencyId, { query: q, show, propertyId: property?.id, take });
   const url = (change: Record<string, string | undefined>) => {
     const params = new URLSearchParams(Object.entries({ q, show, property: property?.id, ...change }).filter((e): e is [string, string] => !!e[1]));
-    return params.size ? `${at}?${params}` : at;
+    return params.size ? `/docs?${params}` : "/docs";
   };
   const narrowed = !!(q || show || property);
   const ready = filesReady();
@@ -43,7 +41,7 @@ export async function DocsLibrary({ at, description, searchParams }: { at: "/doc
     <>
       <PageTitle
         title="Docs"
-        description={description}
+        description="Everything the agency keeps: letters and particulars, photos, tour videos, certificates, and files shared with Swarmp. Everyone in the agency can see it."
         actions={
           <>
             <Link href={property ? `/docs/new?property=${property.id}` : "/docs/new"} className={subtleButtonClass}><PenLine className="h-4 w-4" aria-hidden="true" /> Write a document</Link>
@@ -54,7 +52,7 @@ export async function DocsLibrary({ at, description, searchParams }: { at: "/doc
       {sp.deleted ? <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Deleted.</p> : null}
       {ready ? null : <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Uploading files isn&apos;t switched on yet. Written documents work as usual.</p>}
 
-      <form action={at} className="flex flex-wrap items-center gap-2">
+      <form action="/docs" className="flex flex-wrap items-center gap-2">
         {show ? <input type="hidden" name="show" value={show} /> : null}
         <label className="relative min-w-52 flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -74,7 +72,7 @@ export async function DocsLibrary({ at, description, searchParams }: { at: "/doc
 
       {items.length === 0 ? (
         narrowed
-          ? <EmptyState icon={Search} title="Nothing found" description="Try other words, or look at everything." action={<Link href={at} className={subtleButtonClass}>Show everything</Link>} />
+          ? <EmptyState icon={Search} title="Nothing found" description="Try other words, or look at everything." action={<Link href="/docs" className={subtleButtonClass}>Show everything</Link>} />
           : <EmptyState icon={FileText} title="Nothing here yet" description={ready ? "Upload a file, or write a document from a property's own details." : "Write a document from a property's own details."} />
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 xl:grid-cols-4">
