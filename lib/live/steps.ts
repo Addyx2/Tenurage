@@ -15,6 +15,8 @@ import { finish } from "./finish";
 export const LIVE_STEPS = ["after", "ended", "through", "through-ended"] as const;
 export type LiveStep = (typeof LIVE_STEPS)[number];
 
+export const NOT_TOLD = "OpenAI never told Tenurage about the call";
+
 /** Lets whoever is listening keep the last words first. */
 const SETTLE_MS = () => Number(process.env.LIVE_SETTLE_MS) || 4_000;
 
@@ -29,7 +31,10 @@ export async function liveStep(id: string, step: LiveStep, fields: Record<string
   if (step === "after") {
     // Swarmp never picked up: carry on as if it weren't there.
     if (call.status === "RINGING" || call.status === "FAILED") {
-      await prisma.liveCall.updateMany({ where: { id, status: "RINGING" }, data: { status: "FAILED", endedAt: new Date() } });
+      // Still ringing: OpenAI never told us about it, so its webhook or project is set up wrong, or it turned the call away.
+      const sip = [fields.DialCallStatus, fields.DialSipResponseCode].filter(Boolean).join(" ");
+      const { count } = await prisma.liveCall.updateMany({ where: { id, status: "RINGING" }, data: { status: "FAILED", endedAt: new Date(), error: `${NOT_TOLD}${sip ? ` (${sip})` : ""}` } });
+      if (count) console.error(JSON.stringify({ event: "live_never_arrived", callId: id, sip }));
       return call.pushCallId ? askForReply(call.pushCallId) : toOffice(call.agency, call.line, `/api/webhooks/twilio/live/${id}/through`);
     }
     if (call.next !== "OFFICE") {

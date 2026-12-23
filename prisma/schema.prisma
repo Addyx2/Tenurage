@@ -471,6 +471,8 @@ model LiveCall {
   /// Why a person has to follow it up, when one does.
   followUp   String?
   summary    String?
+  /// Why Swarmp didn't pick up, when it didn't.
+  error      String?
   createdAt  DateTime  @default(now())
   answeredAt DateTime?
   endedAt    DateTime?
