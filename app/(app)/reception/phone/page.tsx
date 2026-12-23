@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone, ukNumber } from "@/lib/integrations/phone";
 import { liveReady } from "@/lib/live/openai";
+import { NOT_TOLD } from "@/lib/live/steps";
 import { locked } from "@/lib/plans/usage";
 import { TEAMLINE } from "@/lib/reception/triage";
 
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const panel = "rounded-card border border-line bg-white p-5 md:p-7";
+const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 const h2 = "text-lg font-semibold tracking-[-0.01em]";
 
 /** Reception's own phone number, and who picks up. */
@@ -28,6 +30,7 @@ export default async function ReceptionPhonePage({ searchParams }: { searchParam
   const number = bot?.receptionNumberStatus === "active" ? bot.receptionNumber : null;
   const live = liveReady();
   const office = ukNumber(user.agency.phone);
+  const last = number && live ? await prisma.liveCall.findFirst({ where: { agencyId: user.agencyId, line: number }, orderBy: { createdAt: "desc" }, select: { createdAt: true, phone: true, error: true, answeredAt: true } }) : null;
   return (
     <>
       <Link href="/reception" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Reception</Link>
@@ -71,6 +74,18 @@ export default async function ReceptionPhonePage({ searchParams }: { searchParam
                 </fieldset>
               </form>
             )}
+          </section>
+        ) : null}
+        {last ? (
+          <section className={panel}>
+            <h2 className={h2}>Last call to {ASSISTANT}</h2>
+            <p className="mt-3 text-sm text-slate-500">{last.phone ? displayPhone(last.phone) : "A withheld number"}, {when.format(last.createdAt)}.</p>
+            {last.error ? (
+              <>
+                <p className="mt-2 text-sm text-red-700">{ASSISTANT} couldn&apos;t pick up: {last.error}.</p>
+                {last.error.startsWith(NOT_TOLD) ? <p className="mt-2 text-sm text-slate-500">In OpenAI, check that the project has a webhook for incoming live calls, pointing at Tenurage, and that phone calls are allowed.</p> : null}
+              </>
+            ) : <p className="mt-2 text-sm text-slate-500">{last.answeredAt ? `${ASSISTANT} picked up.` : `${ASSISTANT} hasn't picked up yet.`}</p>}
           </section>
         ) : null}
       </div>

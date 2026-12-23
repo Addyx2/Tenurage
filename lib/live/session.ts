@@ -65,7 +65,7 @@ export async function incoming(event: { type?: string; data?: { session_id?: str
     await accept(sessionId, instructions(call));
   } catch (error) {
     // The phone network hears nobody answer, and carries on without Swarmp.
-    await prisma.liveCall.update({ where: { id }, data: { status: "FAILED", endedAt: new Date() } });
+    await prisma.liveCall.update({ where: { id }, data: { status: "FAILED", endedAt: new Date(), error: String(error).slice(0, 400) } });
     console.error(JSON.stringify({ event: "live_accept_failed", callId: id, error: String(error).slice(0, 400) }));
     return;
   }
@@ -93,6 +93,7 @@ async function listen(call: Call, me: string, startedAt: number, first: boolean)
   } catch (error) {
     console.error(JSON.stringify({ event: "live_attach_failed", callId: call.id, error: String(error) }));
     if (!first) return null;
+    await prisma.liveCall.update({ where: { id: call.id }, data: { error: String(error).slice(0, 400) } });
     // Without us the voice can't do anything, so the caller goes to the office.
     await toTheOffice(call);
     return null;

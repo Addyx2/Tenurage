@@ -37,7 +37,7 @@ An agency can have two UK mobile numbers, both bought by Tenurage: Swarmp Push's
 
 ### Swarmp on the phone
 
-`lib/live` lets Swarmp answer an agency's Swarmp Push number, and talk to people outside Teamline after Swarmp Push has read them a message. An admin chooses who answers in Swarmp Push settings; it starts as the office. Twilio says who's speaking and that it's an AI, then connects the call to OpenAI's GPT-Live, which does the talking. When something has to be looked up or booked, OpenAI asks Tenurage, and Claude works it out with the same bookings Reception uses. Each call is an enquiry in Reception, with what was said; anything left to do goes to Teamline. If OpenAI doesn't pick up, the office is rung as before.
+`lib/live` lets Swarmp answer an agency's Swarmp Push number, and talk to people outside Teamline after Swarmp Push has read them a message. An admin chooses who answers in Swarmp Push settings; it starts as the office. Twilio says who's speaking and that it's an AI, then connects the call to OpenAI's GPT-Live, which does the talking. When something has to be looked up or booked, OpenAI asks Tenurage, and Claude works it out with the same bookings Reception uses. Each call is an enquiry in Reception, with what was said; anything left to do goes to Teamline. If OpenAI doesn't pick up, the office is rung as before, and Reception's phone page says why.
 
 To switch it on: give the OpenAI project access to GPT-Live over SIP, add a webhook in its settings for `live.transport.incoming` to `<APP_URL>/api/webhooks/openai`, and set the project's id and the webhook's secret above. A server listens in for the whole call. Vercel's Hobby plan stops a function after five minutes, so it hands over to a fresh one before then.
 

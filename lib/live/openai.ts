@@ -14,8 +14,11 @@ const secret = () => process.env.OPENAI_WEBHOOK_SECRET?.trim();
 /** Whether this deployment can talk on the phone. */
 export const liveReady = () => Boolean(process.env.OPENAI_API_KEY && project() && secret() && aiAvailable());
 
-/** Where the phone network rings OpenAI, with our call's id so the two can be matched up. */
-export const sipAddress = (callId: string) => `sip:${project()}@${process.env.OPENAI_SIP_HOST?.trim() || "sip.api.openai.com"};transport=tls?x-call=${encodeURIComponent(callId)}`;
+/**
+ * Where the phone network rings OpenAI, with our call's id so the two can be matched up.
+ * secure=true encrypts the sound as well as the signalling, which transport=tls alone doesn't. OpenAI only takes calls with both.
+ */
+export const sipAddress = (callId: string) => `sip:${project()}@${process.env.OPENAI_SIP_HOST?.trim() || "sip.api.openai.com"};secure=true?x-call=${encodeURIComponent(callId)}`;
 
 const TOLERANCE_S = 5 * 60;
 

@@ -166,18 +166,20 @@ export async function incomingCall(agencyId: string | null, to: string, fields: 
   // The office's phone is diverted here, and this is us putting someone through to it: it can't be answered twice.
   const from = toE164(fields.From);
   if (from && [toE164(to), ...(await ownNumbers(agency.id))].includes(from)) return engaged();
-  const answers = await whoAnswers(agency.id, to);
+  const [answers, bot] = await Promise.all([whoAnswers(agency.id, to), prisma.linkbot.findUnique({ where: { agencyId: agency.id }, select: { receptionNumber: true } })]);
+  const reception = bot?.receptionNumber === to;
   const phone = WITHHELD.has(fields.From) ? null : toE164(fields.From);
   const talk = async () => {
-    // Teamline ringing in wants the office.
-    if (phone && (await personByPhone(agency.id, phone))?.kind === "team") return null;
+    // Teamline ringing Swarmp Push wants the office. Reception's number is for everyone, and the first to try it are Teamline.
+    if (!reception && phone && (await personByPhone(agency.id, phone))?.kind === "team") return null;
     return toSwarmp(agency.id, { phone, line: to });
   };
   if (fields.DialCallStatus) {
     const swarmp = answers === "missed" ? await talk() : null;
     return swarmp ? voice(say(`Sorry, nobody can come to the phone. ${MEET}`), swarmp) : voice(say("Sorry, nobody can take your call just now. Please send a text to this number instead. Goodbye."));
   }
-  const missed = await prisma.pushCall.findFirst({
+  // Ringing Swarmp Push back plays the message they missed.
+  const missed = reception ? null : await prisma.pushCall.findFirst({
     where: { agencyId: agency.id, phone: toE164(fields.From) ?? fields.From, heardAt: null, textedAt: null, status: { in: ["NO_ANSWER", "UNHEARD"] }, createdAt: { gte: new Date(Date.now() - 86_400_000) } },
     orderBy: { createdAt: "desc" },
     select: { id: true },
@@ -187,6 +189,7 @@ export async function incomingCall(agencyId: string | null, to: string, fields: 
     const swarmp = await talk();
     if (swarmp) return voice(say(`Thank you for calling ${agency.name}. ${MEET}`), swarmp);
   }
+  console.log(JSON.stringify({ event: "call_to_office", agencyId: agency.id, reception, answers }));
   return toOffice(agency, to, selfPath);
 }
 

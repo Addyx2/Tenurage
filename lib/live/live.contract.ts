@@ -200,7 +200,7 @@ test("a caller is told it's an AI, books a viewing, is texted it, and it's done 
   const slot = await prisma.viewing.create({ data: { agencyId, propertyId: p.id, startAt: at, endAt: new Date(at.getTime() + 20 * 60_000) } });
   const xml = await ring(PRIYA);
   assert.match(xml, /our AI assistant\. It keeps a written note/);
-  assert.match(xml, /<Dial[^>]*timeLimit="900"[^>]*><Sip[^>]*statusCallback="[^"]*\/ended"[^>]*>sip:proj_test@sip\.api\.openai\.com;transport=tls\?x-call=\w+<\/Sip>/);
+  assert.match(xml, /<Dial[^>]*timeLimit="900"[^>]*><Sip[^>]*statusCallback="[^"]*\/ended"[^>]*>sip:proj_test@sip\.api\.openai\.com;secure=true\?x-call=\w+<\/Sip>/);
   const id = callId(xml);
   const session = `live_${id}`;
   await arrives(id, session);
@@ -333,6 +333,15 @@ test("Swarmp picks up Reception's own number, whoever answers Swarmp Push's", as
   const to = async (line: string, from: string) => (await incomingCall(agencyId, line, { From: from }, "/x")).text();
   assert.match(await to(RECEPTION, "+447700900878"), /our AI assistant[\s\S]*<Sip/);
   assert.match(await to(NUMBER, "+447700900878"), /Putting you through to the office/);
+  // Teamline trying it, even after missing a call from Swarmp Push, meets Swarmp too. If OpenAI never hears of the call, that's kept.
+  const anna = await prisma.user.create({ data: { agencyId, email: `${crypto.randomUUID()}@x.test`, passwordHash: "x", firstName: "Anna", lastName: "Team", mobile: "+447700900877" } });
+  const missedCall = await prisma.pushCall.create({ data: { agencyId, userId: anna.id, phone: anna.mobile!, message: "Hello", status: "NO_ANSWER" } });
+  const tried = await to(RECEPTION, anna.mobile!);
+  assert.match(tried, /our AI assistant[\s\S]*<Sip/);
+  await step(callId(tried), "after", { DialCallStatus: "failed", DialSipResponseCode: "404" });
+  assert.equal((await row(callId(tried))).error, "OpenAI never told Tenurage about the call (failed 404)");
+  await prisma.pushCall.delete({ where: { id: missedCall.id } });
+  await prisma.user.delete({ where: { id: anna.id } });
   // The office's phone is diverted to Reception, and Swarmp Push is ringing the office.
   assert.match(await to(RECEPTION, NUMBER), /<Reject/);
   await prisma.linkbot.update({ where: { id: linkbotId }, data: { receptionCalls: "office" } });
