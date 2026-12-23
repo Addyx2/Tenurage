@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 
 import { requireAdmin } from "@/lib/auth";
 import { costToMove, manage, useVoucher as putVoucher } from "@/lib/plans/billing";
-import { choosePlan, payFor, setMeterLimit } from "@/lib/plans/change";
-import { isChoice } from "@/lib/plans/plans";
+import { choosePlan, paidByPayPal, payFor, setMeterLimit } from "@/lib/plans/change";
+import { usePayPalVoucher as putPayPalVoucher } from "@/lib/plans/paypal";
+import { isChoice, payPalEmail } from "@/lib/plans/plans";
 import { wrong, type Saved } from "@/lib/swarmp/action";
 
 const back = (r: Saved, saved: string): never => redirect(`/accounts/billing?${r.ok ? `saved=${saved}` : `error=${encodeURIComponent(r.error)}`}`);
@@ -51,8 +52,21 @@ export async function manageAction(): Promise<void> {
 }
 
 export async function voucherAction(form: FormData): Promise<void> {
+  if (payPalEmail()) {
+    const v = await putPayPalVoucher(await requireAdmin(), String(form.get("code") ?? ""));
+    redirect(`/accounts/billing/pay?plan=${encodeURIComponent(String(form.get("plan") ?? ""))}&${v.ok ? "saved=voucher" : `error=${encodeURIComponent(v.error)}`}`);
+  }
   const r = await tried(putVoucher(await requireAdmin(), String(form.get("code") ?? "")));
   back(r.ok ? { ok: true, id: "" } : r, "voucher");
+}
+
+/** They've sent the money by PayPal, or their voucher covers it. */
+export async function saidPaidAction(form: FormData): Promise<void> {
+  const key = String(form.get("plan") ?? "");
+  const r = await paidByPayPal(await requireAdmin(), key, Number(form.get("pence") || NaN));
+  if (!r.ok) redirect(`/accounts/billing/pay?plan=${encodeURIComponent(key)}&error=${encodeURIComponent(r.error)}`);
+  revalidatePath("/", "layout");
+  redirect(`/accounts/billing?saved=${r.started ? "plan" : "sent"}`);
 }
 
 export async function setMeterLimitAction(form: FormData): Promise<void> {

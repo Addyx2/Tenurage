@@ -10,6 +10,7 @@ import { smsSender, textApplicant } from "@/lib/linkbot/sms";
 import { linkBank } from "@/lib/payments/bank";
 import { manage, startPaying, tellCharging, useVoucher } from "@/lib/plans/billing";
 import { choosePlan, payFor } from "@/lib/plans/change";
+import { owing, remindPayPal, saidPaid, usePayPalVoucher } from "@/lib/plans/paypal";
 import { creditsUsed, full, locked, spend, standing } from "@/lib/plans/usage";
 import { callPerson } from "@/lib/push/push";
 import { resetToken, userForResetToken } from "@/lib/reset";
@@ -114,6 +115,23 @@ test("once charging starts, it still works and never pays", async () => {
     assert.deepEqual([after.freeUntil, after.stripeCustomerId], [null, null]);
   } finally {
     for (const k of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "CHARGE_AGENCIES"]) delete process.env[k];
+  }
+});
+
+test("nor by PayPal", async () => {
+  const demo = await demoOf();
+  Object.assign(process.env, { PAYPAL_EMAIL: "pay@example.com", VOUCHERS: "PILOT:100:3", CHARGE_AGENCIES: "2026-12-01" });
+  try {
+    // A demo about to run out, if it were one that paid.
+    await prisma.agency.update({ where: { id: demo.id }, data: { paidUntil: new Date(Date.now() + 86_400_000) } });
+    const by = { ...demo.users[0]!, agencyId: demo.id };
+    for (const r of [await choosePlan(by, "solo"), await payFor(by), await saidPaid(by, "solo", 4900), await usePayPalVoucher(by, "PILOT")]) assert.equal(r.ok, false);
+    await remindPayPal(10_000);
+    const after = await demoOf();
+    assert.deepEqual([owing(after, "ultra"), after.payTold, await prisma.planPayment.count({ where: { agencyId: demo.id } })], [null, null, 0]);
+  } finally {
+    await prisma.agency.update({ where: { id: demo.id }, data: { paidUntil: null } });
+    for (const k of ["PAYPAL_EMAIL", "VOUCHERS", "CHARGE_AGENCIES"]) delete process.env[k];
   }
 });
 

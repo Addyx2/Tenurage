@@ -51,7 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
       <main className="pb-tabbar mx-auto min-w-0 max-w-[1440px] px-4 has-[[data-chat]]:max-w-none has-[[data-chat]]:p-0! md:px-10 lg:pb-20">
-        {owes === "late" || owes === "none" ? <p role="status" className="mt-4 rounded-2xl bg-amber-50 px-5 py-3.5 text-sm leading-relaxed text-amber-900">{owes === "late" ? "Your agency's last payment didn't go through." : "Your agency isn't paying for a plan, so Swarmp is resting and nothing new can be added. Everything here can still be read and downloaded."} {user.role === "ADMIN" ? <Link href="/accounts/billing" className="font-medium underline">Go to Billing</Link> : "Ask an admin to look at Billing."}</p> : null}
+        {owes === "late" || owes === "none" ? <p role="status" className="mt-4 rounded-2xl bg-amber-50 px-5 py-3.5 text-sm leading-relaxed text-amber-900">{owes === "late" ? user.agency.payState === "past_due" ? "Your agency's last payment didn't go through." : "Your agency's plan isn't paid for this month yet." : "Your agency isn't paying for a plan, so Swarmp is resting and nothing new can be added. Everything here can still be read and downloaded."} {user.role === "ADMIN" ? <Link href="/accounts/billing" className="font-medium underline">Go to Billing</Link> : "Ask an admin to look at Billing."}</p> : null}
         {children}
       </main>
       <TabBar />
