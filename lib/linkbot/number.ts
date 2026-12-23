@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { buyUkMobile, pointNumber, ukMobileBundle } from "@/lib/integrations/twilio";
+import { hasFeature } from "@/lib/plans/usage";
 import { absoluteUrl } from "@/lib/url";
 
 import { aultrumTwilio } from "./sms";
@@ -74,10 +75,11 @@ export async function provisionNumber(linkbotId: string, line: Line = "push"): P
 export async function retryWaitingNumbers(now = new Date()): Promise<number> {
   if (!aultrumTwilio()) return 0;
   const waiting = await prisma.linkbot.findMany({ where: { enabled: true, numberStatus: { in: ["failed", "buying"] }, updatedAt: { lt: new Date(now.getTime() - 3_600_000) } }, select: { id: true }, take: 20 });
-  const reception = await prisma.linkbot.findMany({ where: { receptionNumberStatus: { in: ["failed", "buying"] }, updatedAt: { lt: new Date(now.getTime() - 3_600_000) } }, select: { id: true }, take: 20 });
+  const reception = await prisma.linkbot.findMany({ where: { receptionNumberStatus: { in: ["failed", "buying"] }, updatedAt: { lt: new Date(now.getTime() - 3_600_000) } }, select: { id: true, agencyId: true }, take: 20 });
   let got = 0;
   for (const b of waiting) if ((await provisionNumber(b.id)).ok) got++;
-  for (const b of reception) if ((await provisionNumber(b.id, "reception")).ok) got++;
+  // They may have moved to a plan without it since asking.
+  for (const b of reception) if ((await hasFeature(b.agencyId, "phone")) && (await provisionNumber(b.id, "reception")).ok) got++;
   return got;
 }
 
