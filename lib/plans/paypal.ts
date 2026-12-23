@@ -2,6 +2,7 @@ import type { Agency, PlanPayment, Prisma, User } from "@prisma/client";
 
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { isDemo, NOT_IN_DEMO } from "@/lib/demo/is";
 import { wrong, type Actor } from "@/lib/swarmp/action";
 import { sendToInbox } from "@/lib/teamline/inbox";
 import { londonDay } from "@/lib/time";
@@ -49,7 +50,7 @@ export interface Owing {
 /** What an agency would pay today for a plan, or null when there's nothing to pay yet. */
 export function owing(a: Agency, key: PlanKey): Owing | null {
   const plan = planOf(key);
-  if (plan.price === null || planOf(a.plan).price === null) return null;
+  if (a.demoForId || plan.price === null || planOf(a.plan).price === null) return null;
   const [now, first] = [new Date(), nextFirst()];
   const soon = first.getTime() - now.getTime() <= EARLY;
   const less = (p: Plan, from: Date) => {
@@ -83,6 +84,7 @@ function voucherFor(typed: string): { code: string; percent: number; months: num
 
 /** Puts a voucher on an agency's plan, from the next month it pays for. */
 export async function usePayPalVoucher(by: Actor, typed: string): Promise<Result> {
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   const v = voucherFor(typed.trim());
   if (!payPalEmail() || !v) return wrong("That voucher isn't one of ours, or it has run out.");
   const r = await holding(by.agencyId, async (tx, a): Promise<Result> => {
@@ -104,6 +106,7 @@ const pounds = (pence: number) => `£${(pence / 100).toFixed(2)}`;
 
 /** An admin says they've sent the money, or starts a month their voucher covers. `seen` is the amount they were shown. Callers check that what they have fits. */
 export async function saidPaid(by: Actor, key: PlanKey, seen: number): Promise<{ ok: true; started: boolean } | { ok: false; error: string }> {
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   if (!payPalEmail()) return wrong("Paying by PayPal isn't open.");
   const r = await holding(by.agencyId, async (tx, a): Promise<{ ok: true; p: PlanPayment; name: string } | { ok: false; error: string }> => {
     if (await tx.planPayment.count({ where: { agencyId: a.id, confirmedAt: null } })) return wrong("We're still checking your last payment.");
@@ -165,7 +168,7 @@ export async function remindPayPal(most = 200): Promise<number> {
   const now = Date.now();
   const near = { gt: new Date(now), lte: new Date(now + EARLY) };
   const some = await prisma.agency.findMany({
-    where: { plan: { not: "enterprise" }, planPayments: { none: { confirmedAt: null } }, OR: [{ paidUntil: { gt: new Date(now - GRACE_DAYS * DAY), lte: near.lte } }, { paidUntil: null, freeUntil: near }] },
+    where: { plan: { not: "enterprise" }, demoForId: null, planPayments: { none: { confirmedAt: null } }, OR: [{ paidUntil: { gt: new Date(now - GRACE_DAYS * DAY), lte: near.lte } }, { paidUntil: null, freeUntil: near }] },
     take: most,
   });
   let told = 0;

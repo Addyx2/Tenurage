@@ -268,7 +268,7 @@ export default async function TodayPage() {
               <article className="rounded-card bg-white p-[18px] text-sm leading-[1.45] shadow-float md:absolute md:bottom-9 md:right-8 md:w-[300px]">
                 <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ai-500"><Sparkles className="h-3.5 w-3.5" /> Swarmp Push suggests</p>
                 <p>
-                  <b className="font-semibold">{street(suggestion.property.address)}</b> has {count(suggestion.open, "open slot")}. {suggestion.names.join(" and ")}{suggestion.more > 0 ? ` and ${suggestion.more} more` : ""} {suggestion.names.length + Math.max(0, suggestion.more) === 1 ? "matches" : "match"}.
+                  <b className="font-semibold">{street(suggestion.property.address)}</b> has {count(suggestion.open, "open slot")}. {suggestion.names.join(suggestion.more > 0 ? ", " : " and ")}{suggestion.more > 0 ? ` and ${suggestion.more} more` : ""} {suggestion.names.length + Math.max(0, suggestion.more) === 1 ? "matches" : "match"}.
                 </p>
                 <div className="mt-4 flex gap-2">
                   <form action={fillViewingsAction}>
@@ -296,6 +296,7 @@ export default async function TodayPage() {
               </li>
             ))}
           </ol>
+          {user.role === "ADMIN" ? <p className="mt-4 text-sm text-slate-500">Rather look round first? <Link href="/demo" className="font-medium text-slate-900 underline">Open a demo</Link> full of made-up examples.</p> : null}
         </section>
       ) : null}
 

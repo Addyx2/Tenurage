@@ -41,6 +41,8 @@ function Meter({ label, used, most, share }: { label: string; used: string; most
 /** The agency's plan, what it has used of it, and the meter for what Swarmp does past its credits. */
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const user = await requireAdmin();
+  // A demo has no plan of its own, and what its AI costs comes out of the real agency's credits.
+  if (user.agency.demoForId) return <PageTitle title="Billing." description="Not part of the demo. Your own agency's plan and credits are here once you leave it." actions={<Link href="/pricing" className={subtleButtonClass}>Compare plans</Link>} />;
   const { saved, error } = await searchParams;
   const { agencyId } = user;
   const [c, people, properties, files, booked, bill, waiting] = await Promise.all([

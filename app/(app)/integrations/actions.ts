@@ -9,6 +9,7 @@ import { isAppProvider } from "@/lib/apps/types";
 import { recordAudit } from "@/lib/audit";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { NOT_IN_DEMO } from "@/lib/demo/is";
 import { ReapitError, syncReapit, testReapit } from "@/lib/integrations/reapit";
 import { saveIntegration } from "@/lib/integrations/store";
 
@@ -16,6 +17,7 @@ const back = (q: string) => redirect(`/integrations?${q}`);
 
 export async function connectReapitAction(form: FormData): Promise<void> {
   const user = await requireAdmin();
+  if (user.agency.demoForId) back("error=" + encodeURIComponent(NOT_IN_DEMO));
   const clientId = String(form.get("clientId") ?? "").trim();
   const clientSecret = String(form.get("clientSecret") ?? "").trim();
   const customerId = String(form.get("customerId") ?? "").trim().toUpperCase();

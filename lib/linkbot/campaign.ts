@@ -3,13 +3,14 @@ import { randomInt } from "node:crypto";
 import type { ViewingCampaign } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { textingFrom } from "@/lib/demo/is";
 import { agreedApplicants, NOT_AGREED } from "@/lib/directory/marketing";
 import { syncStaleReapit } from "@/lib/integrations/reapit";
 import { INTEREST } from "@/lib/reception/triage";
 import { mismatch, money } from "@/lib/matching";
 import { tickPayments } from "@/lib/payments/bank";
 import { spent } from "@/lib/plans/usage";
-import { nextTextingTime, textingHours } from "@/lib/time";
+import { textingHours } from "@/lib/time";
 
 import { retryWaitingNumbers } from "./number";
 import { smsSender, textApplicant } from "./sms";
@@ -68,7 +69,7 @@ export async function startCampaign(agencyId: string, propertyId: string, starte
   const pool = await candidates(agencyId, propertyId);
   const unasked = pool.skipped.filter((s) => s.reason === NOT_AGREED).length;
   if (!pool.ranked.length && unasked) return { ok: false, error: `${unasked === 1 ? "The one person who matches hasn't" : `The ${unasked} people who match haven't`} agreed to marketing texts. Record it on their page in the Directory once they have.` };
-  const startsAt = nextTextingTime(now);
+  const startsAt = await textingFrom(agencyId, now);
   const campaign = await prisma.viewingCampaign.create({
     data: { agencyId, propertyId, startedById, waveSize: bot.waveSize, waveGapMins: bot.waveGapMins, nextWaveAt: startsAt },
   });
@@ -137,7 +138,7 @@ async function finish(campaign: ViewingCampaign, outcome: "filled" | "exhausted"
   const waiting = await prisma.viewingInvite.findMany({ where: { campaignId: campaign.id, status: "SENT" } });
   await prisma.viewingInvite.updateMany({ where: { campaignId: campaign.id, status: "SENT" }, data: { status: "CLOSED" } });
   // At night nobody is woken to hear it: a late YES is told then that it has closed.
-  if (outcome === "filled" && textingHours()) {
+  if (outcome === "filled" && (await textingFrom(campaign.agencyId)) <= new Date()) {
     const property = await prisma.property.findUnique({ where: { id: campaign.propertyId }, include: { agency: { select: { name: true } } } });
     for (const w of waiting) await textApplicant(campaign.agencyId, w.applicantId, `${property?.agency.name}: the viewings at ${property?.address} are now full, sorry.`);
   }
@@ -198,7 +199,7 @@ export async function tick(now = new Date()) {
     try {
       const slots = await prisma.viewing.count({ where: { propertyId: c.propertyId, status: "OPEN", startAt: { gt: now } } });
       if (slots === 0) await finish(c, (await prisma.viewing.count({ where: { campaignId: c.id, status: "BOOKED" } })) ? "filled" : "expired");
-      else if (c.nextWaveAt && c.nextWaveAt <= now && textingHours(now)) {
+      else if (c.nextWaveAt && c.nextWaveAt <= now && (await textingFrom(c.agencyId, now)) <= now) {
         const claimed = await prisma.viewingCampaign.updateMany({ where: { id: c.id, nextWaveAt: c.nextWaveAt }, data: { nextWaveAt: null } });
         if (claimed.count === 1) await runWave(c, now);
       }

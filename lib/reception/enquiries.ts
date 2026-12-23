@@ -121,9 +121,9 @@ export async function receiveText(agencyId: string, phone: string, body: string)
 }
 
 /** Emails everyone in the office, when email is set up. */
-export async function emailOffice(agencyId: string, subject: string, text: string) {
+export async function emailOffice(agencyId: string, subject: string, text: string, href: string) {
   const office = await prisma.user.findMany({ where: { agencyId, deactivatedAt: null }, select: { email: true } });
-  await Promise.all(office.map((u) => sendEmail({ to: u.email, subject, text })));
+  await Promise.all(office.map((u) => sendEmail({ to: u.email, subject, text, href })));
 }
 
 /** Who should have it. Without AI, or a way to reply, that's always Teamline. */
@@ -143,7 +143,7 @@ export async function giveToTeam(agencyId: string, id: string, assigneeId: strin
   const moved = await prisma.enquiry.updateMany({ where: { id, agencyId, status: { not: "DONE" } }, data: { status: "TEAM", assigneeId: to?.id ?? null, routedAt: new Date(), nextAt: null, ...(e.draftStatus === "READY" ? {} : { draftStatus: null }) } });
   if (moved.count) await sendEnquiryToInbox(e, to?.id ?? null, byUserId);
   if (moved.count && to && to.id !== byUserId && to.id !== e.assigneeId) {
-    await sendEmail({ to: to.email, subject: `Enquiry for you: ${e.name || e.phone || e.email || "someone new"}`, text: `You've been given an enquiry in Tenurage:\n\n"${e.message}"\n\nIt's in your Teamline inbox.` });
+    await sendEmail({ to: to.email, subject: `Enquiry for you: ${e.name || e.phone || e.email || "someone new"}`, text: `You've been given an enquiry in Tenurage:\n\n"${e.message}"\n\nIt's in your Teamline inbox:`, href: `/reception/${id}` });
     if (to.mobile) await sendAndKeep(agencyId, { userId: to.id }, to.mobile, `${e.urgent ? "Urgent enquiry" : "Enquiry"} for you from ${e.name || (e.phone ? displayPhone(e.phone) : "someone new")}: "${e.message.length > 200 ? `${e.message.slice(0, 200)}…` : e.message}" It's in your Teamline inbox.`);
   }
   return moved.count > 0;

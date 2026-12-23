@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
+
 import { prisma } from "@/lib/db";
+import { DEMO_NUMBER } from "@/lib/demo/is";
 import { displayPhone, toE164 } from "@/lib/integrations/phone";
 import { sendSms, setIncomingWebhook, TwilioError, type TwilioSecrets } from "@/lib/integrations/twilio";
 import { textCost } from "@/lib/plans/rates";
@@ -20,6 +23,8 @@ export interface Sender {
   secrets: TwilioSecrets;
   from: string;
   shared: boolean;
+  /** A demo (lib/demo): kept as if it were sent, and goes nowhere. */
+  demo?: true;
 }
 
 export interface SmsResult {
@@ -81,8 +86,10 @@ export async function ownNumbers(agencyId: string): Promise<string[]> {
 
 /** The number Swarmp Push texts and rings from. */
 export async function smsSender(agencyId: string): Promise<Sender | null> {
-  const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { enabled: true, ...NUMBERS } });
+  const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { enabled: true, agency: { select: { demoForId: true } }, ...NUMBERS } });
   if (!bot?.enabled) return null;
+  // No account, so even a mistake elsewhere couldn't send anything.
+  if (bot.agency.demoForId) return { secrets: { accountSid: "", authToken: "" }, from: DEMO_NUMBER, shared: false, demo: true };
   const secrets = aultrumTwilio();
   if (!secrets) return null;
   const { push, reception } = working(bot);
@@ -130,6 +137,7 @@ export async function sendAndKeep(agencyId: string, who: Who, phone: string, bod
       await spend(agencyId, "texts", textCost(said));
       return { sent: true };
     };
+    if (sender.demo) return await keep(`demo-${randomUUID()}`, line.name ?? line.number, line.name ? fromName(body, line.agency, displayPhone(line.number)) : body);
     try {
       if (line.name) {
         const said = fromName(body, line.agency, displayPhone(line.number));

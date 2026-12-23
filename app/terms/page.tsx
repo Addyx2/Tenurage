@@ -53,7 +53,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="5. AI">
-        <p>{ASSISTANT}, Swarmp Push and Docs use AI, which can make mistakes. Check drafts before you use them, and check what {ASSISTANT} proposes before you approve it. Particulars you publish are your responsibility, including the material information the law requires. Tenurage doesn&apos;t give legal advice, and doesn&apos;t draft tenancy agreements or legal notices.</p>
+        <p>{ASSISTANT}, Swarmp Push and Docs use AI, which can make mistakes. Check drafts before you use them, and check what {ASSISTANT} proposes before you approve it. Particulars you publish are your responsibility, including the material information the law requires. The dates and checklists in Compliance and Legals are reminders, and you are still responsible for what the law asks of you. Tenurage doesn&apos;t give legal advice, and doesn&apos;t draft tenancy agreements or legal notices.</p>
       </Section>
 
       <Section title="6. What you mustn't do">
@@ -76,7 +76,7 @@ export default function TermsPage() {
 
       <Section id="data" title="9. Personal information we handle for you">
         <p>For the people in your records, you are the controller and we are your processor under UK data protection law. This section is our contract about that.</p>
-        <p><strong>What it covers.</strong> We store, organise, match, text and delete information so that you can manage properties, applicants and viewings, for as long as you have an account and until we delete it afterwards. It is about applicants and others you deal with: names, contact details, what they&apos;re looking for, budgets, notes, viewings, feedback and messages. Don&apos;t put sensitive details, such as someone&apos;s health, in Tenurage.</p>
+        <p><strong>What it covers.</strong> We store, organise, match, text, call and delete information so that you can manage homes, viewings, offers, tenancies, rent, repairs and what the law asks of you, for as long as you have an account and until we delete it afterwards. It is about the applicants, tenants, landlords, sellers, contractors and others you deal with: names, contact details, what they&apos;re looking for, budgets, offers, tenancies, rent and payments received, ownership, repairs, photos and records of homes, documents, notes, feedback, messages and what was said on calls. Don&apos;t put sensitive details, such as someone&apos;s health, in Tenurage.</p>
         <p><strong>Your clients stay yours.</strong> We don&apos;t market to the landlords, tenants, applicants or anyone else you add to Tenurage, or pass their details to anyone who would.</p>
         <p><strong>Your part.</strong> You make sure the law allows you to hold the information and give it to us, and that your instructions are lawful. You keep your rights and duties as controller.</p>
         <p><strong>Our part.</strong> We will:</p>

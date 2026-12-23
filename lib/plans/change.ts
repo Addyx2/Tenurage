@@ -1,5 +1,6 @@
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { isDemo, NOT_IN_DEMO } from "@/lib/demo/is";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 
 import { holding, movePlan, paying, startPaying, type Go } from "./billing";
@@ -23,6 +24,7 @@ async function tooSmall(agencyId: string, key: PlanKey): Promise<string | null> 
 /** Moves an agency to a plan, or says where to go to pay for it. Callers check that an admin asked, and has seen what moving up costs (`when`, from costToMove). */
 export async function choosePlan(by: Actor, key: string, when?: number): Promise<Saved & { url?: string }> {
   if (!isChoice(key)) return wrong("Choose one of the plans.");
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   const agency = await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } });
   if (agency.plan === "enterprise") return wrong("Your plan was agreed with us, so get in touch to change it.");
   const pays = paying(agency);
@@ -52,6 +54,7 @@ export async function choosePlan(by: Actor, key: string, when?: number): Promise
 
 /** Where to go to start paying for a plan: the one they're on, unless they say. */
 export async function payFor(by: Actor, key?: PlanKey): Promise<Saved & { url?: string }> {
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   const plan = planOf(key ?? (await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId }, select: { plan: true } })).plan);
   if (!isChoice(plan.key)) return wrong("Your plan was agreed with us, so we'll send you a bill.");
   const no = await tooSmall(by.agencyId, plan.key);
@@ -72,6 +75,7 @@ export async function paidByPayPal(by: Actor, key: string, seen: number) {
 export async function setMeterLimit(by: Actor, typed: string): Promise<Saved> {
   const limit = /^\d{1,5}$/.test(typed.trim()) ? Number(typed) : NaN;
   if (!(limit <= MOST_METER)) return wrong(`Enter whole pounds, from 0 to ${MOST_METER.toLocaleString("en-GB")}.`);
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   const { metered, meterLimit } = await creditsUsed(by.agencyId);
   if (limit < metered && limit < meterLimit) return wrong(`Your meter is already at £${metered.toFixed(2)} this month, so the lowest you can choose now is £${Math.min(Math.ceil(metered), meterLimit)}. You can choose less on the 1st.`);
   // Last month is worked out first, with the limit it had. Told again if the new limit is reached too.

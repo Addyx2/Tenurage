@@ -112,7 +112,7 @@ async function passOn(call: Call, said: string) {
   const name = person?.kind === "other" && !call.name ? "" : (person?.name ?? call.name);
   const e = await receiveEnquiry(call.agencyId, { source: "phone", externalId: call.id, name, phone: call.phone, message: said, ...(person?.kind === "applicant" ? { applicantId: person.id } : {}) });
   await pickUp(call.agencyId, e.id, (work) => void work(), false);
-  await emailOffice(call.agencyId, `Answer from ${name || displayPhone(call.phone)}`, `Swarmp Push rang ${name || displayPhone(call.phone)} to say:\n\n"${call.message}"\n\nThey answered:\n\n"${said}"\n\nIt's waiting in Reception in Tenurage.`);
+  await emailOffice(call.agencyId, `Answer from ${name || displayPhone(call.phone)}`, `Swarmp Push rang ${name || displayPhone(call.phone)} to say:\n\n"${call.message}"\n\nThey answered:\n\n"${said}"\n\nIt's waiting in Reception in Tenurage:`, `/reception/${e.id}`);
 }
 
 /** Gives one colleague's answer to the one who asked: by text, or by email if they've no mobile here. */
@@ -124,7 +124,7 @@ export async function tellColleague(agencyId: string, fromUserId: string, toUser
   if (!who || !to) return null;
   // Not marked as from a person, so an answer to it isn't passed back again: two auto-replies can't text each other forever.
   const texted = to.mobile ? await sendAndKeep(agencyId, { userId: to.id }, to.mobile, `${who.firstName} answered ${how}: "${said.slice(0, 400)}"`) : { sent: false };
-  if (!texted.sent) await sendEmail({ to: to.email, subject: `${who.firstName} answered you`, text: `${who.firstName} ${who.lastName} answered ${how}:\n\n"${said}"\n\nIt's in Tenurage, in Swarmp Push.` });
+  if (!texted.sent) await sendEmail({ to: to.email, subject: `${who.firstName} answered you`, text: `${who.firstName} ${who.lastName} answered ${how}:\n\n"${said}"\n\nIt's in Tenurage, in Swarmp Push:`, href: `/push/texts/user-${who.id}` });
   return to.firstName;
 }
 

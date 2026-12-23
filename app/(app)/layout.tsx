@@ -15,6 +15,7 @@ import { skillLine, skillsOn } from "@/lib/skills/store";
 import { teamlinePulse } from "@/lib/teamline/pulse";
 
 import { logoutAction } from "../login/actions";
+import { leaveDemoAction } from "./demo/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -34,6 +35,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/today" aria-label="Tenurage, today" className="px-6 pb-6 pt-6"><TenurageWordmark /></Link>
         <SideNav admin={user.role === "ADMIN"} waiting={waiting} />
       </aside>
+      {user.agency.demoForId ? (
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-slate-900 px-4 py-2 text-[13px] text-white">
+          <p><b className="font-medium">Demo.</b> Everything here is made up, and nothing is really sent.</p>
+          <span className="flex gap-4"><Link href="/demo" className="underline">Start again</Link><form action={leaveDemoAction}><button className="underline">Leave</button></form></span>
+        </div>
+      ) : null}
       <header className="sticky top-0 z-20 border-b border-transparent bg-white/82 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1440px] items-center gap-4 px-4 py-3.5 md:px-10 md:py-4">
           <Link href="/today" aria-label="Tenurage, today" className="lg:hidden"><TenurageWordmark /></Link>

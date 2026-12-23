@@ -3,6 +3,7 @@ import Stripe from "stripe";
 
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { isDemo, NOT_IN_DEMO } from "@/lib/demo/is";
 import { wrong, type Actor } from "@/lib/swarmp/action";
 import { sendToInbox } from "@/lib/teamline/inbox";
 import { londonDay, londonTime } from "@/lib/time";
@@ -66,6 +67,7 @@ export const canPay = (a: Agency) => stripeReady() && firstCharge(a) !== null;
 
 /** Stripe's page for starting to pay for a plan. Callers check that an admin asked and that what they have fits. */
 export async function startPaying(by: Actor, key: PlanKey): Promise<Go> {
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   const first = stripeReady() ? firstCharge(await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } })) : null;
   if (!first || !isChoice(key)) return wrong("Paying for a plan isn't open yet.");
   const customer = await customerFor(by);
@@ -97,6 +99,7 @@ export async function startPaying(by: Actor, key: PlanKey): Promise<Go> {
 const PORTAL = "1";
 /** Stripe's pages for the card, invoices and cancelling. Plans aren't changed there, because it can't tell whether everything fits. */
 export async function manage(by: Actor): Promise<Go> {
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   const a = await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } });
   if (!stripeReady() || !a.stripeCustomerId) return wrong("There's nothing to manage until you pay for a plan.");
   const known = await stripe().billingPortal.configurations.list({ active: true, limit: 100 });
@@ -137,6 +140,7 @@ function voucherIn(s: Stripe.Subscription): Voucher | null {
 
 /** Puts a voucher on a plan that's already being paid for. Someone starting to pay types it on Stripe's page instead. */
 export async function useVoucher(by: Actor, typed: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (await isDemo(by.agencyId)) return wrong(NOT_IN_DEMO);
   const code = typed.trim();
   if (!/^[\w-]{1,60}$/.test(code)) return wrong("Type the voucher as it's written, with no spaces.");
   const a = await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } });
@@ -367,7 +371,7 @@ export async function nextBill(a: Agency): Promise<{ day: Date; plan: Plan; mete
 export async function tellCharging(most = 100): Promise<number> {
   const day = chargeFrom();
   if (!day || londonDay() < day) return 0;
-  const some = await prisma.agency.findMany({ where: { plan: { not: "enterprise" }, freeUntil: null, createdAt: { lt: londonTime(day)! } }, select: { id: true, plan: true }, take: most });
+  const some = await prisma.agency.findMany({ where: { plan: { not: "enterprise" }, demoForId: null, freeUntil: null, createdAt: { lt: londonTime(day)! } }, select: { id: true, plan: true }, take: most });
   const soonest = new Date(Date.now() + 31 * DAY);
   const until = nextFirst(soonest);
   for (const a of some) {

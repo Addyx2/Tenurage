@@ -1,6 +1,7 @@
 import type { Agency, Property } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { demoHome } from "@/lib/demo/is";
 import { sendToInbox } from "@/lib/teamline/inbox";
 import { londonDay } from "@/lib/time";
 
@@ -24,8 +25,8 @@ export const SPENT_ON = {
 export type SpentOn = keyof typeof SPENT_ON;
 
 /** What an agency's plan and payments say about it. */
-export type Paying = Pick<Agency, "plan" | "meterLimit" | "payState" | "payDue" | "creditsMonth" | "creditsGiven" | "paidFrom" | "createdAt" | "freeUntil" | "paidUntil">;
-const PAYING = { plan: true, meterLimit: true, payState: true, payDue: true, creditsMonth: true, creditsGiven: true, paidFrom: true, createdAt: true, freeUntil: true, paidUntil: true } as const;
+export type Paying = Pick<Agency, "plan" | "meterLimit" | "payState" | "payDue" | "creditsMonth" | "creditsGiven" | "paidFrom" | "createdAt" | "freeUntil" | "paidUntil" | "demoForId">;
+const PAYING = { plan: true, meterLimit: true, payState: true, payDue: true, creditsMonth: true, creditsGiven: true, paidFrom: true, createdAt: true, freeUntil: true, paidUntil: true, demoForId: true } as const;
 const agencyOf = (agencyId: string): Promise<Paying> => prisma.agency.findUniqueOrThrow({ where: { id: agencyId }, select: PAYING });
 
 /** How long a plan carries on after a payment fails, while Stripe tries again. */
@@ -43,6 +44,8 @@ export const prepaid = (a: Pick<Agency, "payState" | "paidUntil">, now = new Dat
  */
 export type Standing = "free" | "paid" | "late" | "none";
 export function standing(a: Paying, now = new Date()): Standing {
+  // A demo never pays. What its AI costs is its owner's agency's, and stops when theirs does: see `spent`.
+  if (a.demoForId) return "paid";
   if (freeForNow(a)) return "free";
   if (planOf(a.plan).price === null || a.payState === "active" || prepaid(a, now)) return "paid";
   // For PayPal it's the day the last month paid for ran out.
@@ -158,16 +161,20 @@ const stops = (c: Credits) => c.used >= c.included + c.meterLimit;
 export const SPENT = "Swarmp has reached this month's limit";
 /** Why nothing more can be spent, or null when it can. One piece of work may run a little over, because what it costs is only known afterwards. */
 export async function spent(agencyId: string): Promise<string | null> {
-  const c = await creditsUsed(agencyId);
+  const c = await creditsUsed((await demoHome(agencyId)) ?? agencyId);
   if (!stops(c)) return null;
   if (c.standing === "none") return UNPAID;
   return c.meterLimit ? `This month's spending limit of £${c.meterLimit} past your plan's credits is reached. An admin can raise it in Accounts.` : `This month's Swarmp credits are used up. They start again on ${creditsRestart()}. An admin can see what they went on in Accounts.`;
 }
 
 /** Takes the price of something from the agency's credits, or adds it to its meter once they're gone. `times` is 0 for more of something already counted. It never throws: the work is already done. */
-export async function spend(agencyId: string, on: SpentOn, usd: number, times = 1): Promise<void> {
+export async function spend(spender: string, on: SpentOn, usd: number, times = 1): Promise<void> {
   const amount = credits(usd);
   if (!(amount > 0)) return;
+  // A demo's texts go nowhere, and cost nothing. Its AI is real, so its owner's agency pays.
+  const home = await demoHome(spender).catch(() => null);
+  if (home && (on === "texts" || on === "calls")) return;
+  const agencyId = home ?? spender;
   const at = { agencyId, day: new Date(`${londonDay()}T00:00:00Z`), kind: on };
   try {
     await prisma.creditUse.upsert({ where: { agencyId_day_kind: at }, create: { ...at, amount, times }, update: { amount: { increment: amount }, times: { increment: times } } });

@@ -28,8 +28,12 @@ model Agency {
   meterLimit  Int?
   /// The last warning about credits its admins had, "2027-01:2". See lib/plans/usage.ts.
   creditsTold String?
+  /// Set on a demo: whoever opened it. Everything in it is made up, and nothing it does leaves Tenurage. See lib/demo.
+  demoForId   String?  @unique
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  demoFor User? @relation("DemoFor", fields: [demoForId], references: [id], onDelete: Cascade)
 
   // Paying for the plan, kept in step with Stripe by lib/plans/billing.ts.
   stripeCustomerId String?   @unique
@@ -180,6 +184,7 @@ model User {
   updatedAt        DateTime  @updatedAt
 
   agency      Agency          @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  demo        Agency?         @relation("DemoFor")
   linkbotJobs LinkbotAction[]
   botMessages BotMessage[]
   swarmpChats SwarmpChat[]
@@ -414,39 +419,39 @@ model ViewingInvite {
 
 /// The agency's Linkbot: its texting agent, with a number of its own.
 model Linkbot {
-  id            String   @id @default(cuid())
-  agencyId      String   @unique
-  name          String   @default("Swarmp Push")
+  id                    String   @id @default(cuid())
+  agencyId              String   @unique
+  name                  String   @default("Swarmp Push")
   /// friendly | brief | formal
-  tone          String   @default("friendly")
-  enabled       Boolean  @default(true)
-  officeTexts   Boolean  @default(true)
-  waveSize      Int      @default(5)
-  waveGapMins   Int      @default(30)
+  tone                  String   @default("friendly")
+  enabled               Boolean  @default(true)
+  officeTexts           Boolean  @default(true)
+  waveSize              Int      @default(5)
+  waveGapMins           Int      @default(30)
   /// Hours before a viewing to text a reminder.
-  reminderHours Int      @default(24)
+  reminderHours         Int      @default(24)
   /// The Auto-Swarmp switch in Reception: "auto" (Swarmp triages, answers and books) or "approve" (a person triages, and sends what it drafts).
-  reception     String   @default("approve")
+  reception             String   @default("approve")
   /// Who answers people ringing its number: "office" (put through), "missed" (Swarmp, if the office doesn't answer) or "swarmp". Unless it's "office", Swarmp also talks to people it rings.
-  calls         String   @default("office")
-  number        String?
-  numberSid     String?
+  calls                 String   @default("office")
+  number                String?
+  numberSid             String?
   /// none | buying | active | failed
-  numberStatus  String   @default("none")
-  numberError   String?
+  numberStatus          String   @default("none")
+  numberError           String?
   /// What its texts come from: "name" (the agency's, when no answer is needed) or "number".
-  textAs        String   @default("name")
+  textAs                String   @default("name")
   /// The name texts come from, up to 11 characters. Null: made from the agency's (lib/linkbot/sender-id.ts).
-  senderId      String?
+  senderId              String?
   /// A second number, for people getting in touch: Reception's own. The same states as numberStatus.
   receptionNumber       String?
   receptionNumberSid    String?
-  receptionNumberStatus String  @default("none")
+  receptionNumberStatus String   @default("none")
   receptionNumberError  String?
   /// Who answers people ringing Reception's number: the same choices as calls.
-  receptionCalls        String  @default("swarmp")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  receptionCalls        String   @default("swarmp")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
 

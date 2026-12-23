@@ -43,21 +43,26 @@ export async function inboundToShared(from: string, body: string, providerId: st
   if (opt) {
     await prisma.applicant.updateMany({ where: { phone }, data: { smsOptOutAt: opt === "stop" ? new Date() : null } });
     // Reception may have replied to someone who isn't an applicant: each agency that did keeps their STOP or START.
-    const agencies = await prisma.smsMessage.findMany({ where: { phone, direction: "OUT", applicantId: null, userId: null }, distinct: ["agencyId"], select: { agencyId: true } });
+    const agencies = await prisma.smsMessage.findMany({ where: { phone, direction: "OUT", applicantId: null, userId: null, agency: { demoForId: null } }, distinct: ["agencyId"], select: { agencyId: true } });
     await prisma.smsMessage.createMany({ data: agencies.map(({ agencyId }) => ({ agencyId, direction: "IN", phone, body: body.slice(0, 1600), code: OPT_WORD, providerId, status: "RECEIVED" })) });
     if (opt === "stop") await stopTalking(phone);
     return opt === "stop" ? "You won't get any more texts from this number. Text START to turn them back on." : "Texts from this number are back on. Text STOP at any time.";
   }
   const code = parseBookReply(body)?.code;
-  let agencyId = code ? (await prisma.smsMessage.findFirst({ where: { phone, code, direction: "OUT" }, orderBy: { createdAt: "desc" } }))?.agencyId : undefined;
-  agencyId ??= (await prisma.smsMessage.findFirst({ where: { phone, direction: "OUT" }, orderBy: { createdAt: "desc" } }))?.agencyId;
+  let agencyId = code ? (await prisma.smsMessage.findFirst({ where: { phone, code, direction: "OUT", agency: { demoForId: null } }, orderBy: { createdAt: "desc" } }))?.agencyId : undefined;
+  agencyId ??= (await prisma.smsMessage.findFirst({ where: { phone, direction: "OUT", agency: { demoForId: null } }, orderBy: { createdAt: "desc" } }))?.agencyId;
   return agencyId ? answered(agencyId, phone, body, providerId, later) : null;
 }
 
-/** What comes back is sent by Twilio as a text, so it's paid for like one. */
+/** What comes back is sent by Twilio as a text, so it's kept with the conversation and paid for like one. */
 async function answered(agencyId: string, from: string, body: string, providerId: string | null, later: Later, line?: string): Promise<string | null> {
   const said = await route(agencyId, from, body, providerId, later, line);
-  if (said) await spend(agencyId, "texts", textCost(said));
+  if (said) {
+    const phone = toE164(from) ?? from;
+    const applicant = await applicantByPhone(agencyId, phone);
+    await prisma.smsMessage.create({ data: { agencyId, applicantId: applicant?.id, direction: "OUT", phone, line, body: said, status: "SENT" } });
+    await spend(agencyId, "texts", textCost(said));
+  }
   return said;
 }
 
@@ -133,7 +138,7 @@ export async function passToOffice(agencyId: string, a: { id: string; firstName:
   const name = `${a.firstName} ${a.lastName}`;
   const e = await receiveEnquiry(agencyId, { source: "linkbot", name, phone: a.phone, message, applicantId: a.id, ...(kind === "message" ? {} : { kind }) });
   await pickUp(agencyId, e.id, (work) => void work(), false);
-  await emailOffice(agencyId, `${kind.charAt(0).toUpperCase()}${kind.slice(1)} from ${name}`, `${name} texted Swarmp Push:\n\n"${message}"\n\nIt's waiting in Reception in Tenurage.`);
+  await emailOffice(agencyId, `${kind.charAt(0).toUpperCase()}${kind.slice(1)} from ${name}`, `${name} texted Swarmp Push:\n\n"${message}"\n\nIt's waiting in Reception in Tenurage:`, `/reception/${e.id}`);
 }
 
 /** A text from someone the agency doesn't know: kept, and put in Reception, where Swarmp or the office answers it. */
@@ -147,7 +152,7 @@ async function stranger(agencyId: string, phone: string, body: string, providerI
   }
   const { enquiry, isNew } = await receiveText(agencyId, phone, body.slice(0, 1600));
   if (await answersItself(agencyId)) await pickUp(agencyId, enquiry.id, later);
-  else if (isNew) later(() => emailOffice(agencyId, `${enquiry.urgent ? "Urgent enquiry" : "New enquiry"} from ${phone}`, `${phone} texted:\n\n"${body.slice(0, 1600)}"\n\nIt's waiting in Reception in Tenurage.`));
+  else if (isNew) later(() => emailOffice(agencyId, `${enquiry.urgent ? "Urgent enquiry" : "New enquiry"} from ${phone}`, `${phone} texted:\n\n"${body.slice(0, 1600)}"\n\nIt's waiting in Reception in Tenurage:`, `/reception/${enquiry.id}`));
   return null;
 }
 
