@@ -22,6 +22,7 @@ test("Teamline gets anything that needs a person", () => {
   is("I'd like to offer £230,000", "TEAM", "offer");
   is("I want to make a complaint about the viewing", "TEAM", "complaint");
   is("The boiler is making a noise", "TEAM", "repair");
+  is("The kitchen tap at 1 Quay Street is dripping badly", "TEAM", "repair");
   is("I'm thinking of selling my house, can you do a valuation?", "TEAM", "valuation");
   is("When do I get my deposit back?", "TEAM", "other");
   is("Need to cancel my viewing tomorrow", "TEAM", "cancellation");

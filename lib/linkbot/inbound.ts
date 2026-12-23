@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto";
 import { after } from "next/server";
 
 import { aiAvailable, aiTurn, asTurns, OutOfCredits, type Tool } from "@/lib/ai";
+import { ASSISTANT } from "@/lib/assistant";
 import { prisma } from "@/lib/db";
 import { toE164 } from "@/lib/integrations/phone";
 import { mismatch, money } from "@/lib/matching";
@@ -289,7 +290,7 @@ async function officeText(agencyId: string, user: OfficeUser, phone: string, bod
     return reply(result);
   }
 
-  if (!aiAvailable()) return reply("Swarmp Push can't answer texts yet: AI isn't set up on Tenurage.");
+  if (!aiAvailable()) return reply(`Swarmp Push can't answer texts yet: ${ASSISTANT} isn't switched on in Tenurage.`);
   const held: { code: string; summary: string }[] = [];
   const holdTools: Record<string, Tool<OfficeCtx>> = Object.fromEntries(
     Object.entries(changesFor(user)).map(([name, change]) => [

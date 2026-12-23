@@ -1,7 +1,7 @@
 import type { Enquiry, Prisma } from "@prisma/client";
 
 import { aiAvailable, aiTurn, asTurns, OutOfCredits, type Tool } from "@/lib/ai";
-import { ASSISTANT } from "@/lib/assistant";
+import { ASSISTANT, SWARMP_OFF } from "@/lib/assistant";
 import { prisma } from "@/lib/db";
 import { isUkMobile, toE164 } from "@/lib/integrations/phone";
 import { OPT_WORD, smsSender, stoppedTextsAt } from "@/lib/linkbot/sms";
@@ -56,7 +56,7 @@ async function whyNot(e: Enquiry): Promise<string | null> {
   // Swarmp Push has already talked to them and needs a person.
   if (e.source === "linkbot" || (e.source === "phone" && e.externalId)) return e.pickReason || "Passed on by Swarmp Push";
   if (!TAKES.has(e.kind)) return e.pickReason;
-  if (!aiAvailable()) return "AI isn't set up yet";
+  if (!aiAvailable()) return SWARMP_OFF.slice(0, -1);
   if (await spent(e.agencyId)) return SPENT;
   return null;
 }

@@ -10,6 +10,7 @@ import { aiAvailable } from "@/lib/ai";
 import { coverStatus, isContents, needs, OWNERS, sums, worthNow, type Found } from "@/lib/assets/rules";
 import { plainAsset } from "@/lib/assets/store";
 import { waiting } from "@/lib/assets/walkthroughs";
+import { SWARMP_OFF } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { dayLabel, STATE_TONE } from "@/lib/compliance";
 import { day } from "@/lib/compliance-store";
@@ -187,11 +188,11 @@ export default async function AssetsPage({ params, searchParams }: { params: Pro
           <section id="fill" className={panel}>
             <h2 className={h2}>Let Swarmp fill it in</h2>
             <p className="mt-1 text-sm text-slate-500">Upload photos of rooms or labels and Swarmp names what it sees. You confirm each one.</p>
-            <div className="mt-3">{aiAvailable() && filesReady() ? <FromPhotos propertyId={id} rooms={[...new Set([...rooms.filter(Boolean), ...ROOM_NAMES])]} /> : <p className="text-sm text-slate-500">This needs {aiAvailable() ? "file storage" : "an AI key"} on this deployment first.</p>}</div>
+            <div className="mt-3">{aiAvailable() && filesReady() ? <FromPhotos propertyId={id} rooms={[...new Set([...rooms.filter(Boolean), ...ROOM_NAMES])]} /> : <p className="text-sm text-slate-500">{aiAvailable() ? "File storage isn't switched on in Tenurage yet." : SWARMP_OFF}</p>}</div>
             {here.length ? (
               <div className="mt-5 border-t border-slate-200 pt-5">
                 <p className="text-sm text-slate-500">Swarmp looks up today&apos;s price, what to know about it and how long one lasts, with where each came from. It uses credits.</p>
-                <div className="mt-3">{!canLook ? <p className="text-sm text-slate-500">This needs {aiAvailable() ? "a search key" : "an AI key"} on this deployment first.</p> : gaps.length ? <LookUp ids={gaps.map((a) => a.id)} label={gaps.length === 1 ? `Look up ${gaps[0]!.name}`.slice(0, 40) : `Look up ${gaps.length} assets`} /> : <p className="text-sm">Everything has been looked up. You can look one up again from its page.</p>}</div>
+                <div className="mt-3">{!canLook ? <p className="text-sm text-slate-500">{aiAvailable() ? "Looking things up isn't switched on in Tenurage yet." : SWARMP_OFF}</p> : gaps.length ? <LookUp ids={gaps.map((a) => a.id)} label={gaps.length === 1 ? `Look up ${gaps[0]!.name}`.slice(0, 40) : `Look up ${gaps.length} assets`} /> : <p className="text-sm">Everything has been looked up. You can look one up again from its page.</p>}</div>
               </div>
             ) : null}
           </section>

@@ -48,7 +48,7 @@ export default function PrivacyPage() {
           <li><strong>Anthropic:</strong> provides the AI behind {ASSISTANT}, Swarmp Push&apos;s replies, drafting in Docs, and naming and comparing what&apos;s in walkthrough photos. It is sent the records, messages and files needed for each answer. Its business terms don&apos;t allow it to train its models on them.</li>
           <li><strong>OpenAI and Google (Gemini):</strong> other AIs {ASSISTANT} can use, when they&apos;re switched on for Tenurage and someone picks one, or when another isn&apos;t answering. They&apos;re sent the same kind of information. If an agency has {ASSISTANT} talk on the phone, OpenAI provides the voice: it hears the call, turns it into writing and speaks the answers.</li>
           <li><strong>postcodes.io:</strong> is sent a property&apos;s postcode, and nothing else, to find where it is on the map.</li>
-          <li><strong>SerpApi:</strong> when it&apos;s switched on, is sent the words someone searches for to price an item in a walkthrough.</li>
+          <li><strong>SerpApi:</strong> when it&apos;s switched on, is sent the words someone searches for to price an item in a walkthrough or in Assets.</li>
           <li><strong>Resend:</strong> sends emails, such as password links.</li>
         </ul>
         <p>If you connect your own Google or Microsoft account, {ASSISTANT} uses your email and calendar there when you ask it to. What it looks up is sent to the AI that answers you, and isn&apos;t copied into your agency&apos;s records unless you ask for that. We keep the sign-in encrypted, never use this information for advertising, and delete the sign-in when you disconnect.</p>

@@ -75,7 +75,7 @@ export async function DocsLibrary({ at, description, searchParams }: { at: "/doc
       {items.length === 0 ? (
         narrowed
           ? <EmptyState icon={Search} title="Nothing found" description="Try other words, or look at everything." action={<Link href={at} className={subtleButtonClass}>Show everything</Link>} />
-          : <EmptyState icon={FileText} title="Nothing here yet" description="Upload a file, or write a document from a property's own details." />
+          : <EmptyState icon={FileText} title="Nothing here yet" description={ready ? "Upload a file, or write a document from a property's own details." : "Write a document from a property's own details."} />
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 xl:grid-cols-4">
           {items.map((i) => {

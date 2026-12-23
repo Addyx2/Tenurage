@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { aiAvailable, aiTurn, OutOfCredits, type Part, type Tool } from "@/lib/ai";
+import { SWARMP_OFF } from "@/lib/assistant";
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { readFile } from "@/lib/files/store";
@@ -142,7 +143,7 @@ const boxOf = (i: Record<string, unknown>, when: string): Box | undefined => {
 
 /** Swarmp looks at a room as it was and as it is, and suggests what has changed. */
 export async function spotChanges(agencyId: string, id: string, roomId: string): Promise<{ ok: true; found: number } | { ok: false; error: string }> {
-  if (!aiAvailable()) return no("Swarmp needs an AI key before it can compare rooms. You can still add changes yourself.");
+  if (!aiAvailable()) return no(`${SWARMP_OFF} You can still add changes yourself.`);
   const c = await openComparison(agencyId, id);
   const pair = c && pairsOf(c).find((p) => p.after === roomId);
   const after = c?.after.rooms.find((r) => r.id === roomId);
