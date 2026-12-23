@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { BookOpen, Sparkles } from "lucide-react";
 
-import { ASSISTANT } from "@/lib/assistant";
+import { ASSISTANT, SWARMP_OFF } from "@/lib/assistant";
 
 import { askFor, skillsHere, useSkills } from "./Skills";
 import type { Swarmp } from "./useSwarmp";
@@ -48,7 +48,7 @@ export function Start({ swarmp, name, ready }: { swarmp: Swarmp; name: string; r
     <div className="py-6 text-center">
       <Sparkles className="mx-auto h-7 w-7 text-ai-500" aria-hidden="true" />
       <h2 className="headline mt-4 text-2xl">What can I do for you, {name}?</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">{ready ? `${ASSISTANT} can look up and do anything in Tenurage you can. You approve each change before it's made.` : `${ASSISTANT} needs an AI key before it can answer. An admin can add one for Claude, OpenAI or Gemini to this deployment.`}</p>
+      <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">{ready ? `${ASSISTANT} can look up and do anything in Tenurage you can. You approve each change before it's made.` : `${SWARMP_OFF} Everything else works without it.`}</p>
       {ready ? (
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           {ideas.map((idea) => <button key={idea} type="button" onClick={() => ask(idea)} className="rounded-full border border-slate-200 px-3.5 py-2 text-sm text-slate-700 transition hover:border-slate-900">{idea}</button>)}

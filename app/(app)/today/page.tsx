@@ -19,6 +19,7 @@ import { rentRows } from "@/lib/payments/store";
 import { poundsLabel } from "@/lib/pounds";
 import { directionsUrl } from "@/lib/media";
 import { teamlinePulse } from "@/lib/teamline/pulse";
+import { statusLabel } from "@/lib/status";
 import { londonDayRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +58,9 @@ function whenLabel(d: Date, now: Date): string {
   return `${k === today ? "Today" : k === tomorrow ? "Tomorrow" : weekday.format(d)} · ${hm.format(d)}`;
 }
 
+/** Nobody new should be shown round. */
+const OFF_MARKET = ["LET_AGREED", "LET", "SOLD", "WITHDRAWN"];
+
 interface Activity {
   key: string;
   at: Date;
@@ -87,13 +91,13 @@ export default async function TodayPage() {
   const { to: tomorrowEnd } = londonDayRange(now, 1);
   const week = new Date(now.getTime() - 7 * 86_400_000);
 
-  const [bot, todays, upcoming, openTomorrow, noSlots, emptySoon, unmarked, hot, unreachable, broken, pendingProposals, booked, feedback, campaigns, reminders, decided, market, enquiries, failedTexts, totals] = await Promise.all([
+  const [bot, todays, upcoming, openTomorrow, noSlots, emptySoon, unmarked, hot, unreachable, broken, pendingProposals, booked, feedback, campaigns, reminders, decided, market, enquiries, failedTexts, totals, leftBooked] = await Promise.all([
     prisma.linkbot.findUnique({ where: { agencyId } }),
     prisma.viewing.findMany({ where: { agencyId, status: "BOOKED", startAt: { gte: dayStart, lt: dayEnd } }, include: { property: true, applicant: true }, orderBy: { startAt: "asc" } }),
     prisma.viewing.findMany({ where: { agencyId, status: "BOOKED", startAt: { gte: dayEnd } }, include: { property: true, applicant: true }, orderBy: { startAt: "asc" }, take: 3 }),
-    prisma.viewing.count({ where: { agencyId, status: "OPEN", startAt: { gte: dayEnd, lt: tomorrowEnd } } }),
-    prisma.property.findMany({ where: { agencyId, status: "AVAILABLE", viewings: { none: { startAt: { gt: now }, status: { in: ["OPEN", "BOOKED"] } } } }, take: 5 }),
-    prisma.viewing.findMany({ where: { agencyId, status: "OPEN", startAt: { gt: now, lt: new Date(now.getTime() + 2 * 86_400_000) } }, include: { property: true }, orderBy: { startAt: "asc" } }),
+    prisma.viewing.count({ where: { agencyId, status: "OPEN", startAt: { gte: dayEnd, lt: tomorrowEnd }, property: { status: { notIn: OFF_MARKET } } } }),
+    prisma.property.findMany({ where: { agencyId, status: "AVAILABLE", viewings: { none: { startAt: { gt: now }, status: { in: ["OPEN", "BOOKED"] } } } }, select: { id: true, address: true } }),
+    prisma.viewing.findMany({ where: { agencyId, status: "OPEN", startAt: { gt: now, lt: new Date(now.getTime() + 2 * 86_400_000) }, property: { status: { notIn: OFF_MARKET } } }, include: { property: true }, orderBy: { startAt: "asc" } }),
     prisma.viewing.count({ where: { agencyId, status: "BOOKED", endAt: { lt: new Date(now.getTime() - 2 * 3_600_000) } } }),
     prisma.viewing.findMany({ where: { agencyId, interest: { gte: 4 }, updatedAt: { gte: week } }, include: { applicant: true, property: true }, orderBy: { updatedAt: "desc" }, take: 5 }),
     prisma.applicant.findMany({ where: { agencyId, status: "ACTIVE", OR: [{ phone: null }, { smsOptOutAt: { not: null } }] }, take: 20 }),
@@ -105,14 +109,16 @@ export default async function TodayPage() {
     prisma.viewing.findMany({ where: { agencyId, reminderAt: { gte: new Date(now.getTime() - 2 * 86_400_000) } }, include: { property: true, applicant: true }, orderBy: { reminderAt: "desc" }, take: 3 }),
     prisma.botMessage.findMany({ where: { userId: user.id, status: { in: ["approved", "declined"] }, createdAt: { gte: week } }, orderBy: { createdAt: "desc" }, take: 3 }),
     prisma.property.findMany({
-      where: { agencyId, status: { in: ["AVAILABLE", "UNDER_OFFER", "LET_AGREED"] } },
+      where: { agencyId, status: "AVAILABLE" },
       include: { viewings: { where: { startAt: { gte: now }, status: { in: ["OPEN", "BOOKED"] } }, select: { status: true } }, campaigns: { where: { status: "RUNNING" }, select: { id: true } } },
-      orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
+      orderBy: { updatedAt: "desc" },
       take: 8,
     }),
     prisma.enquiry.findMany({ where: { agencyId, status: { not: "DONE" } }, orderBy: [{ urgent: "desc" }, { createdAt: "asc" }], take: 100, include: { applicant: { select: { firstName: true, lastName: true } } } }),
     prisma.smsMessage.count({ where: { agencyId, status: "FAILED", createdAt: { gte: new Date(now.getTime() - 86_400_000) } } }),
-    Promise.all([prisma.property.count({ where: { agencyId } }), prisma.applicant.count({ where: { agencyId } }), prisma.viewing.count({ where: { agencyId } })]),
+    Promise.all([prisma.property.count({ where: { agencyId } }), prisma.applicant.count({ where: { agencyId } }), prisma.viewing.count({ where: { agencyId } }), prisma.property.count({ where: { agencyId, status: "AVAILABLE" } })]),
+    // Viewings still booked at a home that's gone, except with whoever is taking it.
+    prisma.viewing.findMany({ where: { agencyId, status: "BOOKED", startAt: { gt: now }, property: { status: { in: OFF_MARKET } } }, include: { applicant: true, property: { include: { deals: { where: { stage: { in: ["ACCEPTED", "COMPLETED"] } }, select: { applicantId: true } } } } }, orderBy: { startAt: "asc" }, take: 20 }),
   ]);
   const [repairs, legals, deals, asked, { unread }, rents, rentTexts, badBanks] = await Promise.all([
     prisma.repair.findMany({ where: { agencyId, status: "OPEN" }, include: { property: { select: { address: true } } }, orderBy: { createdAt: "asc" } }),
@@ -173,10 +179,13 @@ export default async function TodayPage() {
   }
   if (!bot && !settingUp) needs.push({ key: "bot", title: "Swarmp Push isn't set up", detail: "So nobody is texted about viewings", href: "/push/settings", action: "Set up", icon: Sparkles });
   else if (bot?.numberStatus === "failed") needs.push({ key: "number", title: "Swarmp Push's number isn't working", detail: bot.numberError ?? "It can't text until it has one", href: "/push/settings", action: "Settings", icon: Sparkles });
-  for (const p of noSlots) needs.push({ key: `slots-${p.id}`, title: `${street(p.address)} has no viewings to offer`, detail: "Open some slots and Swarmp Push can fill them", href: `/properties/${p.id}#viewings`, action: "Open slots", icon: Home });
+  // One line for the lot, so a new agency's list isn't all the same thing.
+  if (noSlots.length > 2) needs.push({ key: "slots", title: `${cap(count(noSlots.length, "property", "properties"))} with no viewings to offer`, detail: "Open some slots and Swarmp Push can fill them", href: "/listings", action: "Listings", icon: Home });
+  else for (const p of noSlots) needs.push({ key: `slots-${p.id}`, title: `${street(p.address)} has no viewings to offer`, detail: "Open some slots and Swarmp Push can fill them", href: `/properties/${p.id}#viewings`, action: "Open slots", icon: Home });
   const soon = new Map<string, { address: string; n: number }>();
   for (const v of emptySoon) soon.set(v.propertyId, { address: v.property.address, n: (soon.get(v.propertyId)?.n ?? 0) + 1 });
   for (const [id, s] of soon) needs.push({ key: `soon-${id}`, title: `${cap(count(s.n, "free slot"))} at ${street(s.address)}`, detail: "In the next two days", href: `/properties/${id}`, action: "Fill", icon: CalendarDays });
+  for (const v of leftBooked.filter((v) => !v.property.deals.some((d) => d.applicantId && d.applicantId === v.applicantId)).slice(0, 5)) needs.push({ key: `left-${v.id}`, hot: true, title: `${street(v.property.address)} is ${v.property.status === "WITHDRAWN" ? "off the market" : statusLabel(v.property.status).toLowerCase()}, with a viewing still booked`, detail: `${v.applicant ? `${v.applicant.firstName} ${v.applicant.lastName}, ` : ""}${whenLabel(v.startAt, now)}`, href: `/calendar?day=${dayKey.format(v.startAt)}`, action: "Move or cancel", icon: CalendarDays });
   if (unmarked) needs.push({ key: "unmarked", title: `${cap(count(unmarked, "viewing"))} not marked yet`, detail: "Did they happen, or no-show?", href: "/calendar?show=viewing", action: "Mark", icon: CalendarDays });
   for (const a of unreachable.slice(0, 3)) needs.push({ key: `reach-${a.id}`, title: `${a.firstName} ${a.lastName} can't be texted`, detail: a.smsOptOutAt ? "They texted STOP" : "No mobile, so Swarmp Push can't text them matches", href: a.smsOptOutAt ? `/applicants/${a.id}` : `/applicants/${a.id}/edit`, action: a.smsOptOutAt ? "Open" : "Add number", person: { first: a.firstName, last: a.lastName, phone: a.phone } });
   if (unreachable.length > 3) needs.push({ key: "reach-more", title: `${unreachable.length - 3} more applicants can't be texted`, detail: "No mobile, or they texted STOP", href: "/applicants", action: "Review", icon: Users });
@@ -209,7 +218,7 @@ export default async function TodayPage() {
   const later = todays.filter((v) => v.endAt > now);
   const first = later[0] ?? todays[todays.length - 1] ?? upcoming[0];
   const summary = [
-    todays.length ? `${cap(count(todays.length, "viewing"))} today` : upcoming[0] ? `No viewings today; next is ${whenLabel(upcoming[0].startAt, now).replace(" · ", " at ")}` : "No viewings booked",
+    todays.length ? `${cap(count(todays.length, "viewing"))} today` : upcoming[0] ? `No viewings today; next is ${whenLabel(upcoming[0].startAt, now).replace(" · ", " at ").replace("Tomorrow", "tomorrow")}` : "No viewings booked",
     openTomorrow ? `${count(openTomorrow, "slot")} to fill tomorrow` : needs.length ? `${count(needs.length, "thing")} for you` : "nothing waiting on you",
   ].join(", ") + ".";
   const rest = todays.filter((v) => v !== first);
@@ -359,7 +368,7 @@ export default async function TodayPage() {
 
       <section className="mt-8 md:mt-14">
         <div className="mb-4 flex items-baseline justify-between gap-3">
-          <h2 className="flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">On the market <span className="text-[13px] font-normal text-slate-500">{count(market.length, "property", "properties")}</span></h2>
+          <h2 className="flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">On the market <span className="text-[13px] font-normal text-slate-500">{count(totals[3], "property", "properties")}</span></h2>
           <Link href="/listings" className="text-sm font-medium text-slate-500 hover:text-slate-900">All listings</Link>
         </div>
         {market.length === 0 ? (

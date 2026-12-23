@@ -62,7 +62,7 @@ export default async function WalkthroughPage({ params, searchParams }: { params
         {open && done.length ? <Link href={`/walkthroughs/${id}/capture`} className={buttonClass}><Camera className="h-4 w-4" /> Photograph a room</Link> : null}
       </div>
       {error ? <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
-      {!filesReady() ? <p role="alert" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">File storage isn&apos;t set up on this deployment yet, so photos can&apos;t be saved.</p> : null}
+      {!filesReady() ? <p role="alert" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Photos can&apos;t be saved yet: file storage isn&apos;t switched on in Tenurage.</p> : null}
 
       {views.length ? (
         <Viewer rooms={views} label={`${kindLabel(w.kind)} of ${w.property.address}`} className="-mx-4 h-[62dvh] md:mx-0 md:h-[68vh] md:rounded-[28px]" />
@@ -83,7 +83,7 @@ export default async function WalkthroughPage({ params, searchParams }: { params
             />
           ) : <p className="mt-2 text-sm text-slate-500">Items are listed by room, once there&apos;s a room.</p>}
           {toBring ? <p className="mt-5 border-t border-slate-200 pt-4 text-sm"><Link href={`/properties/${w.propertyId}/assets#walkthroughs`} className="font-medium underline">Add {toBring === 1 ? "1 item" : `${toBring} items`} to Assets</Link></p> : null}
-          {done.length && open && !aiAvailable() ? <p className="mt-4 text-xs text-slate-500">Swarmp can name what&apos;s in the photos once Tenurage has an AI key.</p> : null}
+          {done.length && open && !aiAvailable() ? <p className="mt-4 text-xs text-slate-500">Once it&apos;s switched on in Tenurage, Swarmp can name what&apos;s in the photos.</p> : null}
           {done.length && !open && !w.items.length ? <p className="mt-2 text-sm text-slate-500">No items were recorded.</p> : null}
         </section>
 

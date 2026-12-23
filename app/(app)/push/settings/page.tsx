@@ -1,6 +1,6 @@
 import { Badge, Card, buttonClass, inputClass, labelClass, subtleButtonClass } from "@/components/ui";
 import { aiAvailable } from "@/lib/ai";
-import { ASSISTANT } from "@/lib/assistant";
+import { ASSISTANT, SWARMP_OFF } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone, ukNumber } from "@/lib/integrations/phone";
@@ -101,7 +101,7 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
         </Card>
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-slate-900">Answering calls</h2>
-          {!live ? <p className="mt-2 text-sm text-slate-500">{ASSISTANT} can&apos;t answer the phone yet: it isn&apos;t set up on this deployment. Callers are put through to the office.</p> : (
+          {!live ? <p className="mt-2 text-sm text-slate-500">{ASSISTANT} can&apos;t answer the phone yet: that isn&apos;t switched on in Tenurage. Callers are put through to the office.</p> : (
             <div className="mt-2 space-y-2 text-sm text-slate-500">
               <p>{ASSISTANT} tells callers it&apos;s an AI, then talks with them. It answers questions about your properties, books viewings, repairs and appointments, and puts them through to a person when they ask. Every call is written down in Reception, and anything left to do goes to Teamline.</p>
               {bot?.numberStatus === "active" && bot.number ? <p>To have it answer your usual number, ask your phone company to divert unanswered calls to {displayPhone(bot.number)}.</p> : null}
@@ -110,7 +110,7 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
         </Card>
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-slate-900">Answering texts</h2>
-          <p className="mt-2 text-sm text-slate-500">{aiAvailable() ? "On. Applicants' and the office's texts are answered by AI, each as the person texting. Every text, call and job shows under Conversations and Activity." : "Off: AI isn't set up on this deployment. Booking codes, reminders and 1–5 feedback still work."}</p>
+          <p className="mt-2 text-sm text-slate-500">{aiAvailable() ? "On. Applicants' and the office's texts are answered by AI, each as the person texting. Every text, call and job shows under Conversations and Activity." : `Off: ${SWARMP_OFF} Booking codes, reminders and 1–5 feedback still work.`}</p>
         </Card>
       </div>
     </div>

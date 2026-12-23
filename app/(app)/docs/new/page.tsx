@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { PageTitle } from "@/components/PageTitle";
 import { Card } from "@/components/ui";
 import { aiAvailable } from "@/lib/ai";
+import { SWARMP_OFF } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
@@ -50,7 +51,7 @@ export default async function NewDocPage({ searchParams }: { searchParams: Promi
         </Card>
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-slate-900">Letter</h2>
-          <p className="mt-1 text-xs text-slate-500">{ai ? "Say what it's about; AI writes it from the facts you give. Not for tenancy agreements or legal notices." : "Letters are written by AI, which isn't set up on this deployment yet."}</p>
+          <p className="mt-1 text-xs text-slate-500">{ai ? "Say what it's about; AI writes it from the facts you give. Not for tenancy agreements or legal notices." : `${SWARMP_OFF} It writes the letters here.`}</p>
           <form action={draftAction} className="mt-3 space-y-2">
             <input type="hidden" name="kind" value="letter" />
             <select name="propertyId" defaultValue="" className={field} aria-label="Property (optional)">

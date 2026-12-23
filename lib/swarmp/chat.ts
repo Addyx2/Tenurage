@@ -1,7 +1,7 @@
 import type { BotMessage } from "@prisma/client";
 
 import { aiAvailable, aiTurn, OutOfCredits, modelChoices, type AiMessage, type Part, type Tool } from "@/lib/ai";
-import { ASSISTANT } from "@/lib/assistant";
+import { ASSISTANT, SWARMP_OFF } from "@/lib/assistant";
 import type { SessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fileHref, type FileInfo, type FileKind } from "@/lib/files/types";
@@ -31,7 +31,7 @@ const HISTORY = 40;
 /** Messages back that files are still opened for. Older ones are only named. */
 const FILES_FOR = 3;
 
-const NO_AI = `${ASSISTANT} can't answer yet: no AI is set up. An admin can add a key for Claude, OpenAI or Gemini to this deployment.`;
+const NO_AI = `${SWARMP_OFF} Everything else works without it.`;
 const now = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date());
 
 const system = (user: User, skills: string) => `You are ${ASSISTANT}, the assistant inside Tenurage, the software ${user.agency.name}, a UK estate and letting agency, runs on. You're working with ${user.firstName} ${user.lastName}, ${user.role === "ADMIN" ? "an admin" : "a negotiator"} there. You can look anything up and do anything they could do themselves, across properties, viewings, applicants, Reception, Maintenance, Compliance, Legals, Payments, offers, partners, the Calendar, Docs, Teamline, texts and calls, and their own email and calendar once they've connected them.

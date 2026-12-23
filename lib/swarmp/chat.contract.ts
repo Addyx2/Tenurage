@@ -155,7 +155,7 @@ test("stopping keeps what was written, and with no AI it says so", async () => {
   assert.equal(saved?.t === "answer" && saved.messages[0]?.body, "Half an ans");
   const model = process.env.AI_COMPATIBLE_MODEL;
   delete process.env.AI_COMPATIBLE_MODEL;
-  assert.match((await talk(sam, { text: "Hello" })).answer[0]!.body, /no AI is set up/);
+  assert.match((await talk(sam, { text: "Hello" })).answer[0]!.body, /switched on in Tenurage yet/);
   process.env.AI_COMPATIBLE_MODEL = model;
 });
 
