@@ -14,7 +14,7 @@ const THINGS = [
   { name: "Bed and mattress", room: "Bedroom", x: 60.5, y: 62.2, price: "£599", now: "£497", status: "Good condition", good: true, more: "Recorded at move-in. At move-out you have both to compare." },
 ];
 
-/** The home at the top of tenurage.com: press a thing in it to see what's on record. The picture is drawn, not photographed. */
+/** The home at the top of Property Asset Management: press a thing in it to see what's on record. The picture is drawn, not photographed. */
 export function Home({ className }: { className?: string }) {
   const [at, setAt] = useState(0);
   const thing = THINGS[at]!;
