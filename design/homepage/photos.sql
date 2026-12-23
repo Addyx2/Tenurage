@@ -1,0 +1,3 @@
+-- Gives the demo home's assets their photos (from pictures.py), copied to $FILES_DIR/demo/.
+insert into "File"(id,"agencyId",name,type,kind,size,path,status) select 'demo-'||k, a.id, k||'.jpg','image/jpeg','photo',1000,'demo/'||k||'.jpg','READY' from "Agency" a, unnest(array['boiler','washing','oven','fridge','curtains','bed']) k where a.slug='demo-lettings' on conflict do nothing;
+update "Asset" set "photoFileId"='demo-'||case name when 'Combi boiler' then 'boiler' when 'Washing machine' then 'washing' when 'Electric oven' then 'oven' when 'Fridge freezer' then 'fridge' when 'Curtains' then 'curtains' else 'bed' end where name in ('Combi boiler','Washing machine','Electric oven','Fridge freezer','Curtains','Double bed and mattress');
