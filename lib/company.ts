@@ -16,7 +16,7 @@ export const COMPANY = {
 };
 
 /** Change this when either page changes. Sign-up records which version was agreed to. */
-export const LEGAL_UPDATED = "22 December 2026";
+export const LEGAL_UPDATED = "23 December 2026";
 
 export const legalReady = Boolean(COMPANY.name && COMPANY.number && COMPANY.address && COMPANY.email);
 

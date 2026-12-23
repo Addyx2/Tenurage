@@ -23,7 +23,7 @@ export function Pricing({ app }: { app: string }) {
     ["Can I stay at the plan price every month?", `Yes. Set your limit to £0 and nothing goes on the meter. Your records, viewings and dates all keep working, and people still get their booking confirmations and safety messages.`],
     ["What if I have more than 5 properties?", `Then you need ${mega.name}, with room for ${mega.properties} and ${mega.people} people, and compliance dates kept for every home. Sold and withdrawn properties don't count.`],
     ["Will you contact our landlords?", "No. We never market to landlords, tenants or applicants that an agency has added. They're your clients."],
-    ["Can I change plan?", "An admin can, at any time, under Accounts. You can move to a smaller plan once what you have fits inside it. Nothing is deleted."],
+    ["Can I change plan?", "An admin can, at any time, under Accounts. Moving up starts straight away, and you pay for the days left in the month. Moving down happens on the 1st, once what you have fits inside it. Nothing is deleted."],
   ];
   return (
     <div className="min-h-screen bg-white">

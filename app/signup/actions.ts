@@ -30,9 +30,9 @@ export async function signupAction(_prev: SignupState, form: FormData): Promise<
   const base = slugify(d.agencyName);
   let slug = base;
   for (let i = 2; await prisma.agency.findUnique({ where: { slug } }); i++) slug = `${base}-${i}`;
-  // A choice made on the pricing page. While Tenurage is free, any will do; once it isn't, they start on Solo and pay to move.
+  // A choice made on the pricing page. Once Tenurage isn't free, nothing comes with it until they've paid in Billing.
   const wanted = form.get("plan");
-  const plan = freeForNow() && isChoice(wanted) ? wanted : PLANS.solo.key;
+  const plan = isChoice(wanted) ? wanted : PLANS.solo.key;
   const passwordHash = await hashPassword(d.password);
   const user = await prisma.$transaction(async (tx) => {
     const agency = await tx.agency.create({ data: { name: d.agencyName, slug, email: d.email, plan } });
@@ -45,5 +45,5 @@ export async function signupAction(_prev: SignupState, form: FormData): Promise<
   if (!user) return { error: "There's already an account with that email. Sign in instead.", values };
   await recordAudit(user, { action: "agency.create", summary: `Created ${d.agencyName}`, ...(legalReady ? { metadata: { acceptedTerms: LEGAL_UPDATED } } : {}) });
   await setSessionCookie(user);
-  redirect("/today");
+  redirect(freeForNow() ? "/today" : "/accounts/billing");
 }

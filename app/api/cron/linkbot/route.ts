@@ -5,6 +5,7 @@ import { syncStaleReapit } from "@/lib/integrations/reapit";
 import { tick } from "@/lib/linkbot/campaign";
 import { retryWaitingNumbers } from "@/lib/linkbot/number";
 import { tickPayments } from "@/lib/payments/bank";
+import { tellCharging } from "@/lib/plans/billing";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,7 +18,7 @@ function authorised(request: Request): boolean {
 }
 
 // Moves Swarmp Push on (next waves, reminders, feedback, numbers still being set up)
-// syncs Reapit for agencies due their daily sync, reads linked banks for rent, and checks assets for recalls. Call it every few minutes
+// syncs Reapit for agencies due their daily sync, reads linked banks for rent, checks assets for recalls, and tells agencies when charging starts. Call it every few minutes
 // with `Authorization: Bearer $CRON_SECRET` (Vercel cron or any scheduler).
 // Without it Swarmp Push still moves on whenever the office uses Tenurage or a text arrives.
 export async function GET(request: Request) {
@@ -25,6 +26,7 @@ export async function GET(request: Request) {
   if (!authorised(request)) return Response.json({ error: "Unauthorised" }, { status: 401 });
   const started = Date.now();
   await tick();
+  await tellCharging();
   await retryWaitingNumbers();
   // Stop starting new syncs with time to finish the last one; the rest go on the next run.
   await syncStaleReapit(new Date(), 100, () => Date.now() - started < 30_000);
