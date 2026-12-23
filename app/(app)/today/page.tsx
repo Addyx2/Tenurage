@@ -21,6 +21,7 @@ import { directionsUrl } from "@/lib/media";
 import { teamlinePulse } from "@/lib/teamline/pulse";
 import { statusLabel } from "@/lib/status";
 import { londonDayRange } from "@/lib/time";
+import { cap, count, daySummary } from "@/lib/today";
 import { cn } from "@/lib/utils";
 
 import { fillViewingsAction } from "../push/actions";
@@ -35,10 +36,6 @@ const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "long"
 const shortDay = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short" });
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 const hourNow = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }).format(d));
-
-const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
-const count = (n: number, one: string, many = `${one}s`) => `${WORDS[n] ?? n} ${n === 1 ? one : many}`;
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Now", "14 min", "18:05" (today), "Sun", or a date. */
 function ago(d: Date, now: Date): string {
@@ -139,6 +136,8 @@ export default async function TodayPage() {
     { title: "Open your first viewing slots", detail: "On a property's page, then press Fill with Swarmp Push", href: "/listings", done: totals[2] > 0 },
   ];
   const settingUp = steps.some((s) => !s.done);
+  // Setting up Swarmp Push is an admin's to do, so it isn't waiting on anyone else.
+  const stepsLeft = steps.filter((s) => !s.done && (user.role === "ADMIN" || s.href !== "/push/settings")).length;
 
   // Swarmp Push's suggestion: the first property with free slots that nobody is filling yet, and who it would text.
   const toFill = market.find((p) => p.status === "AVAILABLE" && p.campaigns.length === 0 && p.viewings.some((v) => v.status === "OPEN"));
@@ -217,10 +216,13 @@ export default async function TodayPage() {
   const greeting = `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, ${user.firstName}.`;
   const later = todays.filter((v) => v.endAt > now);
   const first = later[0] ?? todays[todays.length - 1] ?? upcoming[0];
-  const summary = [
-    todays.length ? `${cap(count(todays.length, "viewing"))} today` : upcoming[0] ? `No viewings today; next is ${whenLabel(upcoming[0].startAt, now).replace(" · ", " at ").replace("Tomorrow", "tomorrow")}` : "No viewings booked",
-    openTomorrow ? `${count(openTomorrow, "slot")} to fill tomorrow` : needs.length ? `${count(needs.length, "thing")} for you` : "nothing waiting on you",
-  ].join(", ") + ".";
+  const summary = daySummary({
+    viewings: todays.length,
+    next: upcoming[0] ? whenLabel(upcoming[0].startAt, now).replace(" · ", " at ").replace("Tomorrow", "tomorrow") : null,
+    slotsTomorrow: openTomorrow,
+    needs: needs.length,
+    stepsLeft,
+  });
   const rest = todays.filter((v) => v !== first);
 
   return (
@@ -343,7 +345,7 @@ export default async function TodayPage() {
         <div className="rounded-card border border-line bg-white p-5 md:p-7">
           <h2 className="mb-4 flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.01em]">Needs a person <span className="text-[13px] font-normal text-slate-500">{needs.length}</span></h2>
           {needs.length === 0 ? (
-            <p className="text-sm text-slate-500">Nothing needs you right now.</p>
+            <p className="text-sm text-slate-500">{stepsLeft ? "Nothing yet, apart from getting set up." : "Nothing needs you right now."}</p>
           ) : (
             <ul>
               {needs.map((n, i) => (

@@ -16,21 +16,32 @@ import { SkillsWindow } from "./SkillsWindow";
 import { Start } from "./Start";
 import { MODEL_KEY, useSwarmp } from "./useSwarmp";
 
-const Ask = createContext<(text: string) => void>(() => {});
-/** Opens Swarmp beside the page and asks it something. */
-export const useAskSwarmp = () => useContext(Ask);
+interface Panel {
+  /** Opens it and asks it something. */
+  ask: (text: string) => void;
+  /** Opens it where the conversation was left. */
+  show: () => void;
+  shown: boolean;
+  /** It's answering. */
+  live: boolean;
+  /** It has proposed something that needs a yes or no. */
+  waiting: boolean;
+}
+const PanelContext = createContext<Panel>({ ask: () => {}, show: () => {}, shown: false, live: false, waiting: false });
+/** Swarmp beside the page: how the ask box and the phone's tab open it. */
+export const useSwarmpPanel = () => useContext(PanelContext);
 
 const CHAT_KEY = "swarmp-chat";
 const icon = "flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900";
 
 /**
- * Swarmp on every page: a button in the corner that opens it beside whatever
- * you're looking at. The conversation carries on as you move around.
+ * Swarmp on every page, beside whatever you're looking at. The ask box opens it,
+ * and on phones its tab does. The conversation carries on as you move around.
  */
 export function Copilot({ name, admin, ownSkills, models, skills, className, children }: { name: string; admin: boolean; /** The plan lets the agency add its own. */ ownSkills: boolean; models: ModelOption[]; skills: SkillLine[]; className?: string; children: React.ReactNode }) {
   const page = usePathname();
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const keep = useCallback((id: string | null) => {
     try {
       if (id) sessionStorage.setItem(CHAT_KEY, id);
@@ -46,6 +57,7 @@ export function Copilot({ name, admin, ownSkills, models, skills, className, chi
   // After a reload, the conversation that was going on is still here.
   const picked = useRef(false);
   const show = useCallback(() => {
+    opener.current = document.activeElement as HTMLElement | null;
     setOpen(true);
     if (picked.current || chat) return;
     picked.current = true;
@@ -58,6 +70,7 @@ export function Copilot({ name, admin, ownSkills, models, skills, className, chi
   const ask = useCallback(
     (text: string) => {
       picked.current = true;
+      opener.current = document.activeElement as HTMLElement | null;
       setOpen(true);
       let model: string | undefined;
       try {
@@ -68,10 +81,13 @@ export function Copilot({ name, admin, ownSkills, models, skills, className, chi
     [page, say],
   );
 
-  const close = useCallback(() => {
-    setOpen(false);
-    button.current?.focus();
-  }, []);
+  const close = useCallback(() => setOpen(false), []);
+  // Closed: back to what opened it, once that can be seen again.
+  useEffect(() => {
+    if (open || !opener.current) return;
+    opener.current.focus();
+    opener.current = null;
+  }, [open]);
   useEffect(() => {
     if (!shown) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close();
@@ -80,6 +96,7 @@ export function Copilot({ name, admin, ownSkills, models, skills, className, chi
   }, [shown, close]);
 
   const waiting = useMemo(() => swarmp.messages.some((m) => m.proposal?.status === "pending"), [swarmp.messages]);
+  const panel = useMemo(() => ({ ask, show, shown, live: !!live, waiting }), [ask, show, shown, live, waiting]);
 
   // The skills window, for whichever message box asked for it.
   const [use, setUse] = useState<{ words: UseWords } | null>(null);
@@ -87,22 +104,8 @@ export function Copilot({ name, admin, ownSkills, models, skills, className, chi
 
   return (
     <SkillsContext.Provider value={library}>
-    <Ask.Provider value={ask}>
+    <PanelContext.Provider value={panel}>
       <div className={cn(className, shown && "xl:pr-[420px]")}>{children}</div>
-      {ownPage ? null : (
-        <button
-          ref={button}
-          type="button"
-          onClick={show}
-          aria-expanded={shown}
-          aria-label={waiting ? `Ask ${ASSISTANT}, something is waiting for you` : `Ask ${ASSISTANT}`}
-          className={cn("fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-slate-900 text-sm lg:px-4 font-medium text-white shadow-float transition hover:bg-black lg:bottom-6 lg:right-6", shown && "invisible")}
-        >
-          <Sparkles className={cn("h-[18px] w-[18px] text-ai-500", live && "animate-pulse motion-reduce:animate-none")} aria-hidden="true" />
-          <span className="hidden lg:inline">{ASSISTANT}</span>
-          {waiting ? <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-ai-500" /> : null}
-        </button>
-      )}
       {shown ? (
         <aside aria-label={ASSISTANT} className="fixed inset-0 z-50 flex flex-col bg-white sm:left-auto sm:w-[420px] sm:border-l sm:border-line sm:shadow-float xl:shadow-none">
           <div className="flex items-center gap-1 border-b border-line py-2.5 pl-4 pr-2">
@@ -117,7 +120,7 @@ export function Copilot({ name, admin, ownSkills, models, skills, className, chi
         </aside>
       ) : null}
       {use ? <SkillsWindow skills={skills} admin={admin} canAdd={admin && ownSkills} page={page} onUse={use.words} onClose={() => setUse(null)} /> : null}
-    </Ask.Provider>
+    </PanelContext.Provider>
     </SkillsContext.Provider>
   );
 }
