@@ -57,7 +57,9 @@ Paying goes through Stripe, in `lib/plans/billing.ts`. Bills are on the 1st, whe
 
 Vouchers are Stripe's promotion codes. In Stripe, open Product catalogue, Coupons, and make one with a **percentage** off (an amount of money doesn't work for someone starting part of the way through a month), for how many months, then add a code to it. The code can have an end date and a most times it can be used. Agencies type it when they start paying, or later in Billing. A 100% voucher makes a free pilot: a card is still needed, for the meter and for when it runs out. Its months count from when it's typed, so an agency that adds a card while it's still free uses some of them up before it pays.
 
-To start charging:
+Until Stripe is set up, agencies can pay by PayPal (`lib/plans/paypal.ts`). Set `PAYPAL_EMAIL`, and `PAYMENTS_TEAM` to the addresses that people who check payments already sign in to Tenurage with. Add an address only once it has an account, because anyone can sign up with one that hasn't. An agency sends the money, says so in Billing, and those people get it in their Teamline inbox. They find it in PayPal and confirm it at `/accounts/received`, and only then does the plan start. Each month is paid for in advance, from 7 days before the 1st, with reminders and the same 14 days' grace. There's no meter, so Swarmp stops when the credits run out. Vouchers come from `VOUCHERS`: `PILOT:100:3` is 100% off for 3 months. `CHARGE_AGENCIES` starts it, as with Stripe. Once both Stripe keys are set, agencies pay there instead, each when what it has paid by PayPal runs out.
+
+To start charging with Stripe:
 
 1. In Stripe, turn on the account, then under Billing settings have it cancel a subscription when every retry of a payment has failed, and email customers about failed payments.
 2. Add a webhook to `<APP_URL>/api/webhooks/stripe` for `checkout.session.completed`, `customer.subscription.created`, `.updated`, `.deleted`, `.pending_update_applied`, `invoice.created`, `invoice.paid` and `invoice.payment_failed`.
@@ -103,8 +105,9 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:contract`
 | `YAPILY_APP_ID`, `YAPILY_APP_SECRET` | Linking agencies' banks in Payments, from the application in the Yapily Console. Without them, agencies upload statements. |
 | `CRON_SECRET` | Runs `/api/cron/linkbot` on the schedule in `vercel.json`: once a day, the most Vercel's Hobby plan allows. On Pro, change it to `*/5 * * * *`, so waves and reminders go out on time when nobody has Tenurage open. The same run does the daily Reapit sync, reads linked banks and checks assets for recalls. |
 | `LINKBOT_NUMBERS_PER_DAY` | Optional: the most phone numbers bought in a day, across all agencies (20). |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Agencies paying for their plans. Production only. Without both, nobody can be charged. |
-| `CHARGE_AGENCIES` | Leave unset until Stripe is ready. The day charging is switched on, e.g. `2027-02-01`. New agencies pay from then, and those already here get 30 days' notice. See Plans above. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Agencies paying for their plans. Production only. Without both, agencies pay by PayPal, or nobody is charged. |
+| `PAYPAL_EMAIL`, `PAYMENTS_TEAM`, `VOUCHERS` | Paying by PayPal until Stripe is set up. Production only. See Plans above. |
+| `CHARGE_AGENCIES` | Leave unset until Stripe or PayPal is ready. The day charging is switched on, e.g. `2027-02-01`. New agencies pay from then, and those already here get 30 days' notice. See Plans above. |
 | `SALES_EMAIL` | Optional: where the pricing page and Billing send Enterprise enquiries, in place of the address in `lib/company.ts`. |
 | `PUSH_PER_DAY` | Optional: the most calls an agency can have made in a day, and the most texts to people who aren't in Teamline or applicants (50 each). |
 | `PREVIEW_MIGRATIONS` | Previews never migrate the database, because Vercel gives them the production one. Set to `true` only once previews have a database of their own. |

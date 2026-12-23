@@ -4,8 +4,9 @@ import { isDemo, NOT_IN_DEMO } from "@/lib/demo/is";
 import { wrong, type Actor, type Saved } from "@/lib/swarmp/action";
 
 import { holding, movePlan, paying, startPaying, type Go } from "./billing";
-import { freeForNow, isChoice, MOST_METER, planOf, PLANS, storageOf, type PlanKey } from "./plans";
-import { creditsUsed, peopleIn, propertiesIn } from "./usage";
+import { saidPaid } from "./paypal";
+import { chargeDate, freeForNow, isChoice, MOST_METER, payPalEmail, planOf, PLANS, storageOf, type PlanKey } from "./plans";
+import { creditsUsed, peopleIn, prepaid, propertiesIn } from "./usage";
 
 /** Why what an agency has doesn't fit in a plan, or null when it does. */
 async function tooSmall(agencyId: string, key: PlanKey): Promise<string | null> {
@@ -27,7 +28,8 @@ export async function choosePlan(by: Actor, key: string, when?: number): Promise
   const agency = await prisma.agency.findUniqueOrThrow({ where: { id: by.agencyId } });
   if (agency.plan === "enterprise") return wrong("Your plan was agreed with us, so get in touch to change it.");
   const pays = paying(agency);
-  if (agency.plan === key && !agency.nextPlan && (pays || freeForNow(agency))) return { ok: true, id: key };
+  const ahead = prepaid(agency);
+  if (agency.plan === key && !agency.nextPlan && (pays || ahead || freeForNow(agency))) return { ok: true, id: key };
   const no = await tooSmall(by.agencyId, key);
   if (no) return wrong(no);
   let url: string | undefined;
@@ -35,6 +37,11 @@ export async function choosePlan(by: Actor, key: string, when?: number): Promise
     const r = await movePlan(by, key, when);
     if (!r.ok) return r;
     url = r.url;
+  } else if (ahead) {
+    if (!payPalEmail()) return wrong(`Your plan is paid for until ${chargeDate(agency.paidUntil!.toISOString().slice(0, 10))}. You can change it then.`);
+    if (PLANS[key].price! > planOf(agency.plan).price!) return freeForNow(agency) ? wrong("You've already paid for next month. You can move up once it starts.") : payFor(by, key);
+    const same = agency.plan === key;
+    await prisma.agency.update({ where: { id: by.agencyId }, data: { nextPlan: same ? null : key, nextPlanFrom: same ? null : agency.paidUntil } });
   } else if (freeForNow(agency)) {
     await prisma.agency.update({ where: { id: by.agencyId }, data: { plan: key } });
   } else {
@@ -52,8 +59,16 @@ export async function payFor(by: Actor, key?: PlanKey): Promise<Saved & { url?: 
   if (!isChoice(plan.key)) return wrong("Your plan was agreed with us, so we'll send you a bill.");
   const no = await tooSmall(by.agencyId, plan.key);
   if (no) return wrong(no);
+  if (payPalEmail()) return { ok: true, id: plan.key, url: `/accounts/billing/pay?plan=${plan.key}` };
   const r: Go = await startPaying(by, plan.key);
   return r.ok ? { ok: true, id: plan.key, url: r.url } : r;
+}
+
+/** An admin says they've paid by PayPal the amount they were shown, in pence. */
+export async function paidByPayPal(by: Actor, key: string, seen: number) {
+  if (!isChoice(key)) return wrong("Choose one of the plans.");
+  const no = await tooSmall(by.agencyId, key);
+  return no ? wrong(no) : saidPaid(by, key, seen);
 }
 
 /** The most the agency's meter may reach in a month, in whole pounds. 0 stops Swarmp when the included credits run out. */
