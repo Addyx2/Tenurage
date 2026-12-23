@@ -327,6 +327,19 @@ test("the office can be rung first, with Swarmp when nobody answers", async () =
   await prisma.linkbot.update({ where: { id: linkbotId }, data: { calls: "swarmp" } });
 });
 
+test("Swarmp picks up Reception's own number, whoever answers Swarmp Push's", async () => {
+  const RECEPTION = "+447700900879";
+  await prisma.linkbot.update({ where: { id: linkbotId }, data: { calls: "office", enabled: false, receptionNumber: RECEPTION, receptionNumberStatus: "active" } });
+  const to = async (line: string, from: string) => (await incomingCall(agencyId, line, { From: from }, "/x")).text();
+  assert.match(await to(RECEPTION, "+447700900878"), /our AI assistant[\s\S]*<Sip/);
+  assert.match(await to(NUMBER, "+447700900878"), /Putting you through to the office/);
+  // The office's phone is diverted to Reception, and Swarmp Push is ringing the office.
+  assert.match(await to(RECEPTION, NUMBER), /<Reject/);
+  await prisma.linkbot.update({ where: { id: linkbotId }, data: { receptionCalls: "office" } });
+  assert.match(await to(RECEPTION, "+447700900878"), new RegExp(`Putting you through[\\s\\S]*callerId="\\${RECEPTION}"`));
+  await prisma.linkbot.update({ where: { id: linkbotId }, data: { calls: "swarmp", enabled: true, receptionNumber: null, receptionNumberStatus: "none" } });
+});
+
 test("a withheld number can leave a message once there's a number to ring", async () => {
   const { id, session } = await answered("+266696687");
   assert.equal((await row(id)).phone, null);

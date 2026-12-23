@@ -15,11 +15,13 @@ export const livePath = (id: string, step: string) => `/api/webhooks/twilio/live
 const perAgency = () => Number(process.env.LIVE_CALLS_PER_DAY) || 50;
 const PER_CALLER = 10;
 
-/** Who answers this agency's calls: the office alone, unless Swarmp can talk here, the plan has it and an admin has said so. */
-export async function whoAnswers(agencyId: string): Promise<"office" | "missed" | "swarmp"> {
+/** Who answers calls to one of this agency's numbers, Swarmp Push's unless `line` is Reception's: the office alone, unless Swarmp can talk here, the plan has it and an admin has said so. */
+export async function whoAnswers(agencyId: string, line?: string): Promise<"office" | "missed" | "swarmp"> {
   if (!liveReady()) return "office";
-  const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { calls: true, enabled: true } });
-  return bot?.enabled && (bot.calls === "missed" || bot.calls === "swarmp") && (await hasFeature(agencyId, "phone")) ? bot.calls : "office";
+  const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { calls: true, enabled: true, receptionNumber: true, receptionCalls: true } });
+  // Reception answers its own number even when Swarmp Push is off.
+  const choice = !bot ? null : line && line === bot.receptionNumber ? bot.receptionCalls : bot.enabled ? bot.calls : null;
+  return (choice === "missed" || choice === "swarmp") && (await hasFeature(agencyId, "phone")) ? choice : "office";
 }
 
 /** What puts the person on the line through to Swarmp, or null when today's limit is reached or the month's credits are used up. */

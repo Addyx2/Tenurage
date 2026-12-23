@@ -139,7 +139,7 @@ async function handOver(e: Enquiry, why: string, { said = e.message, tellOffice 
 
 async function send(e: Enquiry, phone: string, body: string) {
   const person = await personByPhone(e.agencyId, phone, e.name);
-  return person && person.kind !== "team" ? textPerson(e.agencyId, person, body) : { sent: false, reason: "That's a Teamline number" };
+  return person && person.kind !== "team" ? textPerson(e.agencyId, person, body, undefined, "reception") : { sent: false, reason: "That's a Teamline number" };
 }
 
 // ---------------------------------------------------------------------------

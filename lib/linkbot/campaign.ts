@@ -232,7 +232,7 @@ export async function tick(now = new Date()) {
     });
     for (const v of done) {
       const claimed = await prisma.viewing.updateMany({ where: { id: v.id, feedbackAskedAt: null }, data: { feedbackAskedAt: now } });
-      if (claimed.count) await textApplicant(bot.agencyId, v.applicantId!, `${bot.agency.name}: how was the viewing at ${v.property.address}? Reply 1 (not for me) to 5 (I'd like to make an offer), and any thoughts.`);
+      if (claimed.count) await textApplicant(bot.agencyId, v.applicantId!, `${bot.agency.name}: how was the viewing at ${v.property.address}? Reply 1 (not for me) to 5 (I'd like to make an offer), and any thoughts.`, undefined, undefined, "answer");
     }
   }
 }

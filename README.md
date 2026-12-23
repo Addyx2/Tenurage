@@ -31,6 +31,10 @@ Walkthrough photos can only come from the camera inside Tenurage: there's no upl
 
 Swarmp Push invites and reminds people, and rings anyone outside Teamline, between 8am and 8pm UK time only; it answers people who text it at any time. Days and times are always UK time (`lib/time.ts`).
 
+### Numbers and names
+
+An agency can have two UK mobile numbers, both bought by Tenurage: Swarmp Push's, for texting and ringing people, and Reception's, for people getting in touch (Reception, then "Get a number", with a plan that includes phone answering). Someone who has texted either is answered from that one (`lineFor` in `lib/linkbot/sms.ts`). Texts that start nothing, such as reminders and messages from the office, come from the agency's name instead of a number unless an admin turns that off. Nobody can reply to a name, so they say which number to text. A name has to be made from the agency's own (`lib/linkbot/sender-id.ts`), and if a network turns it down the number is used.
+
 ### Swarmp on the phone
 
 `lib/live` lets Swarmp answer an agency's Swarmp Push number, and talk to people outside Teamline after Swarmp Push has read them a message. An admin chooses who answers in Swarmp Push settings; it starts as the office. Twilio says who's speaking and that it's an AI, then connects the call to OpenAI's GPT-Live, which does the talking. When something has to be looked up or booked, OpenAI asks Tenurage, and Claude works it out with the same bookings Reception uses. Each call is an enquiry in Reception, with what was said; anything left to do goes to Teamline. If OpenAI doesn't pick up, the office is rung as before.

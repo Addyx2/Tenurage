@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { displayPhone, ukNumber } from "@/lib/integrations/phone";
 import { locked } from "@/lib/plans/usage";
+import { MAX_SENDER, senderOf } from "@/lib/linkbot/sender-id";
 import { sharedSender } from "@/lib/linkbot/sms";
 import { liveReady } from "@/lib/live/openai";
 
@@ -21,7 +22,8 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
     prisma.linkbot.findUnique({ where: { agencyId: user.agencyId } }),
     prisma.user.findMany({ where: { agencyId: user.agencyId, deactivatedAt: null }, orderBy: [{ role: "asc" }, { lastName: "asc" }] }),
   ]);
-  const b = bot ?? { name: "Swarmp Push", tone: "friendly", enabled: true, officeTexts: true, waveSize: 5, waveGapMins: 30, reminderHours: 24, calls: "office" };
+  const b = bot ?? { name: "Swarmp Push", tone: "friendly", enabled: true, officeTexts: true, waveSize: 5, waveGapMins: 30, reminderHours: 24, calls: "office", textAs: "name", senderId: null };
+  const sender = senderOf(b.senderId, user.agency.name);
   const live = liveReady();
   const noPhone = await locked(user.agencyId, "phone");
   const shared = sharedSender();
@@ -54,6 +56,14 @@ export default async function LinkbotSettingsPage({ searchParams }: { searchPara
                   <p className="mt-1 text-xs text-slate-500">With {ASSISTANT} on, people outside your team can also talk to it after it rings them with a message.</p>
                 </div>
               ) : null}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass} htmlFor="textAs">Texts come from</label>
+                  <select id="textAs" name="textAs" defaultValue={b.textAs} className={`mt-1 ${inputClass}`}><option value="name">Your agency&apos;s name</option><option value="number">Its number</option></select>
+                </div>
+                <div><label className={labelClass} htmlFor="senderId">Name on the text</label><input id="senderId" name="senderId" defaultValue={sender ?? ""} maxLength={MAX_SENDER} className={`mt-1 ${inputClass}`} /></div>
+                <p className="text-xs text-slate-500 sm:col-span-2">Up to {MAX_SENDER} characters. Nobody can reply to a name, so those texts say which number to text. Anything that needs an answer, such as a viewing invitation, comes from the number, and so does a conversation once someone has texted you. Calls always show the number.</p>
+              </div>
               <label className="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="enabled" defaultChecked={b.enabled} className="mt-0.5" /><span><span className="font-medium">Text and call people.</span> Off: nobody is texted or rung.</span></label>
               <label className="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="officeTexts" defaultChecked={b.officeTexts} className="mt-0.5" /><span><span className="font-medium">Take jobs from the office by text,</span> only from the mobiles below. Changes wait for YES and a code.</span></label>
             </fieldset>

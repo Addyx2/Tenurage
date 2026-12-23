@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { displayPhone, toE164, ukNumber } from "@/lib/integrations/phone";
 import { ask, dial, engaged, pause, redirectTo, say, voice } from "@/lib/integrations/twilio";
-import { sendAndKeep, smsSender, stopPhone } from "@/lib/linkbot/sms";
+import { ownNumbers, sendAndKeep, smsSender, stopPhone } from "@/lib/linkbot/sms";
 import { toSwarmp, whoAnswers } from "@/lib/live/connect";
 import { callCost, forwardCost } from "@/lib/plans/rates";
 import { spend } from "@/lib/plans/usage";
@@ -164,8 +164,9 @@ export async function incomingCall(agencyId: string | null, to: string, fields: 
   const agency = agencyId ? await prisma.agency.findUnique({ where: { id: agencyId } }) : null;
   if (!agency) return voice(say("Sorry, this number can't take calls. Goodbye."));
   // The office's phone is diverted here, and this is us putting someone through to it: it can't be answered twice.
-  if (toE164(fields.From) === toE164(to)) return engaged();
-  const answers = await whoAnswers(agency.id);
+  const from = toE164(fields.From);
+  if (from && [toE164(to), ...(await ownNumbers(agency.id))].includes(from)) return engaged();
+  const answers = await whoAnswers(agency.id, to);
   const phone = WITHHELD.has(fields.From) ? null : toE164(fields.From);
   const talk = async () => {
     // Teamline ringing in wants the office.
@@ -182,7 +183,7 @@ export async function incomingCall(agencyId: string | null, to: string, fields: 
     select: { id: true },
   });
   if (missed) return voice(redirectTo(await absoluteUrl(callPath(missed.id, "answer"))));
-  if (answers === "swarmp" || (answers === "missed" && !canRing(agency, to))) {
+  if (answers === "swarmp" || (answers === "missed" && !(await canRing(agency, to)))) {
     const swarmp = await talk();
     if (swarmp) return voice(say(`Thank you for calling ${agency.name}. ${MEET}`), swarmp);
   }
@@ -193,12 +194,15 @@ export async function incomingCall(agencyId: string | null, to: string, fields: 
 const MEET = "You're through to our AI assistant. It keeps a written note of what's said.";
 /** What a withheld or unknown number looks like from here. */
 const WITHHELD = new Set(["anonymous", "Anonymous", "unknown", "+266696687", "+7378742833", "+2562533", "+8656696", "+86282452253"]);
-const canRing = (agency: Agency, line: string) => office(agency) !== null && office(agency) !== toE164(line);
+const canRing = async (agency: Agency, line: string) => {
+  const phone = office(agency);
+  return phone !== null && ![toE164(line), ...(await ownNumbers(agency.id))].includes(phone);
+};
 
 /** Rings the office for someone who has rung `line`. */
 export async function toOffice(agency: Agency, line: string, afterPath: string): Promise<Response> {
   const phone = office(agency);
-  if (!phone || !canRing(agency, line)) return voice(say(`Thank you for calling ${agency.name}. Please send a text to this number, and someone will get back to you. Goodbye.`));
+  if (!phone || !(await canRing(agency, line))) return voice(say(`Thank you for calling ${agency.name}. Please send a text to this number, and someone will get back to you. Goodbye.`));
   return voice(say(`Thank you for calling ${agency.name}. Putting you through to the office.`), dial(phone, line, await absoluteUrl(afterPath)));
 }
 

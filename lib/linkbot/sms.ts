@@ -1,14 +1,20 @@
 import { prisma } from "@/lib/db";
-import { toE164 } from "@/lib/integrations/phone";
-import { sendSms, setIncomingWebhook, type TwilioSecrets } from "@/lib/integrations/twilio";
+import { displayPhone, toE164 } from "@/lib/integrations/phone";
+import { sendSms, setIncomingWebhook, TwilioError, type TwilioSecrets } from "@/lib/integrations/twilio";
 import { textCost } from "@/lib/plans/rates";
 import { spend } from "@/lib/plans/usage";
 import { absoluteUrl } from "@/lib/url";
+
+import { fromName, senderOf, wantsReply } from "./sender-id";
 
 // How Swarmp Push texts for an agency. Each agency texts from a UK number of its
 // own, bought on Aultrum's Twilio account (lib/linkbot/number.ts). Until it
 // has one, it texts from the shared Swarmp Push number (TWILIO_FROM) if one is set. An agency
 // that hasn't set it up, or with it switched off, texts nobody.
+//
+// Reception can have a second number. Someone who has texted either is answered
+// from the one they used. A text that starts nothing, such as a reminder, comes
+// from the agency's name instead, unless they've been texting us this week.
 
 export interface Sender {
   secrets: TwilioSecrets;
@@ -58,28 +64,85 @@ async function ensureSharedWebhook(sender: Sender) {
   }
 }
 
+interface Numbers {
+  number: string | null;
+  numberStatus: string;
+  receptionNumber: string | null;
+  receptionNumberStatus: string;
+}
+const NUMBERS = { number: true, numberStatus: true, receptionNumber: true, receptionNumberStatus: true } as const;
+const working = (b: Numbers) => ({ push: b.numberStatus === "active" ? b.number : null, reception: b.receptionNumberStatus === "active" ? b.receptionNumber : null });
+
+/** The agency's own numbers that work: Swarmp Push's and Reception's. */
+export async function ownNumbers(agencyId: string): Promise<string[]> {
+  const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: NUMBERS });
+  return bot ? Object.values(working(bot)).filter((n) => n !== null) : [];
+}
+
+/** The number Swarmp Push texts and rings from. */
 export async function smsSender(agencyId: string): Promise<Sender | null> {
-  const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { enabled: true, number: true, numberStatus: true } });
+  const bot = await prisma.linkbot.findUnique({ where: { agencyId }, select: { enabled: true, ...NUMBERS } });
   if (!bot?.enabled) return null;
   const secrets = aultrumTwilio();
   if (!secrets) return null;
-  if (bot.numberStatus === "active" && bot.number) return { secrets, from: bot.number, shared: false };
+  const { push, reception } = working(bot);
+  const from = push ?? reception;
+  if (from) return { secrets, from, shared: false };
   const account = sharedSender();
   if (!account) return null;
   await ensureSharedWebhook(account).catch((error) => console.error("shared Twilio webhook not set", error));
   return account;
 }
 
+/** Set when a text asks for an answer, so it comes from a number: Reception's when it's about an enquiry. */
+export type Wants = "answer" | "reception";
+interface Who {
+  applicantId?: string;
+  userId?: string;
+  sentById?: string;
+}
+
+const TALKING_MS = 7 * 86_400_000;
+
+/** What a text to this person comes from: a number, and a name to use in its place when nobody has to answer. */
+async function lineFor(agencyId: string, sender: Sender, who: Who, phone: string, wants: Wants | undefined): Promise<{ number: string; name: string | null; agency: string }> {
+  const [bot, last] = await Promise.all([
+    prisma.linkbot.findUniqueOrThrow({ where: { agencyId }, select: { ...NUMBERS, textAs: true, senderId: true, agency: { select: { name: true } } } }),
+    prisma.smsMessage.findFirst({ where: { agencyId, phone, direction: "IN" }, orderBy: { createdAt: "desc" }, select: { line: true, createdAt: true } }),
+  ]);
+  const { push, reception } = working(bot);
+  const theirs = last?.line && [push, reception].includes(last.line) ? last.line : null;
+  const number = theirs ?? (wants === "reception" ? reception : null) ?? sender.from;
+  const talking = !!last && Date.now() - last.createdAt.getTime() < TALKING_MS;
+  const named = bot.textAs === "name" && !sender.shared && !who.userId && !wants && !talking;
+  return { number, name: named ? senderOf(bot.senderId, bot.agency.name) : null, agency: bot.agency.name };
+}
+
 /** Sends a text and keeps it, against an applicant or an office member. Never throws. */
-export async function sendAndKeep(agencyId: string, who: { applicantId?: string; userId?: string; sentById?: string }, phone: string, body: string, code?: string): Promise<SmsResult> {
+export async function sendAndKeep(agencyId: string, who: Who, phone: string, body: string, code?: string, wants?: Wants): Promise<SmsResult> {
   try {
     const sender = await smsSender(agencyId);
     if (!sender) return { sent: false, reason: "Texting is off or isn't set up" };
-    try {
-      const { sid } = await sendSms(sender.secrets, sender.from, phone, body);
-      await prisma.smsMessage.create({ data: { agencyId, ...who, direction: "OUT", phone, body, code, providerId: sid, status: "SENT" } });
-      await spend(agencyId, "texts", textCost(body));
+    // An invitation's code is answered with YES, so it's always from a number.
+    const line = await lineFor(agencyId, sender, who, phone, wants ?? (code || wantsReply(body) ? "answer" : undefined));
+    const keep = async (sid: string, from: string, said: string): Promise<SmsResult> => {
+      await prisma.smsMessage.create({ data: { agencyId, ...who, direction: "OUT", phone, body: said, line: from, code, providerId: sid, status: "SENT" } });
+      await spend(agencyId, "texts", textCost(said));
       return { sent: true };
+    };
+    try {
+      if (line.name) {
+        const said = fromName(body, line.agency, displayPhone(line.number));
+        const sent = await sendSms(sender.secrets, line.name, phone, said).catch((error) => {
+          // Turned down, so nothing went: the number still works. Anything less clear might have been sent.
+          if (!(error instanceof TwilioError) || error.status < 400 || error.status >= 500) throw error;
+          console.error(JSON.stringify({ event: "text_from_name_refused", agencyId, reason: error.message, code: error.code }));
+          return null;
+        });
+        if (sent) return await keep(sent.sid, line.name, said);
+      }
+      const { sid } = await sendSms(sender.secrets, line.number, phone, body);
+      return await keep(sid, line.number, body);
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Twilio didn't accept the message";
       await prisma.smsMessage.create({ data: { agencyId, ...who, direction: "OUT", phone, body, code, status: "FAILED" } });
@@ -93,13 +156,13 @@ export async function sendAndKeep(agencyId: string, who: { applicantId?: string;
 }
 
 /** Texts an applicant, unless they've texted STOP or have no mobile. */
-export async function textApplicant(agencyId: string, applicantId: string, body: string, code?: string, sentById?: string): Promise<SmsResult> {
+export async function textApplicant(agencyId: string, applicantId: string, body: string, code?: string, sentById?: string, wants?: Wants): Promise<SmsResult> {
   const a = await prisma.applicant.findFirst({ where: { id: applicantId, agencyId }, select: { firstName: true, phone: true, smsOptOutAt: true } });
   if (!a) return { sent: false, reason: "No such applicant" };
   if (a.smsOptOutAt) return { sent: false, reason: `${a.firstName} has opted out of texts` };
   const phone = toE164(a.phone);
   if (!phone) return { sent: false, reason: `${a.firstName} has no mobile number` };
-  return sendAndKeep(agencyId, { applicantId, sentById }, phone, body, code);
+  return sendAndKeep(agencyId, { applicantId, sentById }, phone, body, code, wants);
 }
 
 export async function applicantByPhone(agencyId: string, phone: string) {

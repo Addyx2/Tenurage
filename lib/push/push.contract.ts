@@ -19,6 +19,9 @@ import { callPerson, textPerson, textPhone } from "./push";
 // can be texted once, and STOP, the hours, odd numbers and the daily limit hold.
 
 const texts: { to: string; body: string }[] = [];
+/** What each text came from, and whether the network turns names down. */
+const senders: string[] = [];
+let noNames = false;
 const calls: Record<string, string>[] = [];
 let twilio: Server;
 let agencyId = "";
@@ -52,7 +55,11 @@ before(async () => {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       const form = Object.fromEntries(new URLSearchParams(raw));
-      if (form.Body) texts.push({ to: form.To ?? "", body: form.Body });
+      if (form.Body) {
+        if (noNames && !form.From?.startsWith("+")) return void res.writeHead(400).end(JSON.stringify({ code: 21612, message: "Not allowed" }));
+        texts.push({ to: form.To ?? "", body: form.Body });
+        senders.push(form.From ?? "");
+      }
       if (req.url?.endsWith("/Calls.json")) calls.push(form);
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ sid: `X${texts.length + calls.length}`, incoming_phone_numbers: [] }));
@@ -133,7 +140,7 @@ test("a missed call is texted once when asked for, and ringing back plays the me
   const id = await ring(`applicant:${applicantId}`, "Your keys are ready.", { textIfMissed: true });
   await Promise.all([step(id, "status", { CallStatus: "no-answer" }), step(id, "status", { CallStatus: "no-answer" })]);
   await settle();
-  assert.deepEqual(texts.slice(from), [{ to: PRIYA, body: "Push & Sons: Your keys are ready." }]);
+  assert.deepEqual(texts.slice(from), [{ to: PRIYA, body: "Your keys are ready.\nTo reply, text 07700 900990, or text it STOP to opt out." }]);
   assert.equal((await callRow(id)).status, "NO_ANSWER");
   // Already texted: ringing back goes to the office.
   assert.match(await (await incomingCall(agencyId, NUMBER, { From: PRIYA }, "/x")).text(), /Putting you through/);
@@ -150,7 +157,7 @@ test("a missed call is texted once when asked for, and ringing back plays the me
 test("someone else is signed for, told how to stop, and 9 on a call stops both", async () => {
   const phone = "+447700900913";
   assert.ok((await textPhone(agencyId, "07700 900913", "The boiler visit is at 9.", { name: "Gas Co", from: debo })).sent);
-  assert.equal(texts.at(-1)!.body, "Push & Sons: The boiler visit is at 9. Text STOP to opt out.");
+  assert.deepEqual([senders.at(-1), texts.at(-1)!.body], ["Push & Sons", "The boiler visit is at 9.\nTo reply, text 07700 900990, or text it STOP to opt out."]);
   const id = await ring("phone-447700900913");
   assert.match(await step(id, "answer"), /press 9/);
   await step(id, "gate", { Digits: "9" });
@@ -160,6 +167,33 @@ test("someone else is signed for, told how to stop, and 9 on a call stops both",
   assert.match(again.ok ? "" : again.reason, /not to be contacted/);
   await inboundToLinkbot(linkbotId, phone, "START", "p9", later);
   assert.ok((await textPerson(agencyId, gasCo, "Hello")).sent);
+});
+
+test("a text comes from the agency's name, but from the number when it's refused, needs an answer or is part of a conversation", async () => {
+  const last = () => [senders.at(-1), texts.at(-1)!.body];
+  const lee = (await personByPhone(agencyId, "+447700900915"))!;
+  await textPerson(agencyId, lee, "Your keys are ready.", debo);
+  assert.equal(senders.at(-1), "Push & Sons");
+  await textPerson(agencyId, lee, "Reply if you still want them.", debo);
+  assert.deepEqual(last(), [NUMBER, "Push & Sons: Reply if you still want them."]);
+  noNames = true;
+  await textPerson(agencyId, lee, "They're at the front desk.", debo);
+  assert.deepEqual(last(), [NUMBER, "Push & Sons: They're at the front desk."]);
+  noNames = false;
+  await textPerson(agencyId, (await personByKey(agencyId, `user:${anna.id}`))!, "Hello", debo);
+  assert.equal(senders.at(-1), NUMBER, "Teamline can always answer");
+
+  // Once Reception has a number, whoever texts it is answered from it.
+  const RECEPTION = "+447700900991";
+  await prisma.linkbot.update({ where: { agencyId }, data: { receptionNumber: RECEPTION, receptionNumberStatus: "active" } });
+  await inboundToLinkbot(linkbotId, lee.phone!, "What time do you close?", "r1", later, RECEPTION);
+  await settle();
+  await textPerson(agencyId, lee, "Six o'clock.", debo);
+  assert.deepEqual(last(), [RECEPTION, "Push & Sons: Six o'clock."]);
+  await prisma.linkbot.update({ where: { agencyId }, data: { receptionNumber: null, receptionNumberStatus: "none", textAs: "number" } });
+  await textPerson(agencyId, (await personByPhone(agencyId, "+447700900916"))!, "Hello.", debo);
+  assert.equal(senders.at(-1), NUMBER);
+  await prisma.linkbot.update({ where: { agencyId }, data: { textAs: "name" } });
 });
 
 test("premium numbers and numbers abroad aren't rung, people outside Teamline aren't rung at night, and a day has a limit", async () => {
